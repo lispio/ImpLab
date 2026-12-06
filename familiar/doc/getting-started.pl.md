@@ -2,8 +2,8 @@
 
 *[English version](getting-started.md)*
 
-Ten przewodnik opisuje ImpFamiliar 0.0.1 w obecnym stanie: profile, pliki konfiguracji, polecenia projektu i log
-każdego profilu. Rośnie z każdym nowym poleceniem.
+Ten przewodnik opisuje ImpFamiliar 0.0.1 w obecnym stanie: profile, pliki konfiguracji, polecenia projektu, płytki
+i log każdego profilu. Rośnie z każdym nowym poleceniem.
 
 ## Spis treści
 
@@ -15,10 +15,11 @@ każdego profilu. Rośnie z każdym nowym poleceniem.
 6. [Profile](#6-profile)
 7. [Pliki konfiguracji](#7-pliki-konfiguracji)
 8. [Uruchamianie poleceń](#8-uruchamianie-poleceń)
-9. [Log profilu](#9-log-profilu)
-10. [Kody wyjścia i wynik w JSON](#10-kody-wyjścia-i-wynik-w-json)
-11. [Typowe problemy](#11-typowe-problemy)
-12. [Testy](#12-testy)
+9. [Płytki](#9-płytki)
+10. [Log profilu](#10-log-profilu)
+11. [Kody wyjścia i wynik w JSON](#11-kody-wyjścia-i-wynik-w-json)
+12. [Typowe problemy](#12-typowe-problemy)
+13. [Testy](#13-testy)
 
 ## 1. Szybki start
 
@@ -88,10 +89,10 @@ Każde uruchomienie `familiar`:
 2. tworzy profil `default`, jeśli go jeszcze nie ma;
 3. wybiera profil ([profile](#6-profile));
 4. znajduje i sprawdza konfigurację projektu ([pliki konfiguracji](#7-pliki-konfiguracji));
-5. otwiera log profilu ([log](#9-log-profilu)) i wykonuje polecenie.
+5. otwiera log profilu ([log](#10-log-profilu)) i wykonuje polecenie.
 
 Każdy plik konfiguracji, którego używa uruchomienie, jest sprawdzany przed wykonaniem polecenia. Błąd w którymkolwiek
-zatrzymuje uruchomienie z kodem 3 ([kody wyjścia](#10-kody-wyjścia-i-wynik-w-json)).
+zatrzymuje uruchomienie z kodem 3 ([kody wyjścia](#11-kody-wyjścia-i-wynik-w-json)).
 
 ## 4. Opcje globalne
 
@@ -104,7 +105,7 @@ Podaje się je **przed** poleceniem: `familiar --profile lab config check`, a ni
 | `--version` | Wypisuje `familiar 0.0.1`. |
 | `--profile NAZWA` | Używa tego profilu tylko w tym uruchomieniu. Profil musi istnieć. |
 | `--config PLIK` | Plik konfiguracji projektu w tym uruchomieniu, o dowolnej nazwie. Musi istnieć i być poprawną konfiguracją. |
-| `--json` | Wypisuje wynik jako JSON zamiast tekstu ([JSON](#10-kody-wyjścia-i-wynik-w-json)). |
+| `--json` | Wypisuje wynik jako JSON zamiast tekstu ([JSON](#11-kody-wyjścia-i-wynik-w-json)). |
 | `--debug` | Zapisuje do logu także identyfikatory: ścieżki, a później numery seryjne, adresy MAC i nazwy hostów. Wypisuje ostrzeżenie. Takiego logu nie udostępniaj publicznie bez przejrzenia. |
 
 ## 5. Polecenia
@@ -163,6 +164,20 @@ lista poleceń.
 Opcje z wartością podaje się po `POLECENIE` i `WARIANT`: `familiar run monitor --save`, a nie
 `familiar run --save monitor` (tam `monitor` byłby nazwą pliku).
 
+### `familiar board ...`
+
+Płytki: podłączone porty, twoja kolekcja, typy płytek i role ([płytki](#9-płytki)).
+
+| Polecenie | Co robi |
+|---|---|
+| `board list [--all]` | Podłączone płytki: nazwa, typ i rola albo podpowiedź, jak dodać nieznaną. `--all`: także płytki z kolekcji, które nie są podłączone. |
+| `board types` | Typy płytek, skąd pochodzi każdy (`user` albo `project`) i jak odczytać identyfikator. |
+| `board add NAZWA [--port PORT] [--type TYP] [--id ID]` | Dodaje płytkę do kolekcji. Bez `--port`: jedyna nieznana płytka, która się przedstawia. Bez `--type`: typ pasujący do jej identyfikatorów USB. `--id`: dla płytki, która się nie przedstawia. |
+| `board rename NAZWA NOWA` | Nowa nazwa; role płytki we wszystkich profilach idą za nią. |
+| `board remove NAZWA [--yes]` | Usuwa płytkę z kolekcji razem z jej rolami we wszystkich profilach. Najpierw pyta. |
+| `board role NAZWA ROLA`, `board role NAZWA --clear` | Ustawia albo usuwa rolę płytki w profilu tego uruchomienia. |
+| `board identify PORT [--type TYP] [--yes]` | Uruchamia `read_id` typu płytki, żeby odczytać identyfikator. **Przerywa pracę płytki:** najpierw mówi, co się stanie, i pyta. |
+
 ## 6. Profile
 
 Profil to jeden zestaw konfiguracji dla jednego projektu: np. `implab` dla projektu publicznego i `prywatny-x` dla
@@ -175,7 +190,13 @@ format = "v1"
 [profile]
 project = "/home/ty/src/moj-projekt"           # opcjonalnie
 config = "/home/ty/konf/moj-projekt.toml"      # opcjonalnie
+
+[roles]                                        # zapisuje familiar board role
+nexus-desk = "nexus"
 ```
+
+familiar sam zapisuje ten plik (`profile create`, `board role`, `board rename`, `board remove`): zmiany wprowadzone
+ręcznie zostają, komentarze nie.
 
 **Którego profilu używa uruchomienie**, w tej kolejności:
 
@@ -220,8 +241,8 @@ Opcjonalna; bez niej używane są wartości domyślne.
 
 ### Konfiguracja projektu
 
-To, co definiuje projekt: jego polecenia i ich warianty ([uruchamianie poleceń](#8-uruchamianie-poleceń)). Płytki
-dojdą w kolejnych krokach. Który plik:
+To, co definiuje projekt: jego polecenia i ich warianty ([uruchamianie poleceń](#8-uruchamianie-poleceń)), typy
+płytek i role jego płytek ([płytki](#9-płytki)). Który plik:
 
 1. `--config PLIK`;
 2. `config` w profilu;
@@ -235,12 +256,13 @@ używany.
 | Co | Gdzie |
 |---|---|
 | Konfiguracja użytkownika, profile | `$XDG_CONFIG_HOME/familiar/` (domyślnie `~/.config/familiar/`) |
+| Typy płytek, kolekcja płytek | `$XDG_CONFIG_HOME/familiar/board-types.toml`, `boards.toml` |
 | Zaufanie | `$XDG_CONFIG_HOME/familiar/trust/<profil>.json` |
 | Logi | `$XDG_STATE_HOME/familiar/` (domyślnie `~/.local/state/familiar/`) |
 | Zapisane wyjście | `$XDG_DATA_HOME/familiar/<profil>/` (domyślnie `~/.local/share/familiar/<profil>/`) |
 
-Katalogi tworzone przez familiar są dostępne tylko dla właściciela (`700`); pliki profili, zaufania, logi i zapisane
-wyjście także (`600`).
+Katalogi tworzone przez familiar są dostępne tylko dla właściciela (`700`); pliki profili, kolekcja płytek, pliki
+zaufania, logi i zapisane wyjście także (`600`).
 
 ## 8. Uruchamianie poleceń
 
@@ -343,7 +365,99 @@ tracą kolory.
 Program dostaje prośbę o zakończenie (SIGTERM), a po 5 sekundach jest zatrzymywany na dobre (SIGKILL). Ctrl+C
 zatrzymuje go tak samo.
 
-## 9. Log profilu
+## 9. Płytki
+
+familiar zna twoje płytki dzięki trzem rzeczom, każda trzymana tam, gdzie pasuje:
+
+| Co | Gdzie | Przykład |
+|---|---|---|
+| **Typ płytki**: jak familiar rozpoznaje płytkę i skąd bierze się jej identyfikator | `~/.config/familiar/board-types.toml` (piszesz go ty) albo `[[types]]` w konfiguracji projektu | `esp32c6-usb` |
+| **Kolekcja**: twoja nazwa płytki, jej typ i identyfikator; jedna dla wszystkich projektów | `~/.config/familiar/boards.toml` (zapisuje go familiar) | `nexus-desk` |
+| **Rola**: czym płytka jest w jednym projekcie | `[roles]` w profilu; projekt może wymienić dozwolone role | `nexus` |
+
+Dzięki temu jedna płytka może być hubem w jednym projekcie, a węzłem testowym w innym.
+
+### Typy płytek
+
+```toml
+[familiar]
+format = "v1"
+
+[[types]]
+name = "esp32c6-usb"
+help = "ESP32-C6, built-in USB JTAG/serial"
+vid = "303a"                    # identyfikatory producenta i produktu USB, szesnastkowo, jak pokazuje lsusb
+pid = "1001"
+id = "usb-serial"               # płytka się przedstawia: jej identyfikator to numer seryjny USB
+
+[[types]]
+name = "ch340"
+help = "a board with a CH340 USB-serial chip"
+vid = "1a86"
+pid = "7523"
+id = "ask"                      # nie przedstawia się
+id_hint = "esptool.py --port {port} read_mac"               # jak odczytujesz identyfikator
+read_id = ["esptool.py", "--port", "{port}", "read_mac"]    # co uruchamia familiar board identify
+read_id_resets = true           # odczyt resetuje płytkę (domyślnie: true)
+```
+
+| Klucz | Znaczenie |
+|---|---|
+| `name`, `help` | Nazwa typu (litery, cyfry, `-`, `_`) i jedna linia opisu. |
+| `vid`, `pid` | Identyfikatory USB płytki: `lsusb` pokazuje je jako `303a:1001`. Wymagane. |
+| `id` | `"usb-serial"`: płytka przedstawia się numerem seryjnym USB (np. wbudowane USB ESP32-C6, gdzie to adres MAC). `"ask"`: nie przedstawia się (np. CH340, CP2102): familiar sam nie odróżni takich płytek. Wymagany. |
+| `id_hint` | Jak samodzielnie odczytać identyfikator; `{port}` to port. |
+| `read_id`, `read_id_resets` | Polecenie, które uruchamia `familiar board identify`, jako lista argumentów z `{port}`, i to, czy resetuje płytkę. |
+
+Projekt może dostarczyć własne typy (`[[types]]` w swojej konfiguracji), np. płytkę, dla której powstał. Ta sama
+nazwa typu w twoim pliku i w projekcie to błąd: zmień nazwę jednego z nich.
+
+### Dodawanie płytek
+
+Płytka, która się przedstawia: podłącz ją i
+
+```sh
+familiar board list
+#  /dev/ttyACM0: unknown board (Espressif), type esp32c6-usb, id …; add it: familiar board add NAME --port /dev/ttyACM0
+familiar board add nexus-desk
+familiar board role nexus-desk nexus
+familiar board list
+#  /dev/ttyACM0: nexus-desk (esp32c6-usb, role nexus)
+```
+
+Od tej pory jest rozpoznawana sama, w dowolnym gnieździe USB.
+
+Płytka, która się nie przedstawia: odczytaj jej identyfikator (adres MAC, naklejka, …) ręcznie, jak mówi
+`id_hint`, albo przez `familiar board identify PORT`, i podaj go w `--id`:
+
+```sh
+familiar board add th1-balcony --port /dev/ttyUSB0 --id 58:e6:c5:00:00:00
+```
+
+Gdy taka płytka jest podłączona, `board list` pokazuje, którymi płytkami z kolekcji może być. familiar nigdy sam nie
+odczytuje identyfikatora: odczyt resetuje wiele płytek. Płytki nigdy nie są rozpoznawane po gnieździe USB.
+
+**Nazwy.** Nazwa płytki trafia do logów, jej identyfikator nie ([log](#10-log-profilu)). Nie wpisuj więc do nazwy
+adresu MAC ani numeru seryjnego: nazwa typu `nexus-desk` czy `th1-balcony` jest bezpieczniejsza. familiar ostrzega,
+gdy nazwa wygląda na identyfikator.
+
+**Role.** `familiar board role NAZWA ROLA` nadaje płytce rolę w profilu tego uruchomienia. Gdy projekt wymienia
+swoje role, przyjmowane są tylko one, więc literówka wychodzi od razu:
+
+```toml
+[[roles]]
+name = "nexus"
+help = "the hub"
+```
+
+### Akcje przerywające pracę płytki
+
+`familiar board identify` to pierwsze polecenie, które przerywa pracę płytki. Każde takie polecenie najpierw mówi,
+co się stanie (np. „The board resets: what runs on it stops, e.g. a test or a monitor.”), wykonuje się dopiero po
+odpowiedzi `y` i zapisuje twoją decyzję w logu jako akcję użytkownika, żeby reset nie wyglądał później na awarię.
+W skrypcie wymaga `--yes`, inaczej jest odrzucane.
+
+## 10. Log profilu
 
 `~/.local/state/familiar/familiar-<profil>.log`: zawsze z nazwą profilu, więc praca nad jednym projektem nigdy nie
 pojawia się w logu innego.
@@ -360,18 +474,20 @@ pojawia się w logu innego.
 - **Co trafia do logu:** to, co zrobił familiar: polecenie, profil, wynik, ostrzeżenia i twoje decyzje.
 - **Co nie trafia:** wyjście programów uruchamianych przez familiar (do tego jest `--save`); sekrety (hasła,
   klucze, tokeny) nigdy.
-- **Identyfikatory** (ścieżki z nazwą użytkownika, a później numery seryjne, adresy MAC, nazwy hostów): tylko z
+- **Płytki** po ich nazwach z kolekcji; płytka spoza kolekcji np. jako `unknown board on /dev/ttyACM0
+  (Espressif)`.
+- **Identyfikatory** (ścieżki z nazwą użytkownika, numery seryjne, adresy MAC, a później nazwy hostów): tylko z
   `--debug`, jako linie `DEBUG`, łatwe do znalezienia i usunięcia przed udostępnieniem logu. Bez `--debug`
   nieudane polecenie jest zapisywane tylko z rodzajem błędu (np. `UsageError`), bo komunikat może zawierać ścieżkę.
 - Rotacja według rozmiaru: `[log] max_kib` i `backups` w konfiguracji użytkownika.
 
-## 10. Kody wyjścia i wynik w JSON
+## 11. Kody wyjścia i wynik w JSON
 
 | Kod | Znaczenie |
 |---|---|
 | 0 | zrobione |
 | 1 | polecenie się nie udało: np. krok `familiar run` zakończył się błędem albo plik nie dostał zaufania |
-| 2 | złe argumenty, nieznany profil albo polecenie, albo potrzebna odpowiedź bez terminala (`--yes`) |
+| 2 | złe argumenty, nieznany profil, polecenie albo płytka, albo potrzebna odpowiedź bez terminala (`--yes`) |
 | 3 | brakuje pliku konfiguracji albo jest on błędny lub ma nowszy format |
 | 4 | zatrzymane po czasie z `--duration` |
 | 130 | zatrzymane przez Ctrl+C (jak w powłoce) |
@@ -392,7 +508,7 @@ jako jedna linia zaczynająca się od `familiar:`.
 }
 ```
 
-## 11. Typowe problemy
+## 12. Typowe problemy
 
 | Komunikat | Co zrobić |
 |---|---|
@@ -408,8 +524,13 @@ jako jedna linia zaczynająca się od `familiar:`.
 | `unknown value {x}` | Polecenie używa wartości, której familiar nie zna, albo klucza innego zestawu ([wartości](#8-uruchamianie-poleceń)). |
 | `step N: program not found: X` | Program nie jest zainstalowany albo nie ma go w `PATH` (np. środowisko wirtualne nie jest aktywne). |
 | `the file exists already` (`--save PLIK`) | Podaj inną nazwę; familiar nigdy nie nadpisuje pliku. |
+| `no board type for USB 303a:1001` | Opisz typ dla tych identyfikatorów USB w `~/.config/familiar/board-types.toml` ([typy płytek](#typy-płytek)). |
+| `several unknown boards connected: give --port` | Wybierz płytkę przez `--port`; `familiar board list` pokazuje porty. |
+| `does not present itself` | Odczytaj jej identyfikator i podaj go w `--id` ([dodawanie płytek](#dodawanie-płytek)). |
+| `type 'x' is defined in ... too` | Ta sama nazwa typu w twoich typach płytek i w projekcie: zmień nazwę swojego. |
+| `no role 'x' in familiar.toml` | Projekt wymienia swoje role: wybierz jedną z nich. |
 
-## 12. Testy
+## 13. Testy
 
 ```sh
 cd ścieżka/do/familiar

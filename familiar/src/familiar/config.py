@@ -14,6 +14,8 @@ Unknown tables and keys are errors, reported with the file and, where it can be 
     user     ~/.config/familiar/config.toml            general settings (optional)
     profile  ~/.config/familiar/profiles/<name>.toml   one profile (familiar.profiles)
     project  any name, by default familiar.toml        what a project defines (familiar.project)
+    board-types  ~/.config/familiar/board-types.toml   the user's board types (familiar.boards)
+    boards   ~/.config/familiar/boards.toml            the collection of boards (familiar.boards)
 """
 
 import re
@@ -35,13 +37,24 @@ SCHEMAS = {
     "profile": {
         "familiar": {"format": str},
         "profile": {"project": str, "config": str},
+        "roles": None,  # checked by familiar.profiles
     },
-    # Only the tables here; what is in them is checked by familiar.project.
+    # Only the tables here; what is in them is checked by familiar.project and familiar.boards.
     "project": {
         "familiar": {"format": str},
         "project": None,
         "variants": None,
         "commands": None,
+        "types": None,
+        "roles": None,
+    },
+    "board-types": {
+        "familiar": {"format": str},
+        "types": None,
+    },
+    "boards": {
+        "familiar": {"format": str},
+        "boards": None,
     },
 }
 

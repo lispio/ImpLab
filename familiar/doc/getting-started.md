@@ -2,8 +2,8 @@
 
 *[Wersja polska](getting-started.pl.md)*
 
-This guide describes ImpFamiliar 0.0.1 as it is now: profiles, configuration files, the commands of a project
-and the log of each profile. It grows with every new command.
+This guide describes ImpFamiliar 0.0.1 as it is now: profiles, configuration files, the commands of a project,
+boards and the log of each profile. It grows with every new command.
 
 ## Contents
 
@@ -15,10 +15,11 @@ and the log of each profile. It grows with every new command.
 6. [Profiles](#6-profiles)
 7. [Configuration files](#7-configuration-files)
 8. [Running commands](#8-running-commands)
-9. [The log of a profile](#9-the-log-of-a-profile)
-10. [Exit codes and JSON output](#10-exit-codes-and-json-output)
-11. [Common problems](#11-common-problems)
-12. [Tests](#12-tests)
+9. [Boards](#9-boards)
+10. [The log of a profile](#10-the-log-of-a-profile)
+11. [Exit codes and JSON output](#11-exit-codes-and-json-output)
+12. [Common problems](#12-common-problems)
+13. [Tests](#13-tests)
 
 ## 1. Quick start
 
@@ -88,10 +89,10 @@ Every run of `familiar`:
 2. makes the profile `default` if it does not exist yet;
 3. chooses the profile ([profiles](#6-profiles));
 4. finds and checks the project configuration ([configuration files](#7-configuration-files));
-5. opens the log of the profile ([the log](#9-the-log-of-a-profile)) and runs the command.
+5. opens the log of the profile ([the log](#10-the-log-of-a-profile)) and runs the command.
 
 Every configuration file the run uses is checked before the command runs. An error in one stops the run with exit
-code 3 ([exit codes](#10-exit-codes-and-json-output)).
+code 3 ([exit codes](#11-exit-codes-and-json-output)).
 
 ## 4. Global options
 
@@ -103,7 +104,7 @@ They go **before** the command: `familiar --profile lab config check`, not `fami
 | `--version` | Prints `familiar 0.0.1`. |
 | `--profile NAME` | Uses this profile for this run only. The profile must exist. |
 | `--config FILE` | The project configuration file for this run, with any name. It must exist and be a valid configuration. |
-| `--json` | Prints the result as JSON instead of text ([JSON](#10-exit-codes-and-json-output)). |
+| `--json` | Prints the result as JSON instead of text ([JSON](#11-exit-codes-and-json-output)). |
 | `--debug` | Also writes identifiers to the log: paths, and later serial numbers, MAC addresses and host names. Prints a warning. Do not share such a log publicly as it is. |
 
 ## 5. Commands
@@ -162,6 +163,20 @@ list of commands.
 Options with a value go after `COMMAND` and `VARIANT`: `familiar run monitor --save`, not
 `familiar run --save monitor` (there `monitor` would be the file name).
 
+### `familiar board ...`
+
+The boards: connected ports, your collection, board types and roles ([boards](#9-boards)).
+
+| Command | What it does |
+|---|---|
+| `board list [--all]` | The connected boards: name, type and role, or how to add an unknown one. `--all`: also the boards of the collection that are not connected. |
+| `board types` | The board types, where each comes from (`user` or `project`) and how to read the identifier. |
+| `board add NAME [--port PORT] [--type TYPE] [--id ID]` | Adds a board to the collection. Without `--port`: the only unknown board that presents itself. Without `--type`: the type that fits its USB IDs. `--id`: for a board that does not present itself. |
+| `board rename NAME NEW` | A new name; its roles in every profile follow it. |
+| `board remove NAME [--yes]` | Removes a board from the collection, with its roles in every profile. Asks first. |
+| `board role NAME ROLE`, `board role NAME --clear` | Sets or clears the role of a board in the profile of this run. |
+| `board identify PORT [--type TYPE] [--yes]` | Runs `read_id` of the board type to read the identifier. **Interrupts the board:** shows what happens and asks first. |
+
 ## 6. Profiles
 
 A profile is one set of configuration for one project: e.g. `implab` for a public project and `private-x` for a
@@ -175,7 +190,13 @@ format = "v1"
 [profile]
 project = "/home/you/src/my-project"           # optional
 config = "/home/you/configs/my-project.toml"   # optional
+
+[roles]                                        # written by familiar board role
+nexus-desk = "nexus"
 ```
+
+familiar writes this file itself (`profile create`, `board role`, `board rename`, `board remove`): changes by hand
+are kept, comments are not.
 
 **Which profile a run uses**, in this order:
 
@@ -220,8 +241,8 @@ Optional; without it the defaults are used.
 
 ### The project configuration
 
-What a project defines: its commands and their variants ([running commands](#8-running-commands)). Boards come in
-the next steps. Which file:
+What a project defines: its commands and their variants ([running commands](#8-running-commands)), board types
+and the roles of its boards ([boards](#9-boards)). Which file:
 
 1. `--config FILE`;
 2. `config` in the profile;
@@ -235,12 +256,13 @@ used.
 | What | Where |
 |---|---|
 | User configuration, profiles | `$XDG_CONFIG_HOME/familiar/` (default `~/.config/familiar/`) |
+| Board types, the collection of boards | `$XDG_CONFIG_HOME/familiar/board-types.toml`, `boards.toml` |
 | Trust | `$XDG_CONFIG_HOME/familiar/trust/<profile>.json` |
 | Logs | `$XDG_STATE_HOME/familiar/` (default `~/.local/state/familiar/`) |
 | Saved output | `$XDG_DATA_HOME/familiar/<profile>/` (default `~/.local/share/familiar/<profile>/`) |
 
-Folders made by familiar are readable only by you (`700`); profile files, trust files, logs and saved output too
-(`600`).
+Folders made by familiar are readable only by you (`700`); profile files, the collection of boards, trust files,
+logs and saved output too (`600`).
 
 ## 8. Running commands
 
@@ -342,7 +364,99 @@ of them drop their colours.
 disk. The program is asked to stop (SIGTERM), and after 5 seconds stopped for good (SIGKILL). Ctrl+C stops it the
 same way.
 
-## 9. The log of a profile
+## 9. Boards
+
+familiar knows your boards by three things, each kept where it belongs:
+
+| What | Where | Example |
+|---|---|---|
+| **Board type**: how familiar recognises a board and where its identifier comes from | `~/.config/familiar/board-types.toml` (you write it), or `[[types]]` in the project configuration | `esp32c6-usb` |
+| **The collection**: your name for a board, its type and identifier; one for every project | `~/.config/familiar/boards.toml` (familiar writes it) | `nexus-desk` |
+| **Role**: what a board is in one project | `[roles]` in the profile; the project may list the allowed roles | `nexus` |
+
+So one board can be the hub in one project and a test node in another.
+
+### Board types
+
+```toml
+[familiar]
+format = "v1"
+
+[[types]]
+name = "esp32c6-usb"
+help = "ESP32-C6, built-in USB JTAG/serial"
+vid = "303a"                    # USB vendor and product ID, hex, as lsusb shows them
+pid = "1001"
+id = "usb-serial"               # the board presents itself: its identifier is the USB serial number
+
+[[types]]
+name = "ch340"
+help = "a board with a CH340 USB-serial chip"
+vid = "1a86"
+pid = "7523"
+id = "ask"                      # it does not present itself
+id_hint = "esptool.py --port {port} read_mac"               # how you read the identifier
+read_id = ["esptool.py", "--port", "{port}", "read_mac"]    # what familiar board identify runs
+read_id_resets = true           # reading it resets the board (default: true)
+```
+
+| Key | Meaning |
+|---|---|
+| `name`, `help` | The name of the type (letters, digits, `-`, `_`) and one line about it. |
+| `vid`, `pid` | The USB IDs of the board: `lsusb` shows them as `303a:1001`. Required. |
+| `id` | `"usb-serial"`: the board presents itself with a USB serial number (e.g. the built-in USB of ESP32-C6, where it is the MAC address). `"ask"`: it does not (e.g. CH340, CP2102): familiar cannot tell such boards apart by themselves. Required. |
+| `id_hint` | How you read the identifier yourself; `{port}` is the port. |
+| `read_id`, `read_id_resets` | The command `familiar board identify` runs, as a list of arguments with `{port}`, and whether it resets the board. |
+
+A project may bring its own types (`[[types]]` in its configuration), e.g. the board it is made for. The same type
+name in your file and in the project is an error: rename one of them.
+
+### Adding boards
+
+A board that presents itself: connect it, and
+
+```sh
+familiar board list
+#  /dev/ttyACM0: unknown board (Espressif), type esp32c6-usb, id …; add it: familiar board add NAME --port /dev/ttyACM0
+familiar board add nexus-desk
+familiar board role nexus-desk nexus
+familiar board list
+#  /dev/ttyACM0: nexus-desk (esp32c6-usb, role nexus)
+```
+
+From then on it is recognised by itself, in any USB socket.
+
+A board that does not present itself: read its identifier (the MAC address, a sticker, …), by hand as `id_hint`
+says, or with `familiar board identify PORT`, and give it with `--id`:
+
+```sh
+familiar board add th1-balcony --port /dev/ttyUSB0 --id 58:e6:c5:00:00:00
+```
+
+When such a board is connected, `board list` shows which boards of the collection it may be. familiar never reads
+the identifier by itself: reading it resets many boards. Boards are never recognised by the USB socket they are in.
+
+**Names.** The name of a board goes to the logs; its identifier does not ([the log](#10-the-log-of-a-profile)).
+So do not put the MAC address or the serial number in the name: a name like `nexus-desk` or `th1-balcony` is
+safer. familiar warns when a name looks like an identifier.
+
+**Roles.** `familiar board role NAME ROLE` gives the board a role in the profile of this run. When the project
+lists its roles, only those are accepted, so a typo is caught at once:
+
+```toml
+[[roles]]
+name = "nexus"
+help = "the hub"
+```
+
+### Actions that interrupt a board
+
+`familiar board identify` is the first command that interrupts a board. Every such command says first what
+happens (e.g. "The board resets: what runs on it stops, e.g. a test or a monitor."), runs only after you answer
+`y`, and writes your decision to the log as a user action, so a reset does not look like a failure later. In a
+script it needs `--yes`, or it is refused.
+
+## 10. The log of a profile
 
 `~/.local/state/familiar/familiar-<profile>.log`: always named after the profile, so the work on one project never
 shows up in the log of another.
@@ -359,18 +473,20 @@ shows up in the log of another.
 - **What goes in:** what familiar did: the command, the profile, the result, warnings and your decisions.
 - **What does not:** the output of the programs familiar runs (for it: `--save`); secrets (passwords, keys,
   tokens) never.
-- **Identifiers** (paths with your user name, and later serial numbers, MAC addresses, host names): only with
+- **Boards** by their names in the collection; a board not in it as e.g. `unknown board on /dev/ttyACM0
+  (Espressif)`.
+- **Identifiers** (paths with your user name, serial numbers, MAC addresses, and later host names): only with
   `--debug`, as `DEBUG` lines, easy to find and remove before you share a log. Without `--debug` a failed command
   is logged with the kind of the error only (e.g. `UsageError`), because the message may hold a path.
 - Rotation by size: `[log] max_kib` and `backups` in the user configuration.
 
-## 10. Exit codes and JSON output
+## 11. Exit codes and JSON output
 
 | Code | Meaning |
 |---|---|
 | 0 | done |
 | 1 | the command failed: e.g. a step of `familiar run` ended with an error, or the file was not trusted |
-| 2 | wrong arguments, an unknown profile or command, or an answer needed without a terminal (`--yes`) |
+| 2 | wrong arguments, an unknown profile, command or board, or an answer needed without a terminal (`--yes`) |
 | 3 | a configuration file is missing, invalid or of a newer format |
 | 4 | stopped after the time of `--duration` |
 | 130 | stopped with Ctrl+C (as in a shell) |
@@ -391,7 +507,7 @@ starting with `familiar:`.
 }
 ```
 
-## 11. Common problems
+## 12. Common problems
 
 | Message | What to do |
 |---|---|
@@ -407,8 +523,13 @@ starting with `familiar:`.
 | `unknown value {x}` | The command uses a value familiar does not know, or a key of another set ([values](#8-running-commands)). |
 | `step N: program not found: X` | The program is not installed, or not in `PATH` (e.g. the virtual environment is not active). |
 | `the file exists already` (`--save FILE`) | Give another name; familiar never overwrites a file. |
+| `no board type for USB 303a:1001` | Write a type for these USB IDs in `~/.config/familiar/board-types.toml` ([board types](#board-types)). |
+| `several unknown boards connected: give --port` | Choose the board with `--port`; `familiar board list` shows the ports. |
+| `does not present itself` | Read its identifier and give it with `--id` ([adding boards](#adding-boards)). |
+| `type 'x' is defined in ... too` | The same type name in your board types and in the project: rename yours. |
+| `no role 'x' in familiar.toml` | The project lists its roles: choose one of them. |
 
-## 12. Tests
+## 13. Tests
 
 ```sh
 cd path/to/familiar

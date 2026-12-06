@@ -1,0 +1,126 @@
+# Imp Lab commands for ImpFamiliar (familiar/): familiar run --list
+# The same commands as the VS Code tasks (.vscode/tasks.json); keep both in step.
+# Guide: familiar/doc/getting-started.md.
+
+[familiar]
+format = "v1"
+
+[project]
+workdir = ".."  # the workspace: the parent of ImpLab, as in the VS Code tasks (build/ lands there)
+
+# The applications and their add-ons; the same list as the "app" input of the VS Code tasks.
+# Every entry names EXTRA_CONF_FILE (empty without an add-on): CMake remembers it in build/xiao, so an entry
+# without it would quietly keep the add-on of the build before.
+
+[[variants.app]]
+name = "nexus"
+help = "Imp Nexus"
+path = "app/nexus"
+conf = ""
+
+[[variants.app]]
+name = "nexus-web"
+help = "Imp Nexus + web page and own network (web.conf)"
+path = "app/nexus"
+conf = "web.conf"
+
+[[variants.app]]
+name = "nexus-web-probe"
+help = "Imp Nexus + web.conf, measurement: memory and stacks in the log (stacks.conf, web_probe.conf)"
+path = "app/nexus"
+conf = "stacks.conf;web.conf;web_probe.conf"
+
+[[variants.app]]
+name = "nexus-stacks"
+help = "Imp Nexus, measurement: stacks in the log (stacks.conf)"
+path = "app/nexus"
+conf = "stacks.conf"
+
+[[variants.app]]
+name = "nexus-tls-probe"
+help = "Imp Nexus, measurement: TLS client memory (tls_probe.conf)"
+path = "app/nexus"
+conf = "tls_probe.conf"
+
+[[variants.app]]
+name = "il-th1"
+help = "node IL-TH1 (temperature and humidity, AHT10)"
+path = "app/nodes/IL-TH1"
+conf = ""
+
+[[variants.app]]
+name = "il-th1-link"
+help = "node IL-TH1, measurement: link every minute (link.conf)"
+path = "app/nodes/IL-TH1"
+conf = "link.conf"
+
+[[variants.app]]
+name = "il-th1-stacks"
+help = "node IL-TH1, measurement: stacks in the log (stacks.conf)"
+path = "app/nodes/IL-TH1"
+conf = "stacks.conf"
+
+[[commands]]
+name = "boards"
+help = "list connected Espressif boards"
+run = ["{project}/scripts/select-board.sh", "--list"]
+
+[[commands]]
+name = "build"
+help = "build an application for XIAO ESP32-C6 into build/xiao"
+variant = "app"
+run = ["west", "build", "-p", "auto", "-b", "xiao_esp32c6/esp32c6/hpcore", "-d", "build/xiao",
+       "{project}/{app.path}", "--", "-DEXTRA_CONF_FILE={app.conf}"]
+
+[[commands]]
+name = "ui-pc"
+help = "build Imp Nexus for native_sim and open its screen in a window (mouse = touch)"
+steps = [
+    ["west", "build", "-p", "auto", "-b", "native_sim/native/64", "{project}/app/nexus", "-d", "build/ui-pc"],
+    ["{workdir}/build/ui-pc/zephyr/zephyr.exe"],
+]
+
+# A shell for $(...): the number of builds at once comes from scripts/jobs.sh (IMPLAB_JOBS), as in the scripts.
+[[commands]]
+name = "test"
+help = "Twister (tests on native_sim, builds for all boards), the memory budget guard and the check of the codes docs"
+shell = true
+low_priority = true
+steps = [
+    'west twister -j "$("{project}/scripts/jobs.sh")" -T "{project}/tests" -T "{project}/app" -p native_sim -p native_sim/native/64 -p xiao_esp32c6/esp32c6/hpcore --inline-logs --clobber-output -O build/twister',
+    '"{project}/scripts/check-budget.sh" build/twister',
+    'python3 "{project}/scripts/check-codes.py"',
+]
+
+[[commands]]
+name = "analyze"
+help = "static analysis of Imp Lab code (GCC analyzer); reports findings in Imp Lab code only"
+run = ["{project}/scripts/analyze.sh"]
+
+[[commands]]
+name = "coverage"
+help = "test coverage of Imp Lab code on native_sim (HTML report in build/coverage/report)"
+run = ["{project}/scripts/coverage.sh"]
+
+[[commands]]
+name = "test-on-board"
+help = "run the tests on the selected board (flashes the test images; flash the application again afterwards)"
+run = ["{project}/scripts/test-on-board.sh"]
+
+# The board of Imp Lab. Its built-in USB JTAG/serial presents itself: the USB serial number is the MAC.
+# Other Espressif chips with the same USB unit have the same IDs; for them, a type in board-types.toml.
+[[types]]
+name = "xiao-esp32c6"
+help = "Seeed Studio XIAO ESP32-C6 (built-in USB JTAG/serial)"
+vid = "303a"
+pid = "1001"
+id = "usb-serial"
+
+# What a board is in Imp Lab: familiar board role NAME ROLE.
+[[roles]]
+name = "nexus"
+help = "Imp Nexus, the hub"
+
+[[roles]]
+name = "il-th1"
+help = "node IL-TH1 (temperature and humidity, AHT10)"

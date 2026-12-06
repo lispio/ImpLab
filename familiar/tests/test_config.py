@@ -61,8 +61,10 @@ def test_unknown_key_is_reported_with_its_line_and_the_allowed_ones():
 
 
 def test_wrong_type_is_reported_with_its_line():
-    assert error_of('[familiar]\nformat = "v1"\n[log]\nbackups = "2"\n') == "f.toml:4: log.backups must be a whole number"
-    assert error_of('[familiar]\nformat = "v1"\n[log]\nbackups = true\n') == "f.toml:4: log.backups must be a whole number"
+    assert error_of('[familiar]\nformat = "v1"\n[log]\nbackups = "2"\n') == (
+        "f.toml:4: log.backups must be a whole number")
+    assert error_of('[familiar]\nformat = "v1"\n[log]\nbackups = true\n') == (
+        "f.toml:4: log.backups must be a whole number")
 
 
 def test_project_file_has_its_own_schema():

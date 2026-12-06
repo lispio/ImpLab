@@ -10,6 +10,12 @@ A profile is ~/.config/familiar/profiles/<name>.toml:
     project = "/path/to/the/project"      # optional: the profile is chosen by itself in this folder
     config = "/path/to/the/config.toml"   # optional: the project's configuration file, any name
 
+    [roles]                                # the roles of the boards in this project (familiar board role)
+    nexus-desk = "nexus"
+
+familiar writes this file itself (profile create, board role, board rename, board remove): changes by hand are
+kept, comments are not.
+
 The profile "default" is made on the first run. Which profile a run uses is chosen on every run, never switched
 globally, so several profiles can work at the same time (e.g. in two terminals):
 
@@ -27,7 +33,7 @@ import re
 from pathlib import Path
 
 from . import config, paths
-from .errors import UsageError
+from .errors import ConfigError, UsageError
 
 DEFAULT = "default"
 ENV = "FAMILIAR_PROFILE"
@@ -58,11 +64,28 @@ def exists(name):
 
 
 def load(name):
-    return config.load(path_of(name), "profile")
+    data = config.load(path_of(name), "profile")
+    roles = data.get("roles", {})
+    if not isinstance(roles, dict):
+        raise ConfigError(f"{path_of(name)}: roles must be a table: [roles]")
+    for board, role in roles.items():
+        if not NAME.fullmatch(board) or not isinstance(role, str) or not NAME.fullmatch(role):
+            raise ConfigError(f"{path_of(name)}: [roles] {board}: board = \"role\", both letters, digits, - and _")
+    return data
 
 
 def _toml_string(value):
     return json.dumps(value)  # a JSON string is a valid TOML basic string
+
+
+def _write(name, settings, roles):
+    lines = ["[familiar]", f"format = {_toml_string(config.FORMAT_TEXT)}", ""]
+    for table, values in (("profile", settings), ("roles", roles)):
+        if values:
+            lines.append(f"[{table}]")
+            lines += [f"{key} = {_toml_string(value)}" for key, value in values.items()]
+            lines.append("")
+    paths.write_private(path_of(name), "\n".join(lines))
 
 
 def create(name, project=None, config_file=None):
@@ -70,7 +93,6 @@ def create(name, project=None, config_file=None):
     check_name(name)
     if exists(name):
         raise UsageError(f"profile '{name}' already exists")
-    lines = ["[familiar]", f"format = {_toml_string(config.FORMAT_TEXT)}", ""]
     settings = {}
     if project is not None:
         project = Path(project).expanduser().resolve()
@@ -81,12 +103,40 @@ def create(name, project=None, config_file=None):
         config_file = Path(config_file).expanduser().resolve()
         config.load(config_file, "project")  # refuse a file that is not a valid project configuration
         settings["config"] = str(config_file)
-    if settings:
-        lines.append("[profile]")
-        lines += [f"{key} = {_toml_string(value)}" for key, value in settings.items()]
-        lines.append("")
-    paths.write_private(path_of(name), "\n".join(lines))
+    _write(name, settings, {})
     return path_of(name)
+
+
+def roles(name):
+    """{board name: role} in a profile."""
+    return dict(load(name).get("roles", {}))
+
+
+def set_role(name, board, role):
+    """Give a board a role in a profile; role None takes it away."""
+    data = load(name)
+    current = dict(data.get("roles", {}))
+    if role is None:
+        current.pop(board, None)
+    else:
+        current[board] = role
+    _write(name, data.get("profile", {}), dict(sorted(current.items())))
+
+
+def rename_board(old, new):
+    """After a board got a new name in the collection: its roles in every profile follow it."""
+    for name in names():
+        current = roles(name)
+        if old in current:
+            set_role(name, old, None)
+            set_role(name, new, current[old])
+
+
+def forget_board(board):
+    """After a board left the collection: its roles in every profile go too."""
+    for name in names():
+        if board in roles(name):
+            set_role(name, board, None)
 
 
 def ensure_default():

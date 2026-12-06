@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The project configuration: variants and commands.
+"""The project configuration: variants, commands, board types and roles.
 
     [familiar]
     format = "v1"
@@ -32,6 +32,14 @@ Values in the arguments: {project} (the folder of this file), {workdir}, {cpus} 
 half of them, at least 1), and the keys of the chosen variant ({app.name}, {app.path}, ...). {{ and }} are a
 literal brace. Every value a command uses is checked when the file is read: a key missing in one of the variants
 is an error then, not when the command runs.
+
+A project may also bring board types ([[types]], as in familiar.boards) and the roles its boards may have:
+
+    [[roles]]
+    name = "nexus"
+    help = "the hub"
+
+With [[roles]], familiar board role accepts only these names; without them, any name.
 """
 
 import os
@@ -40,13 +48,13 @@ import shlex
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import config
+from . import boards, config
+from .template import expand, placeholders
 from .errors import ConfigError, UsageError
 
 NAME = re.compile(r"[A-Za-z0-9_-]+")
 KEY = re.compile(r"[a-z][a-z0-9_]*")
 BUILTINS = ("project", "workdir", "cpus", "cpus_half")
-_PLACEHOLDER = re.compile(r"\{\{|\}\}|\{([^{}]*)\}")
 _COMMAND_KEYS = ("name", "help", "variant", "run", "steps", "shell", "low_priority")
 _PROJECT_KEYS = {"workdir": str}
 
@@ -75,20 +83,8 @@ class Project:
     workdir: Path
     variants: dict  # set name -> {variant name -> Variant}
     commands: dict  # command name -> CommandDef
-
-
-def placeholders(template):
-    return [m[1] for m in _PLACEHOLDER.finditer(template) if m[1] is not None]
-
-
-def expand(template, values):
-    def value(m):
-        if m[0] == "{{":
-            return "{"
-        if m[0] == "}}":
-            return "}"
-        return values[m[1]]
-    return _PLACEHOLDER.sub(value, template)
+    types: dict  # board type name -> boards.BoardType
+    roles: dict  # role name -> help; empty: any role name
 
 
 def _fail(path, where, message):
@@ -203,7 +199,9 @@ def build(data, path):
     workdir = (folder / settings.get("workdir", ".")).resolve()
     sets = _variants(path, data.get("variants", {}))
     commands = _commands(path, data.get("commands", []), sets)
-    return Project(path, folder, workdir, sets, commands)
+    types = boards.parse_types(path, data.get("types", []), "project")
+    roles = boards.parse_roles(path, data.get("roles", []))
+    return Project(path, folder, workdir, sets, commands, types, roles)
 
 
 def load(path):

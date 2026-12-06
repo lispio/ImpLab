@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What one run of familiar works with: the profile, the configuration files, the log and the output mode."""
+
+import json
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import config, log, paths, profiles
+from .errors import ConfigError
+
+USER_FILE = "config.toml"
+
+
+@dataclass
+class Context:
+    profile: str
+    chosen_by: str
+    profile_data: dict
+    user: dict
+    user_path: Path | None  # None: no config.toml, the defaults are used
+    project: dict | None
+    project_path: Path | None  # None: no project configuration
+    log: object
+    json: bool
+    debug: bool
+
+    def emit(self, data, text):
+        """Print the result: text for a person, or JSON with --json."""
+        print(json.dumps(data, indent=2) if self.json else text)
+
+
+def _user_config():
+    path = paths.config_dir() / USER_FILE
+    if not path.is_file():
+        return {"familiar": {"format": config.FORMAT}}, None
+    return config.load(path, "user"), path
+
+
+def _project_path(flag, profile_data, cwd):
+    """--config, else the file named in the profile, else the nearest familiar.toml (None if there is none)."""
+    if flag:
+        path = Path(flag).expanduser()
+        if not path.is_file():
+            raise ConfigError(f"{path}: no such file (--config)")
+        return path
+    named = profile_data.get("profile", {}).get("config")
+    if named:
+        path = Path(named)
+        if not path.is_file():
+            raise ConfigError(f"{path}: no such file (config in the profile)")
+        return path
+    return config.find_project_file(cwd)
+
+
+def _log_settings(user, user_path):
+    settings = user.get("log", {})
+    max_kib = settings.get("max_kib", log.MAX_KIB)
+    backups = settings.get("backups", log.BACKUPS)
+    if max_kib < 1 or backups < 0:
+        raise ConfigError(f"{user_path}: [log] max_kib must be at least 1 and backups at least 0")
+    return max_kib, backups
+
+
+def open_context(args, environ=None, cwd=None):
+    environ = os.environ if environ is None else environ
+    cwd = Path.cwd() if cwd is None else Path(cwd)
+    user, user_path = _user_config()
+    profiles.ensure_default()
+    name, chosen_by = profiles.select(args.profile, environ, cwd, user)
+    profile_data = profiles.load(name)
+    project_path = _project_path(args.config, profile_data, cwd)
+    project = config.load(project_path, "project") if project_path else None
+    max_kib, backups = _log_settings(user, user_path)
+    logger = log.open_log(name, max_kib, backups, args.debug)
+    return Context(name, chosen_by, profile_data, user, user_path, project, project_path, logger, args.json,
+                   args.debug)

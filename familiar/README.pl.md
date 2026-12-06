@@ -1,0 +1,26 @@
+# ImpFamiliar
+
+*[English version](README.md)*
+
+Lokalny, konfigurowalny interfejs do narzędzi twojego labu: jedno miejsce na buildy, płytki, wgrywanie i logi, dla
+dowolnego projektu i dowolnych płytek. ImpFamiliar nie zastępuje twoich narzędzi (west, esptool, ssh, …), tylko je
+uruchamia tak, jak mówi twoja konfiguracja.
+
+**Stan: 0.0.1 w przygotowaniu.** Na razie: profile (jeden zestaw konfiguracji na projekt), pliki konfiguracji i log
+każdego profilu. Tylko Linux.
+
+## Szybki start
+
+Python 3.11 lub nowszy, w środowisku wirtualnym:
+
+```sh
+pip install -e "ścieżka/do/familiar[dev]"
+familiar config check
+familiar profile create lab --project ~/src/moj-projekt
+```
+
+Każde polecenie, opcja i plik: [pierwsze kroki](doc/getting-started.pl.md).
+
+## Licencja
+
+[Apache-2.0](LICENSE).

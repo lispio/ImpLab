@@ -30,7 +30,7 @@ class Param:
     choices: tuple | None = None
     default: object = None
     required: bool = False  # options only
-    optional: bool = False  # positional only: may be left out
+    optional: bool = False  # positional: may be left out; option: its value may be left out (then "")
     metavar: str | None = None
 
 
@@ -51,8 +51,9 @@ def _add_param(parser, param):
     elif param.type is bool:
         parser.add_argument(param.name, help=param.help, action="store_true")
     else:
+        extra = {"nargs": "?", "const": ""} if param.optional else {}
         parser.add_argument(param.name, help=param.help, type=param.type, choices=param.choices,
-                            default=param.default, required=param.required, metavar=param.metavar)
+                            default=param.default, required=param.required, metavar=param.metavar, **extra)
 
 
 def build_parser(commands, groups):

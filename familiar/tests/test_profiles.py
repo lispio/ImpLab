@@ -24,12 +24,12 @@ def test_default_is_made_once_and_readable_only_by_the_user():
     assert profiles.names() == ["default"]
     assert stat.S_IMODE(profiles.path_of("default").stat().st_mode) == 0o600
     assert stat.S_IMODE(profiles.folder().stat().st_mode) == 0o700
-    assert profiles.load("default") == {"familiar": {"format": 1}}
+    assert profiles.load("default") == {"familiar": {"format": "v1"}}
 
 
 def test_create_stores_absolute_paths(home):
     (home / "proj").mkdir()
-    (home / "proj" / "lab.toml").write_text("[familiar]\nformat = 1\n")
+    (home / "proj" / "lab.toml").write_text('[familiar]\nformat = "v1"\n')
     profiles.create("lab", home / "proj", home / "proj" / "lab.toml")
     assert profiles.load("lab")["profile"] == {"project": str(home / "proj"), "config": str(home / "proj" / "lab.toml")}
 
@@ -53,7 +53,7 @@ def test_selection_order(home):
         profiles.create(name)
     profiles.create("proj", home / "proj")
     cwd = home / "proj" / "sub"
-    user = {"familiar": {"format": 1, "default_profile": "fallback"}}
+    user = {"familiar": {"format": "v1", "default_profile": "fallback"}}
     env = {"FAMILIAR_PROFILE": "b"}
     assert profiles.select("a", env, cwd, user) == ("a", "--profile")
     assert profiles.select(None, env, cwd, user) == ("b", "FAMILIAR_PROFILE")

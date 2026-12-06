@@ -46,16 +46,16 @@ def test_create_and_use_a_profile(capsys, home):
 
 
 def test_project_config_is_found_and_checked(capsys, home):
-    (home / "work" / "familiar.toml").write_text("[familiar]\nformat = 1\n")
+    (home / "work" / "familiar.toml").write_text('[familiar]\nformat = "v1"\n')
     data = json.loads(run(capsys, "--json", "config", "check")[1])
     assert data["project_config"] == str(home / "work" / "familiar.toml")
-    (home / "work" / "familiar.toml").write_text("[familiar]\nformat = 1\n[builds]\nx = 1\n")
+    (home / "work" / "familiar.toml").write_text('[familiar]\nformat = "v1"\n[builds]\nx = 1\n')
     code, out, err = run(capsys, "config", "check")
     assert code == EXIT_CONFIG and "familiar.toml:3: unknown table [builds]" in err
 
 
 def test_config_option_takes_any_file_name(capsys, home):
-    (home / "my-lab.toml").write_text("[familiar]\nformat = 1\n")
+    (home / "my-lab.toml").write_text('[familiar]\nformat = "v1"\n')
     data = json.loads(run(capsys, "--config", str(home / "my-lab.toml"), "--json", "config", "check")[1])
     assert data["project_config"] == str(home / "my-lab.toml")
     code, out, err = run(capsys, "--config", str(home / "none.toml"), "config", "check")
@@ -68,7 +68,7 @@ def test_unknown_profile_is_a_usage_error(capsys):
 
 
 def test_log_has_no_paths_unless_debug(capsys, home):
-    (home / "work" / "familiar.toml").write_text("[familiar]\nformat = 1\n")
+    (home / "work" / "familiar.toml").write_text('[familiar]\nformat = "v1"\n')
     run(capsys, "config", "check")
     text = log.path_of("default").read_text()
     assert "start: familiar" in text and "project configuration: familiar.toml" in text
@@ -79,7 +79,7 @@ def test_log_has_no_paths_unless_debug(capsys, home):
 
 
 def test_failure_is_logged_without_its_message(capsys, home):
-    (home / "work" / "familiar.toml").write_text("[familiar]\nformat = 1\n")
+    (home / "work" / "familiar.toml").write_text('[familiar]\nformat = "v1"\n')
     run(capsys, "profile", "show", "nope")
     text = log.path_of("default").read_text()
     assert "profile show failed (UsageError), exit code 2" in text

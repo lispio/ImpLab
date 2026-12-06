@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import config, log, paths, profiles
+from . import config, log, paths, profiles, project
 from .errors import ConfigError
 
 USER_FILE = "config.toml"
@@ -19,7 +19,7 @@ class Context:
     profile_data: dict
     user: dict
     user_path: Path | None  # None: no config.toml, the defaults are used
-    project: dict | None
+    project: project.Project | None
     project_path: Path | None  # None: no project configuration
     log: object
     json: bool
@@ -70,8 +70,8 @@ def open_context(args, environ=None, cwd=None):
     name, chosen_by = profiles.select(args.profile, environ, cwd, user)
     profile_data = profiles.load(name)
     project_path = _project_path(args.config, profile_data, cwd)
-    project = config.load(project_path, "project") if project_path else None
+    project_def = project.load(project_path) if project_path else None
     max_kib, backups = _log_settings(user, user_path)
     logger = log.open_log(name, max_kib, backups, args.debug)
-    return Context(name, chosen_by, profile_data, user, user_path, project, project_path, logger, args.json,
+    return Context(name, chosen_by, profile_data, user, user_path, project_def, project_path, logger, args.json,
                    args.debug)

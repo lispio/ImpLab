@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Where familiar keeps its files (XDG base directories).
 
-    config_dir()  $XDG_CONFIG_HOME/familiar   (default ~/.config/familiar): config.toml, profiles/
+    config_dir()  $XDG_CONFIG_HOME/familiar   (default ~/.config/familiar): config.toml, profiles/, trust/
     state_dir()   $XDG_STATE_HOME/familiar    (default ~/.local/state/familiar): the logs of the profiles
+    data_dir()    $XDG_DATA_HOME/familiar     (default ~/.local/share/familiar): saved output, per profile
 """
 
 import os
@@ -22,6 +23,10 @@ def config_dir():
 
 def state_dir():
     return _xdg("XDG_STATE_HOME", ".local/state") / "familiar"
+
+
+def data_dir():
+    return _xdg("XDG_DATA_HOME", ".local/share") / "familiar"
 
 
 def private_dir(path):

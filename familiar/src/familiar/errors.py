@@ -5,6 +5,8 @@ EXIT_OK = 0
 EXIT_FAILED = 1  # the command ran and failed
 EXIT_USAGE = 2  # wrong arguments (also argparse's own code)
 EXIT_CONFIG = 3  # a configuration file is missing, invalid or of a newer format
+EXIT_STOPPED = 4  # stopped after the time given with --duration
+EXIT_INTERRUPTED = 130  # stopped by the user (Ctrl+C), as in a shell
 
 
 class FamiliarError(Exception):

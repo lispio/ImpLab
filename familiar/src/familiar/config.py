@@ -4,15 +4,16 @@
 Every file is TOML and starts with
 
     [familiar]
-    format = 1
+    format = "v1"
 
 A file without it is refused, so another TOML file (e.g. pyproject.toml) is never taken for a configuration.
-A format newer than this familiar knows is refused too: the file is left as it is, familiar has to be updated.
+The format is one number: v1, v2, ... A new number is an incompatible change. A format newer than this familiar
+knows is refused: the file is left as it is, familiar has to be updated.
 Unknown tables and keys are errors, reported with the file and, where it can be found, the line.
 
     user     ~/.config/familiar/config.toml            general settings (optional)
     profile  ~/.config/familiar/profiles/<name>.toml   one profile (familiar.profiles)
-    project  any name, by default familiar.toml        what a project defines (found as find_project_file says)
+    project  any name, by default familiar.toml        what a project defines (familiar.project)
 """
 
 import re
@@ -22,24 +23,30 @@ from pathlib import Path
 from .errors import ConfigError
 
 FORMAT = 1
+FORMAT_TEXT = f"v{FORMAT}"
 PROJECT_FILE = "familiar.toml"
 
 # The tables and keys each kind of file may have, with the type of every value.
 SCHEMAS = {
     "user": {
-        "familiar": {"format": int, "default_profile": str},
+        "familiar": {"format": str, "default_profile": str},
         "log": {"max_kib": int, "backups": int},
     },
     "profile": {
-        "familiar": {"format": int},
+        "familiar": {"format": str},
         "profile": {"project": str, "config": str},
     },
+    # Only the tables here; what is in them is checked by familiar.project.
     "project": {
-        "familiar": {"format": int},
+        "familiar": {"format": str},
+        "project": None,
+        "variants": None,
+        "commands": None,
     },
 }
 
-_TABLE = re.compile(r"^\s*\[\s*([A-Za-z0-9_.-]+)\s*\]")
+_TABLE = re.compile(r"^\s*\[\[?\s*([A-Za-z0-9_.-]+)\s*\]")
+_FORMAT = re.compile(r"v([1-9][0-9]*)")
 
 
 def find_line(text, table, key=None):
@@ -57,7 +64,7 @@ def find_line(text, table, key=None):
     return None
 
 
-def _where(path, text, table, key=None):
+def where(path, text, table, key=None):
     line = find_line(text, table, key)
     return f"{path}:{line}" if line else str(path)
 
@@ -76,28 +83,33 @@ def parse(text, path, kind):
         raise ConfigError(f"{path}: invalid TOML: {e}") from None
     head = data.get("familiar")
     if not isinstance(head, dict) or "format" not in head:
-        raise ConfigError(f"{path}: not a familiar configuration (no [familiar] table with format = {FORMAT})")
-    number = head["format"]
-    if type(number) is not int or number < 1:
-        raise ConfigError(f"{_where(path, text, 'familiar', 'format')}: format must be a whole number from 1")
-    if number > FORMAT:
-        raise ConfigError(f"{path}: format {number} is newer than this familiar knows ({FORMAT}); update familiar")
+        raise ConfigError(
+            f'{path}: not a familiar configuration (no [familiar] table with format = "{FORMAT_TEXT}")')
+    m = _FORMAT.fullmatch(head["format"]) if isinstance(head["format"], str) else None
+    if not m:
+        raise ConfigError(f'{where(path, text, "familiar", "format")}: format must be v1, v2, ... '
+                          f'(e.g. format = "{FORMAT_TEXT}")')
+    if int(m[1]) > FORMAT:
+        raise ConfigError(
+            f"{path}: format {head['format']} is newer than this familiar knows ({FORMAT_TEXT}); update familiar")
     schema = SCHEMAS[kind]
     for table, values in data.items():
         if table not in schema:
             allowed = ", ".join(sorted(schema))
-            raise ConfigError(f"{_where(path, text, table)}: unknown table [{table}] (allowed: {allowed})")
+            raise ConfigError(f"{where(path, text, table)}: unknown table [{table}] (allowed: {allowed})")
+        if schema[table] is None:
+            continue  # checked elsewhere
         if not isinstance(values, dict):
-            raise ConfigError(f"{_where(path, text, table)}: {table} must be a table")
+            raise ConfigError(f"{where(path, text, table)}: {table} must be a table")
         for key, value in values.items():
             if key not in schema[table]:
                 allowed = ", ".join(sorted(schema[table]))
                 raise ConfigError(
-                    f"{_where(path, text, table, key)}: unknown key '{key}' in [{table}] (allowed: {allowed})")
+                    f"{where(path, text, table, key)}: unknown key '{key}' in [{table}] (allowed: {allowed})")
             expected = schema[table][key]
             if not _type_ok(value, expected):
                 kind_name = {int: "a whole number", str: "a string"}[expected]
-                raise ConfigError(f"{_where(path, text, table, key)}: {table}.{key} must be {kind_name}")
+                raise ConfigError(f"{where(path, text, table, key)}: {table}.{key} must be {kind_name}")
     return data
 
 

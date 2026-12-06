@@ -4,7 +4,7 @@
 A profile is ~/.config/familiar/profiles/<name>.toml:
 
     [familiar]
-    format = 1
+    format = "v1"
 
     [profile]
     project = "/path/to/the/project"      # optional: the profile is chosen by itself in this folder
@@ -70,7 +70,7 @@ def create(name, project=None, config_file=None):
     check_name(name)
     if exists(name):
         raise UsageError(f"profile '{name}' already exists")
-    lines = ["[familiar]", f"format = {config.FORMAT}", ""]
+    lines = ["[familiar]", f"format = {_toml_string(config.FORMAT_TEXT)}", ""]
     settings = {}
     if project is not None:
         project = Path(project).expanduser().resolve()

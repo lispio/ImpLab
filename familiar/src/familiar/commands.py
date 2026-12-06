@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The built-in commands: profiles, the configuration, running the project's commands and boards."""
 
+import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -146,6 +147,26 @@ def _save_path(ctx, command, variant, given):
     return paths.private_dir(paths.data_dir() / ctx.profile) / name
 
 
+def _gib(size):
+    return f"{size / 2**30:.1f} GiB"
+
+
+def warn_long_save(ctx, save_path, duration, endless):
+    """One line before a save that may grow large: longer than [save] warn_after, or without an end."""
+    if ctx.warn_after is None:
+        return
+    if duration is not None and duration > ctx.warn_after:
+        why = "it may run for a long time (--duration is longer than [save] warn_after)"
+    elif duration is None and endless:
+        why = "it never ends by itself and has no --duration: the file grows until you stop it (Ctrl+C)"
+    else:
+        return
+    free = shutil.disk_usage(save_path.parent).free
+    print(f"familiar: warning: the saved output may grow large: {why}; free space there now: {_gib(free)}",
+          file=sys.stderr)
+    ctx.log.warning("long save: %s", "longer than warn_after" if duration is not None else "no end")
+
+
 def run(ctx, args):
     proj = _need_project(ctx)
     if args.list or args.name is None:
@@ -169,6 +190,7 @@ def run(ctx, args):
     if args.save is not None:
         save_path = _save_path(ctx, command, variant, args.save)
         save = runner.open_save_file(save_path)
+        warn_long_save(ctx, save_path, duration, command.endless)
         print(f"familiar: saving the output to {save_path}", file=sys.stderr)
         ctx.log.info("output saved to %s", save_path.name)
         ctx.log.debug("output path: %s", save_path)
@@ -436,7 +458,7 @@ COMMANDS = (
         Param("--dry-run", "show what would run, run nothing", type=bool),
         Param("--save", "also save the output, each line with the time of the computer; without FILE: a new file "
               "in ~/.local/share/familiar/<profile>/", optional=True, metavar="FILE"),
-        Param("--duration", "stop after this time: 30s, 15m, 2h", metavar="TIME"),
+        Param("--duration", "stop after this time: 30s, 15m, 2h, 2d", metavar="TIME"),
         Param("--yes", "trust a new or changed configuration without asking (for scripts)", type=bool),
     )),
     Command("board list", "the connected boards: their names, roles and types", board_list, (

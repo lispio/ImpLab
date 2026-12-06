@@ -21,8 +21,8 @@ from datetime import datetime
 
 from .errors import FamiliarError, UsageError
 
-_DURATION = re.compile(r"([1-9][0-9]*)([smh])")
-_UNITS = {"s": 1, "m": 60, "h": 3600}
+_DURATION = re.compile(r"([1-9][0-9]*)([smhd])")
+_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 STOP_WAIT_S = 5
 
 
@@ -34,10 +34,10 @@ class Result:
 
 
 def parse_duration(text):
-    """Seconds of a duration: a whole number with s, m or h (30s, 15m, 2h)."""
+    """Seconds of a duration: a whole number with s, m, h or d (30s, 15m, 2h, 2d)."""
     m = _DURATION.fullmatch(text or "")
     if not m:
-        raise UsageError(f"invalid duration '{text}': a whole number with s, m or h, e.g. 30s, 15m, 2h")
+        raise UsageError(f"invalid duration '{text}': a whole number with s, m, h or d, e.g. 30s, 15m, 2h, 2d")
     return int(m[1]) * _UNITS[m[2]]
 
 

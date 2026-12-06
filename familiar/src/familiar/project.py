@@ -24,6 +24,11 @@
     steps = [["west", "twister", "-j", "{cpus_half}"], ["python3", "{project}/scripts/check.py"]]
     low_priority = true                # run with the lowest CPU priority (nice 19)
 
+    [[commands]]
+    name = "follow"
+    run = ["tail", "-f", "{workdir}/app.log"]
+    endless = true                     # it never ends by itself: --save without --duration gets a warning
+
 A command is a list of arguments (run), or several such lists run one after another (steps), stopping at the
 first one that fails. No shell is involved, so a value with spaces or special characters is passed as it is.
 shell = true makes run a string (and steps strings) given to /bin/sh, for what needs a shell (pipes, $(...)).
@@ -55,7 +60,7 @@ from .errors import ConfigError, UsageError
 NAME = re.compile(r"[A-Za-z0-9_-]+")
 KEY = re.compile(r"[a-z][a-z0-9_]*")
 BUILTINS = ("project", "workdir", "cpus", "cpus_half")
-_COMMAND_KEYS = ("name", "help", "variant", "run", "steps", "shell", "low_priority")
+_COMMAND_KEYS = ("name", "help", "variant", "run", "steps", "shell", "low_priority", "endless")
 _PROJECT_KEYS = {"workdir": str}
 
 
@@ -74,6 +79,7 @@ class CommandDef:
     steps: tuple  # tuples of argument templates, or template strings with shell
     shell: bool
     low_priority: bool
+    endless: bool  # never ends by itself (a monitor, tail -f)
 
 
 @dataclass(frozen=True)
@@ -158,7 +164,7 @@ def _commands(path, data, sets):
         for key in ("help", "variant"):
             if key in entry and not isinstance(entry[key], str):
                 _fail(path, where, f"{key} must be a string")
-        for key in ("shell", "low_priority"):
+        for key in ("shell", "low_priority", "endless"):
             if key in entry and not isinstance(entry[key], bool):
                 _fail(path, where, f"{key} must be true or false")
         variant = entry.get("variant")
@@ -166,7 +172,7 @@ def _commands(path, data, sets):
             _fail(path, where, f"no set of variants '{variant}' (see [[variants.{variant}]])")
         shell = entry.get("shell", False)
         command = CommandDef(name, entry.get("help", ""), variant, _steps(path, where, entry, shell), shell,
-                             entry.get("low_priority", False))
+                             entry.get("low_priority", False), entry.get("endless", False))
         for template in _templates(command):
             for key in placeholders(template):
                 set_name, _, field = key.partition(".")

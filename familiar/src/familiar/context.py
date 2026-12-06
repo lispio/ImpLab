@@ -6,10 +6,11 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import config, log, paths, profiles, project
-from .errors import ConfigError
+from . import config, log, paths, profiles, project, runner
+from .errors import ConfigError, UsageError
 
 USER_FILE = "config.toml"
+WARN_AFTER = "24h"
 
 
 @dataclass
@@ -24,6 +25,7 @@ class Context:
     log: object
     json: bool
     debug: bool
+    warn_after: int | None = None  # seconds; a save that may be longer gets a warning; None: no warning
 
     def emit(self, data, text):
         """Print the result: text for a person, or JSON with --json."""
@@ -62,6 +64,16 @@ def _log_settings(user, user_path):
     return max_kib, backups
 
 
+def _warn_after(user, user_path):
+    text = user.get("save", {}).get("warn_after", WARN_AFTER)
+    if text == "off":
+        return None
+    try:
+        return runner.parse_duration(text)
+    except UsageError:
+        raise ConfigError(f'{user_path}: [save] warn_after must be a time like 24h or 2d, or "off"') from None
+
+
 def open_context(args, environ=None, cwd=None):
     environ = os.environ if environ is None else environ
     cwd = Path.cwd() if cwd is None else Path(cwd)
@@ -72,6 +84,7 @@ def open_context(args, environ=None, cwd=None):
     project_path = _project_path(args.config, profile_data, cwd)
     project_def = project.load(project_path) if project_path else None
     max_kib, backups = _log_settings(user, user_path)
+    warn_after = _warn_after(user, user_path)
     logger = log.open_log(name, max_kib, backups, args.debug)
     return Context(name, chosen_by, profile_data, user, user_path, project_def, project_path, logger, args.json,
-                   args.debug)
+                   args.debug, warn_after)

@@ -44,13 +44,18 @@ steps = [["true"], ["sh", "-c", "exit 3"], ["sh", "-c", "echo never > never.txt"
 [[commands]]
 name = "wait"
 run = ["sleep", "10"]
+
+[[commands]]
+name = "follow"
+run = ["sleep", "10"]
+endless = true
 """
 
 
 # --- runner ---------------------------------------------------------------------------------------------------
 
 def test_duration():
-    assert [runner.parse_duration(t) for t in ("30s", "15m", "2h")] == [30, 900, 7200]
+    assert [runner.parse_duration(t) for t in ("30s", "15m", "2h", "2d")] == [30, 900, 7200, 172800]
     for text in ("", "0s", "1d", "1.5h", "m", "10"):
         with pytest.raises(UsageError, match="invalid duration"):
             runner.parse_duration(text)
@@ -136,7 +141,7 @@ def test_list_of_commands_and_variants(capfd, lab):
     code, out, err = cli(capfd, "run")
     assert code == EXIT_OK and out.splitlines()[0] == "build  build an application"
     rows = json.loads(cli(capfd, "--json", "run", "--list")[1])
-    assert [r["name"] for r in rows] == ["build", "make", "hello", "fail", "wait"]
+    assert [r["name"] for r in rows] == ["build", "make", "hello", "fail", "wait", "follow"]
     code, out, err = cli(capfd, "run", "build", "--list")
     assert out.strip() == "small  the small one"
 
@@ -209,3 +214,37 @@ def test_duration_stops_the_run(capfd, lab):
     code, out, err = cli(capfd, "run", "wait", "--yes", "--duration", "1s")
     assert code == EXIT_STOPPED and "stopped after 1s (--duration)" in err
     assert cli(capfd, "run", "wait", "--yes", "--duration", "1d")[0] == EXIT_USAGE
+
+
+def test_a_long_save_gets_a_warning_with_the_free_space(capfd, lab):
+    code, out, err = cli(capfd, "run", "wait", "--yes", "--save", "--duration", "1s")
+    assert code == EXIT_STOPPED and "may grow large" not in err
+    code, out, err = cli(capfd, "run", "follow", "--yes", "--save", "--duration", "1s")
+    assert "may grow large" not in err  # endless, but with an end given
+    write_user_config('[save]\nwarn_after = "1s"\n')
+    code, out, err = cli(capfd, "run", "wait", "--yes", "--save", "--duration", "2s")
+    assert code == EXIT_STOPPED
+    assert "warning: the saved output may grow large: it may run for a long time" in err and "GiB" in err
+    assert "long save: longer than warn_after" in log.path_of("default").read_text()
+
+
+def test_an_endless_save_without_duration_gets_a_warning(capfd, lab, home, monkeypatch):
+    monkeypatch.setattr(runner, "run", lambda *a, **k: runner.Result("ok"))  # it would never end
+    code, out, err = cli(capfd, "run", "follow", "--yes", "--save", str(home / "1.log"))
+    assert code == EXIT_OK and "the file grows until you stop it (Ctrl+C)" in err
+    code, out, err = cli(capfd, "run", "hello", "--yes", "--save", str(home / "2.log"))
+    assert "may grow large" not in err  # it ends by itself
+    write_user_config('[save]\nwarn_after = "off"\n')
+    assert "may grow large" not in cli(capfd, "run", "follow", "--yes", "--save", str(home / "3.log"))[2]
+
+
+def test_warn_after_is_checked(capfd, lab):
+    write_user_config('[save]\nwarn_after = "a day"\n')
+    code, out, err = cli(capfd, "run")
+    assert code == EXIT_CONFIG and "[save] warn_after must be a time like 24h or 2d" in err
+
+
+def write_user_config(text):
+    path = paths.config_dir() / "config.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('[familiar]\nformat = "v1"\n' + text)

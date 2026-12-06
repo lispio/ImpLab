@@ -157,7 +157,7 @@ list of commands.
 | `--list` | The list of commands; with `COMMAND`: the list of its variants. |
 | `--dry-run` | Shows the steps with every value filled in and the folder they run in; runs nothing. |
 | `--save [FILE]` | Also saves the output, every line with the time of the computer ([saving](#saving-the-output)). |
-| `--duration TIME` | Stops the command after this time: `30s`, `15m`, `2h`. |
+| `--duration TIME` | Stops the command after this time: `30s`, `15m`, `2h`, `2d`. |
 | `--yes` | Trusts a new or changed configuration without asking, for scripts. |
 
 Options with a value go after `COMMAND` and `VARIANT`: `familiar run monitor --save`, not
@@ -238,6 +238,7 @@ Optional; without it the defaults are used.
 | `[familiar] default_profile` | — | The profile used when nothing else chooses one ([profiles](#6-profiles)). |
 | `[log] max_kib` | `1024` | Size of the log of a profile, in KiB, before it is rotated. At least 1. |
 | `[log] backups` | `3` | How many rotated logs are kept (`.1`, `.2`, …). |
+| `[save] warn_after` | `"24h"` | A save (`--save`) that may run longer gets a warning ([saving](#saving-the-output)). A time like `12h` or `2d`, or `"off"`. |
 
 ### The project configuration
 
@@ -316,6 +317,7 @@ run = "cat {workdir}/logs/*.log | wc -l"
 | `steps` | Several steps, run one after another; the first that fails ends the command. Give `run` or `steps`. |
 | `variant` | The set of variants the command needs; `familiar run COMMAND VARIANT`. |
 | `low_priority` | `true`: run with the lowest CPU priority. |
+| `endless` | `true`: the command never ends by itself (a monitor, `tail -f`); for the warning on saving. |
 | `shell` | `true`: `run` is a string (`steps` a list of strings) for `/bin/sh`, for what needs a shell: pipes, `*`, `$(...)`. |
 
 **No shell by default.** Every argument goes to the program as it is: a value with spaces, `;` or `$` stays one
@@ -363,6 +365,14 @@ of them drop their colours.
 `--duration TIME` stops the command after this time, e.g. to save 15 minutes of a monitor without filling the
 disk. The program is asked to stop (SIGTERM), and after 5 seconds stopped for good (SIGKILL). Ctrl+C stops it the
 same way.
+
+There is no upper limit: a test of 2 days is `--duration 2d`. A save that may grow large gets one line of warning,
+with the free space of the disk, and then runs (nothing is asked, nothing is stopped):
+
+- `--duration` longer than `[save] warn_after` in the user configuration (default `24h`);
+- a command with `endless = true` without `--duration`: its file grows until you stop it.
+
+`warn_after = "off"` turns the warning off.
 
 ## 9. Boards
 

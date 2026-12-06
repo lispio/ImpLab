@@ -158,7 +158,7 @@ lista poleceń.
 | `--list` | Lista poleceń; z `POLECENIE`: lista jego wariantów. |
 | `--dry-run` | Pokazuje kroki z wstawionymi wartościami i katalog, w którym ruszą; nic nie uruchamia. |
 | `--save [PLIK]` | Zapisuje też wyjście, każdą linię z czasem komputera ([zapisywanie](#zapisywanie-wyjścia)). |
-| `--duration CZAS` | Zatrzymuje polecenie po tym czasie: `30s`, `15m`, `2h`. |
+| `--duration CZAS` | Zatrzymuje polecenie po tym czasie: `30s`, `15m`, `2h`, `2d`. |
 | `--yes` | Ufa nowej albo zmienionej konfiguracji bez pytania, dla skryptów. |
 
 Opcje z wartością podaje się po `POLECENIE` i `WARIANT`: `familiar run monitor --save`, a nie
@@ -238,6 +238,7 @@ Opcjonalna; bez niej używane są wartości domyślne.
 | `[familiar] default_profile` | — | Profil używany, gdy nic innego go nie wybiera ([profile](#6-profile)). |
 | `[log] max_kib` | `1024` | Rozmiar logu profilu w KiB, po którym następuje rotacja. Co najmniej 1. |
 | `[log] backups` | `3` | Ile logów po rotacji jest przechowywanych (`.1`, `.2`, …). |
+| `[save] warn_after` | `"24h"` | Zapis (`--save`), który może trwać dłużej, dostaje ostrzeżenie ([zapisywanie](#zapisywanie-wyjścia)). Czas, np. `12h` albo `2d`, albo `"off"`. |
 
 ### Konfiguracja projektu
 
@@ -316,6 +317,7 @@ run = "cat {workdir}/logs/*.log | wc -l"
 | `steps` | Kilka kroków, uruchamianych po kolei; pierwszy nieudany kończy polecenie. Podaj `run` albo `steps`. |
 | `variant` | Zestaw wariantów, którego wymaga polecenie; `familiar run POLECENIE WARIANT`. |
 | `low_priority` | `true`: uruchamia z najniższym priorytetem CPU. |
+| `endless` | `true`: polecenie samo się nie kończy (monitor, `tail -f`); dla ostrzeżenia przy zapisie. |
 | `shell` | `true`: `run` to napis (`steps` lista napisów) dla `/bin/sh`, dla tego, co wymaga powłoki: potoków, `*`, `$(...)`. |
 
 **Domyślnie bez powłoki.** Każdy argument trafia do programu taki, jaki jest: wartość ze spacjami, `;` albo `$`
@@ -364,6 +366,14 @@ tracą kolory.
 `--duration CZAS` zatrzymuje polecenie po tym czasie, np. żeby zapisać 15 minut monitora bez zapełnienia dysku.
 Program dostaje prośbę o zakończenie (SIGTERM), a po 5 sekundach jest zatrzymywany na dobre (SIGKILL). Ctrl+C
 zatrzymuje go tak samo.
+
+Nie ma górnego limitu: test 2-dniowy to `--duration 2d`. Zapis, który może urosnąć duży, dostaje jedną linię
+ostrzeżenia z wolnym miejscem na dysku i rusza dalej (bez pytania, nic nie jest zatrzymywane):
+
+- `--duration` dłuższy niż `[save] warn_after` w konfiguracji użytkownika (domyślnie `24h`);
+- polecenie z `endless = true` bez `--duration`: jego plik rośnie, dopóki go nie zatrzymasz.
+
+`warn_after = "off"` wyłącza ostrzeżenie.
 
 ## 9. Płytki
 

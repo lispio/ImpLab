@@ -1,0 +1,3 @@
+# Build output belongs next to the repository in the workspace (build/ there); never commit it.
+build/*
+scripts/__pycache__/check-card.cpython-312.pyc

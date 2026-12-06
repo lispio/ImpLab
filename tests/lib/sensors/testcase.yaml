@@ -1,0 +1,10 @@
+tests:
+  implab.lib.sensors:
+    # A fake sensor on native_sim; the real AHT10 is read on the board by the node.
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    tags:
+      - implab
+      - sensors

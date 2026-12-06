@@ -1,0 +1,10 @@
+tests:
+  implab.lib.warnings:
+    platform_allow:
+      - native_sim
+      - xiao_esp32c6/esp32c6/hpcore
+    integration_platforms:
+      - native_sim
+    tags:
+      - implab
+      - warnings

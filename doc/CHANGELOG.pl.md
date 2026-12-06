@@ -1,0 +1,60 @@
+# Imp Lab — lista zmian
+
+*[English version](../CHANGELOG.md)*
+
+Ważniejsze zmiany Imp Lab, najnowsze na górze. Każdy nagłówek to dokładnie tag git wydania
+([zasady wydań](architecture.md#wersje-firmwareu-protokołu-i-wydania)):
+
+- `nexus/v0.1.1`, `IL-TH1/v0.1.2`: wydanie jednej części, zwykły rodzaj wydania; jego wpis ma wiersz „Działa z”;
+- `v0.1.0`, `v0.2.0`, …: rzadkie wydanie całego Imp Lab, wszystkie jego części działają razem; tabela wersji podaje
+  tagi części wydanych razem z nim.
+
+Wydanie poprawkowe zaczyna się od „Wydanie poprawkowe:” i opisuje problem, który poprawia.
+
+Imp Nexus i każdy typ węzła mają własne numery wersji i mogą się one różnić. Wspólna dla Imp Nexus i węzła jest wersja
+ImpTalk: Imp Nexus działa z każdym węzłem, który mówi obsługiwaną przez niego wersją ImpTalk.
+
+Kategorie: Dodane, Zmienione, Poprawione, Usunięte, Bezpieczeństwo, Zgodność, a przy wydaniu Imp Lab także Znane
+ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście kodów](codes.md#7-lista-kodów).
+
+## v0.1.0 — w przygotowaniu
+
+Pierwsze wydanie open source Imp Lab: Imp Nexus i typ węzła, które działają offline, bez serwera.
+
+| Część | Wersja | Tag |
+|---|---|---|
+| Imp Nexus | 0.1.0, ImpTalk 1 | `nexus/v0.1.0` |
+| IL-TH1 | 0.1.0, ImpTalk 1, Imp Nexus ≥ 0.1.0 | `IL-TH1/v0.1.0` |
+| ImpTalk | 1 ([specyfikacja](imptalk.md)) | |
+| Format karty SD | 1 ([specyfikacja](card.md)) | |
+| Ustawienia we flash (Imp Nexus, węzeł) | 1 | |
+| Format dziennika bezpieczeństwa | 1 | |
+| Zephyr | v4.5.0 | |
+| Płytki | Seeed XIAO ESP32-C6 (Imp Nexus i IL-TH1) | |
+
+### Dodane
+
+- Imp Nexus ([urządzenia](devices.md#imp-nexus)):
+  - ekran dotykowy 3,5", karta SD, Wi-Fi i czas z SNTP;
+  - odczyty i zdarzenia zapisywane na karcie, podsumowania 15-minutowe i wykresy dnia;
+  - ostrzeżenia z progów użytkownika, lista węzłów i błędy węzłów;
+  - PIN i ustawienia we flash, dziennik bezpieczeństwa we flash.
+- Dodatek Imp Nexus `web.conf` ([strona lokalna](devices.md#strona-lokalna)): własna sieć Imp Nexus i lokalna strona
+  HTTPS z plikami karty do pobrania po zalogowaniu PIN-em.
+- Typ węzła IL-TH1: temperatura i wilgotność (AHT10), temperatura układu; dołączanie przez BLE, podpisane wiadomości
+  ImpTalk, zdarzenia w kolejce do Imp Nexus, raport łącza (`S0301`).
+- Specyfikacje z wektorami testowymi: [ImpTalk](imptalk.md), [kody wyników](codes.md),
+  [format karty SD](card.md).
+- Praca nad projektem: zadania VS Code, testy Twister na `native_sim` i na płytce, analiza statyczna, pokrycie
+  testami, sprawdzanie bilansu pamięci ([przygotowanie środowiska](getting-started.md)).
+
+### Znane ograniczenia
+
+- Aktualizacje firmware'u tylko przez USB (jeszcze bez MCUboot).
+- Bez serwera (ImpSync, od 0.2.0), bez eksportu, bez API BLE dla telefonów.
+- IL-TH1 nie usypia; węzły na baterii później.
+- Jedna płytka: Seeed XIAO ESP32-C6.
+- Strona lokalna i własna sieć są dodatkiem (`web.conf`): nie ma ich w domyślnym buildzie
+  ([dodatki](firmware.md#dodatki-firmwareu)).
+- Flash nie jest szyfrowana: osoba z fizycznym dostępem do płytki może odczytać hasła Wi-Fi, klucze i hash PIN-u
+  ([bezpieczeństwo](security.md)).

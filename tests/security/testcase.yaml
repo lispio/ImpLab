@@ -1,0 +1,11 @@
+tests:
+  implab.security.secrets:
+    # No secret in the logs, events or the log for the card (doc/security.md). native_sim simulates the
+    # flash (partition "storage"); the test erases it first.
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    tags:
+      - implab
+      - security

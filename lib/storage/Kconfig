@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_STORAGE
+	bool "Reading storage on the SD card"
+	depends on FILE_SYSTEM
+	select IMPLAB_CLOCK
+	select IMPLAB_VALUE
+	select CRC
+	help
+	  Readings stored as CSV lines with a CRC-32 per line (include/implab/record.h), one file per day
+	  (include/implab/storage.h), as described in doc/devices.en.md, "Data storage on the SD card";
+	  the format: doc/card.en.md.
+
+if IMPLAB_STORAGE
+
+config IMPLAB_STORAGE_SYNC_INTERVAL_S
+	int "Seconds between writes of buffered data to the card"
+	default 5
+	range 1 3600
+	help
+	  At most this much data is lost on power loss. Shorter intervals write the FAT more often and
+	  wear the card faster; longer intervals may help on slow cards or when debugging.
+
+config IMPLAB_STORAGE_QUEUE_VALUES
+	int "Values kept in RAM until they are written to the card"
+	default 64
+	range 8 4096
+	help
+	  About 70 bytes each. Buffers the values between writes and while there is no card; when it is
+	  full, the oldest measurements are dropped and counted as lost.
+
+config IMPLAB_STORAGE_SUMMARY_CELLS
+	int "Quantities summarised at the same time (15 min summaries, .SUM files)"
+	default 40
+	range 4 512
+	help
+	  For each quantity of each node (and of the nexus) the minimum, maximum, average and number of
+	  values of every 15 minutes go into YYYYMMDD.SUM next to the day's data file, for the charts on
+	  the screen. About 70 bytes of RAM each. Quantities beyond this number are not summarised.
+
+config IMPLAB_STORAGE_SUMMARY_WRITE_S
+	int "Write the summaries of the 15 minutes being counted after this long"
+	default 300
+	range 10 900
+	help
+	  The window being counted is written in parts (a reader adds up the lines of a window), so a power
+	  loss or a restart of the nexus loses at most this much of the summaries (the data file keeps
+	  every value). Each part is one more line per quantity: 300 s gives up to 3 lines per window.
+
+config IMPLAB_STORAGE_CARD
+	bool "SD card thread"
+	default y
+	depends on DISK_ACCESS && FAT_FILESYSTEM_ELM
+	help
+	  A thread that uses the card: hot swap, writing queued measurements, state for the screen.
+
+if IMPLAB_STORAGE_CARD
+
+config IMPLAB_STORAGE_DISK
+	string "Disk name of the SD card"
+	default "SD"
+
+config IMPLAB_STORAGE_POLL_S
+	int "Seconds between checks for card removal and insertion"
+	default 5
+	range 1 3600
+
+config IMPLAB_STORAGE_THREAD_STACK
+	int "Stack size of the SD card thread"
+	default 3072
+
+config IMPLAB_STORAGE_LOG_FILES
+	int "Log files on the card (IMPLAB/LOG/LOG0.LOG is the newest)"
+	default 4
+	range 2 100
+	depends on IMPLAB_EVENTS
+
+config IMPLAB_STORAGE_LOG_FILE_KB
+	int "Size of one log file in KB before the files move up by one"
+	default 1024
+	range 1 65536
+	depends on IMPLAB_EVENTS
+
+config IMPLAB_STORAGE_BUS_LOCK_ALL
+	bool "Bus lock for every card use, not only for card initialisation"
+	help
+	  Pauses the bus partner (the display) also while data is written and while the card's presence is
+	  checked. Only needed if a board shows errors when the card and the display share the bus.
+
+config IMPLAB_STORAGE_TIMING
+	bool "Log the duration of every card operation"
+	help
+	  For measurements on the board (what takes long, what stops the screen).
+
+config IMPLAB_STORAGE_THREAD_PRIORITY
+	int "Priority of the SD card thread"
+	default 10
+
+endif
+
+config IMPLAB_STORAGE_LIMIT_MB
+	int "Data limit in MB (0 = the whole card except the reserve)"
+	default 0
+	help
+	  Above the limit the oldest daily files are deleted. Warnings at 80% and 90% of the limit.
+
+config IMPLAB_STORAGE_RESERVE_MB
+	int "Space kept free on the card in MB"
+	default 64
+	help
+	  Kept free for the logs, the event log, the node names and the user's own files. Data files are
+	  deleted (oldest first) when less than this is free.
+
+endif

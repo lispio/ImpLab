@@ -1,0 +1,18 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Headless display with the size of the XIAO display module, no touch device.
+ */
+
+/ {
+	chosen {
+		zephyr,display = &dummy_dc;
+		/delete-property/ zephyr,touch;
+	};
+
+	dummy_dc: dummy_dc {
+		compatible = "zephyr,dummy-dc";
+		width = <480>;
+		height = <320>;
+	};
+};

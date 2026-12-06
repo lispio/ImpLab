@@ -1,0 +1,130 @@
+{
+  // Imp Lab tasks: status bar buttons (extension actboy168.tasks), "Imp Lab" opens the full list.
+  // Without the extension: Ctrl+Shift+P -> "Tasks: Run Task". Build: Ctrl+Shift+B.
+  // Commands run in the workspace directory (the parent of ImpLab) with the Python environment from ../.venv.
+  // Guide: doc/getting-started.md, step 10.
+  // Test, Analyze, Coverage and Test on board: low priority, builds at once from scripts/jobs.sh (IMPLAB_JOBS, per PC:
+  // doc/getting-started.md, step 10).
+  "version": "2.0.0",
+  "options": {
+    "cwd": "${workspaceFolder}/..",
+    "env": {
+      "VIRTUAL_ENV": "${workspaceFolder}/../.venv",
+      "PATH": "${workspaceFolder}/../.venv/bin:${env:PATH}"
+    },
+    "shell": {
+      "executable": "/bin/bash",
+      "args": ["-c"]
+    }
+  },
+  "tasks": [
+    {
+      "label": "Imp Lab: list boards",
+      "options": { "statusbar": { "label": "$(plug) Boards", "detail": "List connected Espressif boards" } },
+      "type": "shell",
+      "command": "ImpLab/scripts/select-board.sh --list",
+      "problemMatcher": []
+    },
+    {
+      "label": "Imp Lab: build (XIAO ESP32-C6)",
+      "options": { "statusbar": { "label": "$(tools) Build", "detail": "Build an application for XIAO ESP32-C6 into build/xiao" } },
+      "type": "shell",
+      "command": "west build -p auto -b xiao_esp32c6/esp32c6/hpcore -d build/xiao ${input:app}",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["autoDetect", "${workspaceFolder}/.."]
+      }
+    },
+    {
+      "label": "Imp Lab: UI on PC",
+      "options": { "statusbar": { "label": "$(device-desktop) UI on PC", "detail": "Build Imp Nexus for native_sim and open its screen in a window (mouse = touch)" } },
+      "type": "shell",
+      "command": "west build -p auto -b native_sim/native/64 ImpLab/app/nexus -d build/ui-pc && build/ui-pc/zephyr/zephyr.exe",
+      "presentation": { "focus": true, "panel": "dedicated" },
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["autoDetect", "${workspaceFolder}/.."]
+      }
+    },
+    {
+      "label": "Imp Lab: test (native_sim)",
+      "options": { "statusbar": { "label": "$(check) Test", "detail": "Run Twister (tests on native_sim, builds for all boards), the memory budget guard and the check of the codes docs" } },
+      "type": "shell",
+      "command": "nice -n 19 west twister -j \"$(ImpLab/scripts/jobs.sh)\" -T ImpLab/tests -T ImpLab/app -p native_sim -p native_sim/native/64 -p xiao_esp32c6/esp32c6/hpcore --inline-logs --clobber-output -O build/twister && ImpLab/scripts/check-budget.sh build/twister && python3 ImpLab/scripts/check-codes.py",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Imp Lab: analyze",
+      "options": { "statusbar": { "label": "$(search) Analyze", "detail": "Static analysis of Imp Lab code (GCC analyzer); reports findings in Imp Lab code only" } },
+      "type": "shell",
+      "command": "ImpLab/scripts/analyze.sh",
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["autoDetect", "${workspaceFolder}/.."]
+      }
+    },
+    {
+      "label": "Imp Lab: coverage",
+      "options": { "statusbar": { "label": "$(graph) Coverage", "detail": "Test coverage of Imp Lab code on native_sim (HTML report in build/coverage/report)" } },
+      "type": "shell",
+      "command": "ImpLab/scripts/coverage.sh",
+      "problemMatcher": []
+    },
+    {
+      "label": "Imp Lab: test on board",
+      "options": { "statusbar": { "label": "$(circuit-board) Test on board", "detail": "Run the tests on the selected board (flashes the test images; flash the application again afterwards)" } },
+      "type": "shell",
+      "command": "ImpLab/scripts/test-on-board.sh",
+      "group": "test",
+      "presentation": { "focus": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Imp Lab: flash",
+      "options": { "statusbar": { "label": "$(zap) Flash", "detail": "Flash build/xiao to the selected board" } },
+      "type": "shell",
+      "command": "port=$(ImpLab/scripts/select-board.sh) && west flash -d build/xiao --esp-device \"$port\"",
+      "presentation": { "focus": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Imp Lab: monitor",
+      "options": { "statusbar": { "label": "$(output) Monitor", "detail": "Open the serial monitor of the selected board" } },
+      "type": "shell",
+      "command": "port=$(ImpLab/scripts/select-board.sh) && cd build/xiao && west espressif monitor -p \"$port\"",
+      "presentation": { "focus": true, "panel": "dedicated" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Imp Lab: flash + monitor",
+      "options": { "statusbar": { "label": "$(rocket) Flash + Monitor", "detail": "Flash build/xiao and open the monitor of the same board" } },
+      "type": "shell",
+      "command": "port=$(ImpLab/scripts/select-board.sh) && west flash -d build/xiao --esp-device \"$port\" && cd build/xiao && west espressif monitor -p \"$port\"",
+      "presentation": { "focus": true, "panel": "dedicated" },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      // The applications in ImpLab/app and their add-ons: a new node type (a new directory there) is added here too.
+      // Every entry names EXTRA_CONF_FILE (empty without an add-on): CMake remembers it in build/xiao, so an entry
+      // without it would quietly keep the add-on of the build before.
+      "id": "app",
+      "type": "pickString",
+      "description": "Application to build",
+      "options": [
+        { "label": "Imp Nexus", "value": "ImpLab/app/nexus -- -DEXTRA_CONF_FILE=" },
+        { "label": "Imp Nexus + web page and own network (web.conf)", "value": "ImpLab/app/nexus -- -DEXTRA_CONF_FILE=web.conf" },
+        { "label": "Imp Nexus + web.conf, measurement: memory and stacks in the log (stacks.conf, web_probe.conf)", "value": "ImpLab/app/nexus -- \"-DEXTRA_CONF_FILE=stacks.conf;web.conf;web_probe.conf\"" },
+        { "label": "Imp Nexus, measurement: stacks in the log (stacks.conf)", "value": "ImpLab/app/nexus -- -DEXTRA_CONF_FILE=stacks.conf" },
+        { "label": "Imp Nexus, measurement: TLS client memory (tls_probe.conf)", "value": "ImpLab/app/nexus -- -DEXTRA_CONF_FILE=tls_probe.conf" },
+        { "label": "node IL-TH1 (temperature and humidity, AHT10)", "value": "ImpLab/app/nodes/IL-TH1 -- -DEXTRA_CONF_FILE=" },
+        { "label": "node IL-TH1, measurement: link every minute (link.conf)", "value": "ImpLab/app/nodes/IL-TH1 -- -DEXTRA_CONF_FILE=link.conf" },
+        { "label": "node IL-TH1, measurement: stacks in the log (stacks.conf)", "value": "ImpLab/app/nodes/IL-TH1 -- -DEXTRA_CONF_FILE=stacks.conf" }
+      ],
+      "default": "ImpLab/app/nexus -- -DEXTRA_CONF_FILE="
+    }
+  ]
+}

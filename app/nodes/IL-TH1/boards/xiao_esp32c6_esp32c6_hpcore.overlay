@@ -1,0 +1,40 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Imp Lab node on Seeed XIAO ESP32-C6.
+ */
+
+/ {
+	aliases {
+		/* Held for 5 s at any time after the start: forget the nexus and ask to join again (lib/node). */
+		implab-rejoin-button = &boot_button;
+		/* Temperature and relative humidity sensor of the node (app/nodes/IL-TH1/src/main.c). */
+		implab-node-sensor = &aht10;
+	};
+
+	buttons {
+		compatible = "gpio-keys";
+
+		/* BOOT (GPIO9): a strapping pin, read only after start (held during reset = download mode). */
+		boot_button: boot_button {
+			gpios = <&gpio0 9 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+			label = "BOOT";
+		};
+	};
+};
+
+/* Chip temperature (die-temp0): the first reading of the node, before a sensor is attached. */
+&coretemp {
+	status = "okay";
+};
+
+/*
+ * AHT10 on the XIAO I2C pins (D4 = SDA GPIO22, D5 = SCL GPIO23). Zephyr has no AHT10 driver; the DHT20/AHT20
+ * driver uses the same measurement command (the AHT10 sends no CRC: CONFIG_DHT20_CRC stays off).
+ */
+&xiao_i2c {
+	aht10: aht10@38 {
+		compatible = "aosong,dht20";
+		reg = <0x38>;
+	};
+};

@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_WIFI
+	bool "Wi-Fi connection of the nexus"
+	depends on WIFI && NET_IPV4 && IMPLAB_CONFIG
+	select NET_MGMT
+	select NET_MGMT_EVENT
+	select NET_MGMT_EVENT_INFO
+	select NET_DHCPV4
+	# The driver gets the address (DHCP) before it reports the connection.
+	select WIFI_STA_AUTO_DHCPV4
+	help
+	  Connects to the Wi-Fi network from the settings, with an IPv4 address
+	  from DHCP and retries. See include/implab/wifi.h.
+
+config IMPLAB_WIFI_THREAD_STACK
+	int "Stack size of the network work queue (implab_net)"
+	depends on IMPLAB_WIFI
+	default 3072
+	help
+	  Connecting, the own network, the retries and SNTP run in this work
+	  queue. Measure with
+	  the test build app/nexus/stacks.conf before making it smaller.
+
+config IMPLAB_WIFI_WPA3_ONLY
+	bool "Networks with WPA3 only can be joined"
+	depends on IMPLAB_WIFI
+	default y if ESP32_WIFI_ENABLE_WPA3_SAE
+	help
+	  Whether the Wi-Fi driver can join a WPA3-Personal (SAE) network
+	  that does not offer WPA2. Without it such networks are listed but
+	  cannot be chosen; mixed WPA2/WPA3 networks are joined as WPA2. On the
+	  ESP32 it needs CONFIG_ESP32_WIFI_ENABLE_WPA3_SAE (the driver's mbedTLS
+	  crypto); set it for other drivers in the board configuration.
+
+config IMPLAB_WIFI_AP
+	bool "The nexus's own network (access point)"
+	depends on IMPLAB_WIFI
+	# Comes with the local page (an add-on, app/nexus/web.conf): without it there is nothing to join for.
+	default IMPLAB_WEB
+	select NET_DHCPV4_SERVER
+	select PSA_CRYPTO
+	help
+	  Wi-Fi mode "own network": the nexus is a WPA2 access point
+	  named like the nexus (implab-1a2b) with a random password, at
+	  192.168.4.1, with a DHCP server for the devices that join.
+
+config IMPLAB_WIFI_AP_CHANNEL
+	int "Channel of the own network (2.4 GHz)"
+	depends on IMPLAB_WIFI_AP
+	default 6
+	range 1 13
+
+config IMPLAB_WIFI_RETRY_MAX_S
+	int "Longest wait between connection attempts (s)"
+	depends on IMPLAB_WIFI
+	default 300
+	help
+	  After a failure or a lost connection the next attempt follows after
+	  15 s, then twice as long each time, up to this value.
+
+config IMPLAB_WIFI_SNTP
+	bool "Set the clock from a time server (SNTP)"
+	depends on IMPLAB_WIFI
+	default y
+	select NET_SOCKETS
+	select DNS_RESOLVER
+	select SNTP
+	help
+	  After connecting and then every CONFIG_IMPLAB_WIFI_SNTP_INTERVAL_H
+	  hours the clock is set from CONFIG_IMPLAB_WIFI_SNTP_SERVER (UTC; the
+	  screen shows local time from the time zone setting).
+
+config IMPLAB_WIFI_SNTP_SERVER
+	string "Time server"
+	depends on IMPLAB_WIFI_SNTP
+	default "pool.ntp.org"
+
+config IMPLAB_WIFI_SNTP_INTERVAL_H
+	int "Hours between time updates"
+	depends on IMPLAB_WIFI_SNTP
+	default 6
+	range 1 168

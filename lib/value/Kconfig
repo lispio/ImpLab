@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_VALUE
+	bool "Scaled integer values"
+	help
+	  Conversion of sensor readings to integers with a per-quantity scale
+	  (e.g. 2481 with 2 decimals = 24.81), as described in doc/architecture.en.md.

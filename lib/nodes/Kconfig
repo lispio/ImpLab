@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_NODES
+	bool "Nodes known to the nexus"
+	depends on IMPLAB_CONFIG
+	select IMPLAB_IMPTALK
+	select IMPLAB_CLOCK
+	select IMPLAB_RESET
+	select IMPLAB_WARNINGS
+	select IMPLAB_VALUE
+	select CRC
+	help
+	  The nodes that joined the nexus: node_uuid, node_id, key, name and
+	  list of sensors, kept in flash. See include/implab/nodes.h.
+
+config IMPLAB_NODES_MAX
+	int "Most nodes"
+	depends on IMPLAB_NODES
+	default 8
+	range 1 64
+	help
+	  Each node takes about 500 B of RAM (with its warning settings and
+	  state) and about 450 B of flash. The number the
+	  board can serve is measured with the nodes (doc/devices.md).

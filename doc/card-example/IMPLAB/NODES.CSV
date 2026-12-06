@@ -1,0 +1,3 @@
+time,flags,event,node,node_uuid,node_type,node_name,quantities,crc
+2026-11-23T16:00:04+01:00,,joined,1,315caf81-6c1e-4a2b-9d3f-0123456789ab,IL-TH1,node-1,i2c0-38:AHT10/temperature/2;i2c0-38/relative_humidity/1;sys/mcu_temperature/1;sys/uptime/0,9576edf8
+2026-11-23T16:01:30+01:00,,renamed,1,315caf81-6c1e-4a2b-9d3f-0123456789ab,IL-TH1,Cellar,,4241ec4b

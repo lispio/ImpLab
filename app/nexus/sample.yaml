@@ -1,0 +1,60 @@
+sample:
+  name: Imp Lab nexus
+  description: Imp Lab nexus application
+tests:
+  implab.nexus:
+    build_only: true
+    # native_sim/native/64: the UI preview needs the host's 64-bit SDL library (boards/native_sim_native_64.overlay).
+    platform_allow:
+      - native_sim/native/64
+      - xiao_esp32c6/esp32c6/hpcore
+    integration_platforms:
+      - native_sim/native/64
+      - xiao_esp32c6/esp32c6/hpcore
+  implab.nexus.web:
+    # The local page and the own network, an add-on (web.conf): built here so it keeps compiling.
+    build_only: true
+    extra_args:
+      - EXTRA_CONF_FILE=web.conf
+    platform_allow:
+      - xiao_esp32c6/esp32c6/hpcore
+    integration_platforms:
+      - xiao_esp32c6/esp32c6/hpcore
+  implab.nexus.budget:
+    # Stage 2 Wi-Fi dry run: full-nexus memory budget (Wi-Fi, TLS, BLE, the local page), build only, never
+    # flashed.
+    build_only: true
+    extra_args:
+      - EXTRA_CONF_FILE="web.conf;budget.conf"
+    platform_allow:
+      - xiao_esp32c6/esp32c6/hpcore
+    integration_platforms:
+      - xiao_esp32c6/esp32c6/hpcore
+  implab.nexus.tls_probe:
+    # Stage 7.3c TLS memory measurement: built here so it keeps compiling; flashed by hand for the test.
+    build_only: true
+    extra_args:
+      - EXTRA_CONF_FILE=tls_probe.conf
+    platform_allow:
+      - xiao_esp32c6/esp32c6/hpcore
+    integration_platforms:
+      - xiao_esp32c6/esp32c6/hpcore
+  implab.nexus.web_probe:
+    # Steps W1d, W3c: memory of the local page (mbedTLS heap, network buffers, stacks) in the log; built here
+    # so it keeps compiling.
+    build_only: true
+    extra_args:
+      - EXTRA_CONF_FILE="stacks.conf;web.conf;web_probe.conf"
+    platform_allow:
+      - xiao_esp32c6/esp32c6/hpcore
+    integration_platforms:
+      - xiao_esp32c6/esp32c6/hpcore
+  implab.nexus.stacks:
+    # Optimisation step O1: stack use of every thread in the log; built here so it keeps compiling.
+    build_only: true
+    extra_args:
+      - EXTRA_CONF_FILE=stacks.conf
+    platform_allow:
+      - xiao_esp32c6/esp32c6/hpcore
+    integration_platforms:
+      - xiao_esp32c6/esp32c6/hpcore

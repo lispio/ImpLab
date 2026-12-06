@@ -1,0 +1,5 @@
+time,node,sensor,quantity,count,min,max,avg,crc
+2026-11-23T16:00:00+01:00,1,i2c0-38,temperature,2,12.57,12.61,12.59,df642a9d
+2026-11-23T16:00:00+01:00,1,i2c0-38,relative_humidity,2,81.2,81.4,81.3,d4769a85
+2026-11-23T16:00:00+01:00,0,sys,mcu_temperature,1,41.3,41.3,41.3,4099ee0e
+2026-11-23T16:00:00+01:00,0,sys,uptime,1,600,600,600,8f0a0bd3

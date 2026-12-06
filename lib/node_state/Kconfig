@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_NODE_STATE
+	bool "Node: own node_uuid, key and message counter in flash"
+	select FLASH
+	select FLASH_MAP
+	select ZMS
+	select SETTINGS
+	select ENTROPY_GENERATOR
+	select IMPLAB_IMPTALK
+	select CRC
+	help
+	  The node side of joining a nexus. See include/implab/node_state.h.

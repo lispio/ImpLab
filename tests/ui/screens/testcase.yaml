@@ -1,0 +1,21 @@
+tests:
+  implab.ui.screens:
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    tags:
+      - implab
+      - ui
+  implab.ui.screens.basic:
+    # Without the add-on (the local page and the own network, app/nexus/web.conf): what the screens leave out.
+    extra_configs:
+      - CONFIG_IMPLAB_UI_WEB=n
+      - CONFIG_IMPLAB_UI_WIFI_AP=n
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    tags:
+      - implab
+      - ui

@@ -1,0 +1,2 @@
+# The example card (doc/card.md, "Test vectors") is kept byte for byte: CR LF line ends, as the master writes them.
+doc/card-example/** -text

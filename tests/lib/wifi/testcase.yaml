@@ -1,0 +1,21 @@
+tests:
+  implab.lib.wifi:
+    # A fake Wi-Fi driver on native_sim; the real one is tested on the board.
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    tags:
+      - implab
+      - wifi
+  implab.lib.wifi.no_ap:
+    # Without the own network (an add-on, it comes with the local page).
+    extra_configs:
+      - CONFIG_IMPLAB_WIFI_AP=n
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    tags:
+      - implab
+      - wifi

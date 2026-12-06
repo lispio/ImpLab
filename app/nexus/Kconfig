@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Imp Lab nexus application options.
+
+config IMPLAB_BUDGET_PROBE
+	bool "Memory budget probe (build only)"
+	help
+	  Links Wi-Fi, DNS, SNTP, TLS and BLE functions into the image without ever
+	  running them, so the build report shows a realistic RAM and flash budget
+	  (unused functions would otherwise be removed by the linker). Enabled only by
+	  the implab.nexus.budget build scenario (budget.conf); never on a device.
+
+config IMPLAB_TLS_PROBE
+	bool "TLS memory measurement (test build only)"
+	depends on IMPLAB_WIFI_SNTP
+	help
+	  Stage 7.3c: once Wi-Fi is connected and the clock is set, connects to
+	  https://impcauldron.com/ with TLS 1.2 and TLS 1.3, reads 64 KB and logs
+	  the peak use of the mbedTLS heap. Enabled only with tls_probe.conf
+	  (west build ... -- -DEXTRA_CONF_FILE=tls_probe.conf); never in the
+	  normal firmware.
+
+source "Kconfig.zephyr"

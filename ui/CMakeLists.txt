@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+zephyr_library()
+zephyr_library_sources(
+  ui.c
+  screens/home.c
+  screens/settings.c
+  screens/settings_groups.c
+  screens/info.c
+  screens/datetime.c
+  screens/logs.c
+  screens/text.c
+  screens/pin.c
+  screens/wifi.c
+  screens/wifi_scan.c
+  screens/timezone.c
+  screens/nodes.c
+  screens/node_join.c
+  screens/node.c
+  screens/node_info.c
+  screens/node_settings.c
+  screens/warnings.c
+  screens/node_warnings.c
+  screens/node_history.c
+  screens/node_chart.c
+  screens/web.c
+  screens/seclog.c
+  fonts/implab_value_36.c
+)

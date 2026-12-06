@@ -1,0 +1,11 @@
+time,flags,event,code,detail,crc
+2000-01-01T00:00:00,U,boot,S0000,reset=power_on fw=0.1.0 build=0123456789ab,6c8f7119
+2000-01-01T00:00:02,U,card_inserted,S0000,size_mb=7580,aa75cfd3
+2026-11-23T15:59:50+01:00,,time_set,S0000,by=user uptime=12,fd6e787a
+2026-11-23T16:00:04+01:00,,node_joined,S0905,node=1 again=0,c526c8d7
+2026-11-23T16:00:05+01:00,,node_event,S0201,node=1 reason=power_on,707c00ec
+2026-11-23T16:05:12+01:00,,pin_wrong,E6901,attempt=1 by=web ip=192.168.0.23,8ad31308
+2026-11-23T16:06:00+01:00,,node_cmd,S0000,node=1 cmd=set_interval arg=60,8e4e1a3f
+2026-11-23T16:06:10+01:00,,node_cmd_result,S0000,node=1 cmd=set_interval arg=60,b9f43877
+2026-11-23T16:07:20+01:00,,node_error,E1201,node=1 sensor=i2c0-38,953b8f7c
+2026-11-23T16:08:20+01:00,,node_error_cleared,E1201,node=1,00fedff0

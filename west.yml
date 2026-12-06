@@ -1,0 +1,31 @@
+# Manifest west dla Imp Lab.
+#
+# Repo Imp Lab jest repozytorium manifestu: `west init -l ImpLab` tworzy obszar roboczy
+# w katalogu nadrzędnym, a `west update` pobiera obok repo Zephyr i potrzebne moduły.
+# Instrukcja: doc/getting-started.md
+
+manifest:
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      revision: v4.5.0
+      import:
+        # tylko moduły potrzebne projektowi — szybsze pobieranie, mniej miejsca na dysku
+        name-allowlist:
+          - hal_espressif   # ESP32 (w tym ESP32-C6): sterowniki, Wi-Fi, BLE
+          - mcuboot         # bootloader i aktualizacje firmware
+          - mbedtls         # TLS
+          - tf-psa-crypto   # kryptografia (PSA Crypto) używana przez mbedTLS
+          - hostap          # obsługa Wi-Fi (supplicant)
+          - lvgl            # interfejs na ekranie
+          - zcbor           # format CBOR
+          - fatfs           # system plików na karcie SD
+          - littlefs        # system plików we flashu
+          - picolibc        # biblioteka standardowa C
+
+  self:
+    path: ImpLab

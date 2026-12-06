@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_NODE_EVENTS
+	bool "The node's queue of events"
+	help
+	  The events waiting for the nexus's acknowledgement, the highest
+	  priority first. Pure logic; used by lib/node. See
+	  include/implab/node_events.h.

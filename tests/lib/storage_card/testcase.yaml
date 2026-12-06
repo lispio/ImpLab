@@ -1,0 +1,10 @@
+tests:
+  implab.lib.storage_card:
+    # The SD card thread with a RAM disk instead of the card; the real card is tested on the board.
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    tags:
+      - implab
+      - storage

@@ -1,0 +1,10 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/../.venv/bin/python",
+  "python.terminal.activateEnvironment": true,
+  "C_Cpp.default.compileCommands": "${workspaceFolder}/../build/xiao/compile_commands.json",
+  "tasks.statusbar.select.label": "$(beaker) Imp Lab",
+  "files.associations": {
+    "*.overlay": "dts",
+    "*.conf": "properties"
+  }
+}

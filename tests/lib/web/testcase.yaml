@@ -1,0 +1,21 @@
+tests:
+  implab.lib.web:
+    # native_sim simulates the flash (partition "storage"); the test erases it first.
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    tags:
+      - implab
+      - web
+  implab.lib.web.server:
+    # The server over loopback: a TLS client in the test gets the page.
+    extra_args:
+      - EXTRA_CONF_FILE=server.conf
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    tags:
+      - implab
+      - web

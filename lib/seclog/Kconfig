@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_SECLOG
+	bool "Security log in flash"
+	depends on IMPLAB_EVENTS && IMPLAB_CONFIG
+	help
+	  The security codes (Ex9xx) and the audit events also in the
+	  nexus's flash, a ring of numbered entries kept when the card is
+	  taken away. See include/implab/seclog.h.
+
+config IMPLAB_SECLOG_ENTRIES
+	int "Entries kept in the security log"
+	depends on IMPLAB_SECLOG
+	range 8 1024
+	default 128
+	help
+	  The newest entry overwrites the oldest. Each entry is about 80
+	  bytes of the settings partition.

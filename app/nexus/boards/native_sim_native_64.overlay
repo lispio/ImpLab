@@ -1,0 +1,14 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Imp Lab nexus on native_sim: UI preview on the PC (doc/getting-started.md).
+ * The SDL window matches the XIAO display module: 480x320, RGB565; the mouse acts as the touch screen.
+ */
+
+#include <zephyr/dt-bindings/display/panel.h>
+
+&sdl_dc {
+	width = <480>;
+	height = <320>;
+	pixel-format = <PANEL_PIXEL_FORMAT_RGB_565>;
+};

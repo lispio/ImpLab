@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# The fake Wi-Fi driver (src/fake_wifi.c) uses Zephyr's own networking, like the ESP32 driver.
+config TEST_FAKE_WIFI
+	bool
+	default y
+	select WIFI_USE_NATIVE_NETWORKING
+
+source "Kconfig.zephyr"

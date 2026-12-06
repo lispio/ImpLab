@@ -1,0 +1,3 @@
+seq,time,flags,node,node_name,sensor,quantity,value,crc
+1,2000-01-01T00:00:05,U,0,Imp Nexus,sys,mcu_temperature,38.9,ba6d09db
+1,2000-01-01T00:00:05,U,0,Imp Nexus,sys,uptime,5,0ff0765c

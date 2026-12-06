@@ -1,0 +1,5 @@
+# Imp Lab as a Zephyr module: makes lib/ and include/ available to the applications and tests in this repo.
+name: implab
+build:
+  cmake: .
+  kconfig: Kconfig

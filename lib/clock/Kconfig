@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_CLOCK
+	bool "Device clock (date and time set by the user, optional RTC)"
+	select RTC if $(dt_alias_enabled,rtc)
+	help
+	  Date and time set by the user and kept by an optional RTC (devicetree
+	  alias "rtc"), with the state "not set" after start without an RTC.
+	  See include/implab/clock.h.
+
+config IMPLAB_CLOCK_UTC_OFFSET
+	int "Default offset from UTC in minutes (time zone)"
+	depends on IMPLAB_CLOCK
+	default 0
+	range -720 840
+	help
+	  Local time = UTC + this offset (without daylight saving time), in
+	  steps of 15 minutes, e.g. 60 for Central Europe. The user can change
+	  it on the screen (Settings -> Time zone); this is the value until then.
+
+config IMPLAB_CLOCK_DST
+	int "Default daylight saving time rule (0 none, 1 EU, 2 US)"
+	depends on IMPLAB_CLOCK
+	default 0
+	range 0 2
+	help
+	  1 EU: from 01:00 UTC on the last Sunday of March to the last Sunday
+	  of October. 2 US: from 02:00 local on the second Sunday of March to
+	  the first Sunday of November.

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_SENSORS
+	bool "Sensors as quantities"
+	depends on SENSOR
+	select IMPLAB_VALUE
+	help
+	  Zephyr sensors read as quantities with decimals and a valid range,
+	  models of sensors (AHT10, the device itself) and the list of
+	  quantities for the nexus. See include/implab/sensors.h.

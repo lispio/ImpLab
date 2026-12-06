@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_UI
+	bool "Imp Lab user interface (LVGL screens)"
+	depends on LVGL
+	select IMPLAB_CLOCK
+	select IMPLAB_CONFIG
+	select IMPLAB_PIN
+	select IMPLAB_NODES
+	select IMPLAB_VALUE
+	help
+	  Nexus screens and navigation: one screen in memory at a time, usable
+	  with touch and (through LVGL focus groups) with a rotary encoder.
+	  See include/implab/ui.h.
+
+if IMPLAB_UI
+
+# What the screens offer of the add-on (the local page and the own network, app/nexus/web.conf). Without the
+# Wi-Fi library (the UI preview and the tests on native_sim) they offer everything, as there is nothing to miss.
+config IMPLAB_UI_WEB
+	bool "Screens of the local page"
+	default IMPLAB_WEB || !IMPLAB_WIFI
+	help
+	  The Web page row in Settings -> Network, its screen and its warning.
+
+config IMPLAB_UI_WIFI_AP
+	bool "Own network on the Wi-Fi screen"
+	default IMPLAB_WIFI_AP || !IMPLAB_WIFI
+	help
+	  The Own network mode with its name, password and New password.
+
+menu "Chart colours"
+	comment "The line of each kind of reading on the charts (0xRRGGBB); min and max in a lighter shade"
+
+config IMPLAB_UI_CHART_COLOR_TEMPERATURE
+	hex "Temperature"
+	default 0xE53935
+	range 0x0 0xFFFFFF
+
+config IMPLAB_UI_CHART_COLOR_HUMIDITY
+	hex "Relative humidity"
+	default 0x1E88E5
+	range 0x0 0xFFFFFF
+
+config IMPLAB_UI_CHART_COLOR_MCU
+	hex "MCU temperature"
+	default 0x8E24AA
+	range 0x0 0xFFFFFF
+
+config IMPLAB_UI_CHART_COLOR_PRESSURE
+	hex "Pressure"
+	default 0x43A047
+	range 0x0 0xFFFFFF
+
+config IMPLAB_UI_CHART_COLOR_OTHER
+	hex "Any other reading"
+	default 0x00897B
+	range 0x0 0xFFFFFF
+
+config IMPLAB_UI_CHART_COLOR_THRESHOLD
+	hex "Warning thresholds"
+	default 0xFB8C00
+	range 0x0 0xFFFFFF
+
+endmenu
+
+endif # IMPLAB_UI

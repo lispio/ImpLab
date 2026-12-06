@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Imp Lab Zephyr module (see zephyr/module.yml).
+
+menu "Imp Lab"
+rsource "lib/Kconfig"
+rsource "ui/Kconfig"
+endmenu

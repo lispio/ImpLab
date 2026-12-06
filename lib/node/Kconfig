@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_NODE
+	bool "Node: joining a nexus and sending readings (ImpTalk)"
+	select SENSOR
+	select IMPLAB_IMPTALK
+	select IMPLAB_NODE_STATE
+	select IMPLAB_SENSORS
+	select IMPLAB_NODE_EVENTS
+	select IMPLAB_RESET
+	select GPIO
+	select REBOOT
+	help
+	  The common life of a node as a set of functions for its own main
+	  loop: joining, readings, the receive window, commands and status,
+	  the LED and the rejoin button. See include/implab/node.h.
+
+if IMPLAB_NODE
+
+config IMPLAB_NODE_TYPE
+	string "Node type code"
+	help
+	  The code of this node type, e.g. IL-TH1 (doc/devices.md, "Typy
+	  węzłów i ich nazwy"): the author (2-6 capital letters; IL is Imp Lab
+	  only), -, then capital letters, digits, - or _; at most 16
+	  characters. Set in the application's prj.conf; the build checks it.
+	  Sent when asking to join, so the nexus shows it in the list.
+
+config IMPLAB_NODE_DESCRIPTION
+	string "Node type description"
+	default ""
+	help
+	  A short description of the node type for people (what it is, what
+	  it measures), sent in the node information; at most 64 characters:
+	  letters, digits, space and _ . - / + ( ) %. The table of node types in
+	  doc/devices.md is the source of truth; this helps a nexus that does
+	  not know the type.
+
+config IMPLAB_NODE_LINK_REPORT_S
+	int "Seconds between link reports"
+	range 10 86400
+	default 3600
+	help
+	  How often the node sends its link report (event S0301: the RSSI both
+	  ways, messages sent and not acknowledged). A change of the RSSI by
+	  more than 10 dB sends one at once, and so do 240 messages since the
+	  last report (the counts are one byte each, at most 255: with 10 s
+	  readings that is about every 40 min). The measurement build link.conf of
+	  a node type sets 60 s, to check the link at a place.
+
+config IMPLAB_NODE_TEMP_MAX_C
+	int "Safe chip temperature of the node (degrees C, 0 = not watched)"
+	range 0 150
+	default 75
+	help
+	  Above it the node sends the event E2504 (too hot) at once, and the
+	  same with the flag "ended" when it is 5 degrees below again. A limit
+	  of the hardware, set per board; the user's own thresholds for
+	  mcu_temperature are on the nexus.
+
+config IMPLAB_NODE_BLE
+	bool "ImpTalk over BLE"
+	default y
+	depends on BT && BT_EXT_ADV && BT_BROADCASTER && BT_OBSERVER && BT_PERIPHERAL
+	help
+	  Joining over a BLE connection, messages in extended advertising,
+	  the receive window as a passive scan (include/implab/imptalk_ble.h).
+
+config IMPLAB_NODE_RX_WINDOW_MS
+	int "Receive window after each message (ms)"
+	range 100 10000
+	default 1000
+	help
+	  After each message the node listens this long for the nexus's
+	  answer: an acknowledgement or a command (ping, report interval,
+	  forget); without one it listens again (IMPLAB_NODE_LISTENS times).
+	  Keep it the same as CONFIG_IMPLAB_NODES_BLE_COMMAND_MS on the nexus.
+	  Longer is more reliable, shorter saves battery.
+
+endif

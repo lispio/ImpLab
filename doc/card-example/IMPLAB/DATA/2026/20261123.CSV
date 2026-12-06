@@ -1,0 +1,7 @@
+seq,time,flags,node,node_name,sensor,quantity,value,crc
+2,2026-11-23T16:00:10+01:00,,1,node-1,i2c0-38,temperature,12.57,1bba2313
+2,2026-11-23T16:00:10+01:00,,1,node-1,i2c0-38,relative_humidity,81.4,8fdd9cf9
+3,2026-11-23T16:02:10+01:00,,1,Cellar,i2c0-38,temperature,12.61,c74f36be
+3,2026-11-23T16:02:10+01:00,,1,Cellar,i2c0-38,relative_humidity,81.2,f0fd07ee
+4,2026-11-23T16:10:00+01:00,,0,Imp Nexus,sys,mcu_temperature,41.3,0a3aca41
+4,2026-11-23T16:10:00+01:00,,0,Imp Nexus,sys,uptime,600,c9731e6d

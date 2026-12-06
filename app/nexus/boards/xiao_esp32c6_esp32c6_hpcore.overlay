@@ -1,0 +1,126 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Imp Lab nexus on Seeed XIAO ESP32-C6 (wiring and pins: doc/hardware.en.md).
+ *
+ * Stage 1 hardware: 3.5" 480x320 SPI display module (ST7796U display, FT6336U capacitive touch,
+ * SD card slot on the same SPI bus). Wiring, in the order of the module's 14-pin header:
+ *
+ *   Module pin   XIAO   GPIO  Function
+ *   SD_CS        D7     17    SD card chip select
+ *   CTP_INT      D0     0     touch interrupt
+ *   CTP_SDA      D4     22    I2C SDA (touch)
+ *   CTP_RST      3V3    -     touch reset held inactive (touch starts on power-up)
+ *   CTP_SCL      D5     23    I2C SCL (touch)
+ *   SDO(MISO)    D9     20    SPI MISO (SD card; the display is write-only)
+ *   LED          3V3    -     backlight always on
+ *   SCK          D8     19    SPI clock (display + SD)
+ *   SDI(MOSI)    D10    18    SPI MOSI (display + SD)
+ *   LCD_RS       D6     16    display data/command
+ *   LCD_RST      D2     2     display reset
+ *   LCD_CS       D3     21    display chip select
+ *   GND          GND    -     ground
+ *   VCC          3V3    -     power
+ *
+ * D1 stays free. 3V3 goes to three module pins (VCC, LED, CTP_RST).
+ */
+
+#include <freq.h>
+#include <zephyr/dt-bindings/mipi_dbi/mipi_dbi.h>
+
+/ {
+	chosen {
+		zephyr,display = &st7796;
+		zephyr,touch = &ft6336;
+	};
+
+	aliases {
+		implab-status-led = &yellow_led;
+	};
+
+	lcd_mipi_dbi {
+		compatible = "zephyr,mipi-dbi-spi";
+		spi-dev = <&xiao_spi>;
+		dc-gpios = <&xiao_d 6 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&xiao_d 2 GPIO_ACTIVE_LOW>;
+		write-only;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		st7796: st7796@0 {
+			compatible = "sitronix,st7796s";
+			reg = <0>;
+			mipi-max-frequency = <DT_FREQ_M(40)>;
+			mipi-mode = "MIPI_DBI_MODE_SPI_4WIRE";
+			width = <480>;
+			height = <320>;
+			/* Landscape: row/column exchange (MV) + BGR panel */
+			madctl = <0x28>;
+			/* IPS panel: colour inversion on */
+			color-invert;
+			/* Gamma from the Zephyr lcd_par_s035 shield (3.5" ST7796S panel) */
+			pgc = [f0 06 0b 07 06 05 2e 33 47 3a 17 16 2e 31];
+			ngc = [f0 09 0d 09 08 23 2e 33 46 38 13 13 2c 32];
+		};
+	};
+};
+
+/* D6/D7 are used by the display and the SD card; the console runs over USB. */
+&xiao_serial {
+	status = "disabled";
+};
+
+/* The SD card needs a pull-up on MISO in SPI mode; not every module has one. */
+&spim2_default {
+	group1 {
+		pinmux = <SPIM2_SCLK_GPIO19>;
+	};
+
+	group3 {
+		pinmux = <SPIM2_MISO_GPIO20>;
+		bias-pull-up;
+	};
+};
+
+&xiao_spi {
+	status = "okay";
+	cs-gpios = <&xiao_d 3 GPIO_ACTIVE_LOW>,	/* reg 0: display */
+		   <&xiao_d 7 GPIO_ACTIVE_LOW>;	/* reg 1: SD card */
+
+	sdhc0: sdhc@1 {
+		compatible = "zephyr,sdhc-spi-slot";
+		reg = <1>;
+		status = "okay";
+		spi-max-frequency = <DT_FREQ_M(20)>;
+
+		mmc {
+			compatible = "zephyr,sdmmc-disk";
+			disk-name = "SD";
+			status = "okay";
+		};
+	};
+};
+
+&xiao_i2c {
+	status = "okay";
+	clock-frequency = <I2C_BITRATE_FAST>;
+
+	ft6336: ft6336@38 {
+		compatible = "focaltech,ft5336";
+		reg = <0x38>;
+		/* Pull-up: a floating interrupt line causes a storm of false touch interrupts. */
+		int-gpios = <&xiao_d 0 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+		/*
+		 * The ft5336 driver already reports the panel's Y register as x and X as y, which matches
+		 * the landscape display (480x320). The panel's vertical axis runs bottom-up: inverted-y.
+		 */
+		inverted-y;
+		screen-width = <480>;
+		screen-height = <320>;
+	};
+};
+
+/* Chip temperature sensor (alias die-temp0): device state readings (lib/sysmon). */
+&coretemp {
+	status = "okay";
+};

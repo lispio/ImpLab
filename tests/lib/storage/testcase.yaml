@@ -1,0 +1,10 @@
+tests:
+  implab.lib.storage:
+    # File handling is tested on a RAM disk; the real SD card is tested on the board (stage 4).
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    tags:
+      - implab
+      - storage

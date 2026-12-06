@@ -1,0 +1,16 @@
+{
+  "recommendations": [
+    "ms-vscode.cpptools",
+    "ms-python.python",
+    "redhat.vscode-yaml",
+    "twxs.cmake",
+    "nordic-semiconductor.nrf-devicetree",
+    "nordic-semiconductor.nrf-kconfig",
+    "ms-vscode.vscode-serial-monitor",
+    "actboy168.tasks"
+  ],
+  "unwantedRecommendations": [
+    "platformio.platformio-ide",
+    "espressif.esp-idf-extension"
+  ]
+}

@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_WEBCERT
+	bool "Key and certificate of the local page (HTTPS)"
+	depends on IMPLAB_CONFIG
+	select MBEDTLS
+	select PSA_CRYPTO
+	select PSA_WANT_ALG_ECDSA
+	select PSA_WANT_ALG_SHA_256
+	select PSA_WANT_ECC_SECP_R1_256
+	select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_GENERATE
+	select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_IMPORT
+	select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_EXPORT
+	select PSA_WANT_KEY_TYPE_ECC_PUBLIC_KEY
+	select MBEDTLS_PK_WRITE_C
+	select MBEDTLS_X509_CRT_WRITE_C
+	# The Zephyr mbedTLS configuration turns on the X.509 writing core (MBEDTLS_X509_CREATE_C), which the
+	# certificate writer needs, only with the request writer.
+	select MBEDTLS_X509_CSR_WRITE_C
+	help
+	  An ECDSA P-256 key and a self-signed certificate made on the nexus
+	  the first time they are needed, kept in flash. See
+	  include/implab/webcert.h.
+
+config IMPLAB_WEB_SESSION
+	bool "Login and session of the local page"
+	depends on IMPLAB_CONFIG
+	select IMPLAB_PIN
+	select PSA_CRYPTO
+	help
+	  The nexus's PIN as the login, one session at a time, refusals and
+	  logins as events. Pure logic, see include/implab/websession.h.
+
+config IMPLAB_WEB_SESSION_IDLE_S
+	int "Session ends after this long without requests (s)"
+	depends on IMPLAB_WEB_SESSION
+	default 600
+	range 1 86400
+
+config IMPLAB_WEB_FILES
+	bool "Files of the card for the local page"
+	depends on IMPLAB_STORAGE && FILE_SYSTEM
+	help
+	  Which files may be downloaded, folder lists as JSON and files in
+	  parts, read in the card thread. See include/implab/webfiles.h.
+
+config IMPLAB_WEB
+	bool "Local page over HTTPS"
+	depends on NETWORKING && NET_IPV4 && IMPLAB_CONFIG
+	select IMPLAB_WEBCERT
+	select IMPLAB_WEB_SESSION
+	select IMPLAB_WEB_FILES if IMPLAB_STORAGE
+	select HTTP_SERVER_CAPTURE_HEADERS
+	select HTTP_SERVER
+	select NET_TCP
+	select NET_SOCKETS
+	select NET_SOCKETS_SOCKOPT_TLS
+	select TLS_CREDENTIALS
+	select MBEDTLS_X509_CRT_PARSE_C
+	help
+	  The Zephyr HTTPS server with the nexus's own certificate, one
+	  connection at a time, while the setting is on. An add-on for boards
+	  with RAM to spare: off unless the build turns it on (for the nexus:
+	  app/nexus/web.conf, which also sets the TLS versions, ciphersuites
+	  and memory). See include/implab/web.h.
+
+config IMPLAB_WEB_PORT
+	int "Port of the local page"
+	depends on IMPLAB_WEB
+	default 443
+
+config IMPLAB_WEB_SEND_TIMEOUT_S
+	int "A connection that takes nothing for this long is closed (s)"
+	depends on IMPLAB_WEB
+	default 15
+	range 1 300
+	help
+	  The server has one thread: a client that stops reading would block
+	  the page for everyone. A send without any progress for this long
+	  fails and the server closes that connection; a slow client that
+	  still reads is not affected.
+
+config IMPLAB_WEB_PROBE
+	bool "Log the libc heap (mbedTLS) and network buffer use (measurement)"
+	depends on IMPLAB_WEB && COMMON_LIBC_MALLOC && SYS_HEAP_RUNTIME_STATS
+	help
+	  Every 30 s, when the most used changed: the libc heap in use and
+	  the most used since start (it is mbedTLS's alone); with
+	  NET_BUF_POOL_USAGE and MEM_SLAB_TRACE_MAX_UTILIZATION also the most
+	  used network packets and buffers, and every 30 s what is free now.
+	  Test builds only (app/nexus/web_probe.conf).

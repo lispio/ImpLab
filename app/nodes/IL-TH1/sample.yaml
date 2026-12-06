@@ -1,0 +1,28 @@
+sample:
+  name: Imp Lab node IL-TH1
+  description: Imp Lab node type IL-TH1, temperature and humidity (doc/devices.md, "Typy węzłów i ich nazwy")
+tests:
+  implab.node.IL-TH1:
+    build_only: true
+    platform_allow:
+      - xiao_esp32c6/esp32c6/hpcore
+    integration_platforms:
+      - xiao_esp32c6/esp32c6/hpcore
+  implab.node.IL-TH1.link:
+    # The link report every minute (link.conf): to check the link at a place; built here so it keeps compiling.
+    build_only: true
+    extra_args:
+      - EXTRA_CONF_FILE=link.conf
+    platform_allow:
+      - xiao_esp32c6/esp32c6/hpcore
+    integration_platforms:
+      - xiao_esp32c6/esp32c6/hpcore
+  implab.node.IL-TH1.stacks:
+    # Optimisation step O1: stack use of every thread in the log; built here so it keeps compiling.
+    build_only: true
+    extra_args:
+      - EXTRA_CONF_FILE=stacks.conf
+    platform_allow:
+      - xiao_esp32c6/esp32c6/hpcore
+    integration_platforms:
+      - xiao_esp32c6/esp32c6/hpcore

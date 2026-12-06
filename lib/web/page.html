@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+
+  The local page of the nexus (lib/web), built into the firmware as it is. It only calls the API
+  (/local/v1/..., lib/web/api.c): the login with the PIN, the list of the card's files and their download.
+  Names from the card are always set as text (textContent), never as HTML.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Imp Lab</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:42em;margin:1em auto;padding:0 1em;color:#222;background:#fff}
+h1{font-size:1.4em;margin:.4em 0}
+.warn{background:#fb8c00;color:#000;padding:.5em .7em;margin:.5em 0}
+#msg{color:#c62828;min-height:1.2em}
+table{border-collapse:collapse;width:100%}
+td{padding:.35em .2em;border-bottom:1px solid #ddd}
+td.n{text-align:right;white-space:nowrap;color:#555}
+button{font-size:1em;padding:.4em 1em}
+input{font-size:1.2em;width:8em}
+.small{color:#555;font-size:.9em}
+</style>
+</head>
+<body>
+<h1>Imp Lab</h1>
+<div id="open" class="warn" hidden>No PIN on the nexus: anyone in this network can open this page.</div>
+<p id="msg"></p>
+<form id="login" hidden>
+<label>PIN <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8"></label>
+<button>Log in</button>
+</form>
+<div id="files" hidden>
+<p><button id="out" type="button" hidden>Log out</button> <span id="fw" class="small"></span></p>
+<p id="where" class="small"></p>
+<table id="list"></table>
+</div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+
+async function api(path, options) {
+	const r = await fetch(path, options);
+	let json = null;
+	try {
+		json = await r.json();
+	} catch (e) {
+		/* a download or an empty answer */
+	}
+	return {status: r.status, json};
+}
+
+function size(b) {
+	return b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(1) + " MB";
+}
+
+function link(text, onclick, href) {
+	const a = document.createElement("a");
+	a.textContent = text;
+	a.href = href || "#";
+	if (onclick) {
+		a.onclick = e => { e.preventDefault(); onclick(); };
+	}
+	return a;
+}
+
+async function list(dir) {
+	const r = await api("/local/v1/files" + (dir ? "?dir=" + encodeURIComponent(dir) : ""));
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	if (r.status !== 200 || !Array.isArray(r.json)) {
+		$("msg").textContent = r.status === 503 ? "No card in Imp Nexus." : "Could not read the list (" + r.status + ").";
+		return;
+	}
+	$("msg").textContent = "";
+	$("where").textContent = dir ? "Folder " + dir : "Card: events, nodes, logs, and the data by year";
+	const t = $("list");
+	t.textContent = "";
+	if (dir) {
+		t.insertRow().insertCell().append(link(".. back", () => list("")));
+	}
+	for (const f of r.json) {
+		const row = t.insertRow();
+		if (f.dir) {
+			row.insertCell().append(link(f.path + "/", () => list(f.path)));
+			row.insertCell();
+		} else {
+			row.insertCell().append(link(f.path, null, "/local/v1/file?path=" + encodeURIComponent(f.path)));
+			const c = row.insertCell();
+			c.className = "n";
+			c.textContent = size(f.size);
+		}
+	}
+	if (r.json.length === 0) {
+		t.insertRow().insertCell().textContent = "Nothing here yet.";
+	}
+}
+
+async function start() {
+	const r = await api("/local/v1/session");
+	const access = r.json ? r.json.access : "";
+	$("open").hidden = access !== "open";
+	$("login").hidden = access !== "login";
+	$("files").hidden = access !== "ok" && access !== "open";
+	$("out").hidden = access !== "ok";
+	$("fw").textContent = r.json && r.json.firmware ? "Firmware " + r.json.firmware : "";
+	$("msg").textContent = access === "busy" ? "The page is in use by another device." :
+		access === "" ? "Imp Nexus does not answer (" + r.status + ")." : "";
+	if (access === "ok" || access === "open") {
+		list("");
+	}
+}
+
+$("login").onsubmit = async e => {
+	e.preventDefault();
+	const r = await api("/local/v1/login", {
+		method: "POST",
+		headers: {"Content-Type": "application/x-www-form-urlencoded"},
+		body: "pin=" + encodeURIComponent($("pin").value),
+	});
+	$("pin").value = "";
+	if (r.status === 200) {
+		return start();
+	}
+	$("msg").textContent = r.status === 429 ? "Too many wrong PINs: wait " + r.json.wait_s + " s." :
+		r.status === 409 ? "The page is in use by another device." : "Wrong PIN.";
+};
+
+$("out").onclick = async () => {
+	await api("/local/v1/logout", {method: "POST"});
+	start();
+};
+
+start();
+</script>
+</body>
+</html>

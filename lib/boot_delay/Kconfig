@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_BOOT_DELAY_MS
+	int "Delay before the application starts [ms]"
+	default 0
+	help
+	  Busy-wait this long before the application (or the test suite) starts.
+	  Used for tests on boards with a built-in USB port: after flashing, the
+	  port re-enumerates and the host needs time to open it, otherwise the
+	  first lines of output are lost. Set by scripts/test-on-board.sh;
+	  0 (default) disables it.

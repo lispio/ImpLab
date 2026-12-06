@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_SYSMON
+	bool "Device state as readings of the nexus's sensor sys"
+	depends on IMPLAB_STORAGE_CARD
+	select IMPLAB_VALUE
+	imply SYS_HEAP_RUNTIME_STATS
+	help
+	  Stores the nexus's own state (chip temperature, uptime) as ordinary readings of the sensor "sys",
+	  so it is in the same files and charts as the measurements.
+
+config IMPLAB_SYSMON_INTERVAL_S
+	int "Seconds between device state readings"
+	depends on IMPLAB_SYSMON
+	default 600
+	range 1 86400

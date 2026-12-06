@@ -1,0 +1,11 @@
+tests:
+  implab.lib.clock:
+    # native_sim has an emulated RTC (alias "rtc"), so the RTC path is tested without hardware.
+    platform_allow:
+      - native_sim
+      - xiao_esp32c6/esp32c6/hpcore
+    integration_platforms:
+      - native_sim
+    tags:
+      - implab
+      - clock

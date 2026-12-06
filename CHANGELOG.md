@@ -1,0 +1,60 @@
+# Imp Lab — changelog
+
+*[Wersja polska](doc/CHANGELOG.pl.md)*
+
+Notable changes of Imp Lab, newest first. Each heading is exactly the git tag of the release
+([release rules](doc/architecture.en.md#firmware-and-protocol-versions-releases)):
+
+- `nexus/v0.1.1`, `IL-TH1/v0.1.2`: a release of one part, the usual kind; its entry has a "Works with" row;
+- `v0.1.0`, `v0.2.0`, …: a rare release of the whole Imp Lab, with all its parts working together; the table of
+  versions gives the tags of the parts released with it.
+
+A fix release starts with "Fix release:" and describes the problem it fixes.
+
+Imp Nexus and each node type have their own version numbers, and these may differ. What Imp Nexus and a node have in
+common is the ImpTalk version: Imp Nexus works with every node that speaks an ImpTalk version it supports.
+
+Categories: Added, Changed, Fixed, Removed, Security, Compatibility, and Known limitations in a release of Imp Lab.
+Result codes are given as codes (e.g. `E3103`), as in the [list of codes](doc/codes.en.md#7-list-of-codes).
+
+## v0.1.0 — in preparation
+
+The first open-source release of Imp Lab: Imp Nexus and a node type that work offline, without a server.
+
+| Part | Version | Tag |
+|---|---|---|
+| Imp Nexus | 0.1.0, ImpTalk 1 | `nexus/v0.1.0` |
+| IL-TH1 | 0.1.0, ImpTalk 1, Imp Nexus ≥ 0.1.0 | `IL-TH1/v0.1.0` |
+| ImpTalk | 1 ([specification](doc/imptalk.en.md)) | |
+| SD card format | 1 ([specification](doc/card.en.md)) | |
+| Settings in flash (Imp Nexus, node) | 1 | |
+| Security log format | 1 | |
+| Zephyr | v4.5.0 | |
+| Boards | Seeed XIAO ESP32-C6 (Imp Nexus and IL-TH1) | |
+
+### Added
+
+- Imp Nexus ([devices](doc/devices.en.md#imp-nexus)):
+  - a 3.5" touch screen, the SD card, Wi-Fi and the time from SNTP;
+  - readings and events written to the card, 15-minute summaries and charts of a day;
+  - warnings from the user's thresholds, the node list and the node errors;
+  - the PIN and the settings in flash, the security log in flash.
+- Imp Nexus add-on `web.conf` ([local page](doc/devices.en.md#local-page)): Imp Nexus's own network and a local HTTPS
+  page with the card's files to download after logging in with the PIN.
+- Node type IL-TH1: temperature and humidity (AHT10), chip temperature; joining over BLE, signed ImpTalk messages,
+  events queued for Imp Nexus, link report (`S0301`).
+- Specifications with test vectors: [ImpTalk](doc/imptalk.en.md), [result codes](doc/codes.en.md),
+  [SD card format](doc/card.en.md).
+- Development: VS Code tasks, Twister tests on `native_sim` and on the board, static analysis, test coverage,
+  memory budget check ([getting started](doc/getting-started.en.md)).
+
+### Known limitations
+
+- Firmware updates over USB only (no MCUboot yet).
+- No server (ImpSync, from 0.2.0), no export, no BLE API for phones.
+- IL-TH1 does not sleep; battery nodes come later.
+- One board: Seeed XIAO ESP32-C6.
+- The local page and the own network are an add-on (`web.conf`): they are not in the default build
+  ([add-ons](doc/firmware.en.md#firmware-add-ons)).
+- The flash is not encrypted: someone with physical access to the board can read the Wi-Fi passwords, the keys and the
+  PIN hash ([security](doc/security.en.md)).

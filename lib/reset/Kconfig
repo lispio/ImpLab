@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_RESET
+	bool "Why the device started (reset reason)"
+	select HWINFO
+	help
+	  The reset cause of hwinfo as one of a few reasons, the same on every
+	  board: the nexus's boot event and a node's start event. See
+	  include/implab/reset.h.

@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_CONFIG
+	bool "Device settings in flash"
+	select FLASH
+	select FLASH_MAP
+	select ZMS
+	select SETTINGS
+	select IMPLAB_CLOCK
+	select HWINFO
+	help
+	  Settings kept in flash with the Zephyr settings subsystem (ZMS in the
+	  partition "storage"): nexus name, Wi-Fi on/off. See
+	  include/implab/config.h.
+
+config IMPLAB_PIN
+	bool "PIN protecting the settings"
+	depends on IMPLAB_CONFIG
+	select PSA_CRYPTO
+	select PSA_WANT_ALG_PBKDF2_HMAC
+	select PSA_WANT_ALG_SHA_256
+	help
+	  Optional 4-8 digit PIN, kept as a salted PBKDF2-HMAC-SHA256 hash, with
+	  limited wrong attempts. See include/implab/pin.h.
+
+config IMPLAB_PIN_ITERATIONS
+	int "PBKDF2 iterations for a new PIN"
+	depends on IMPLAB_PIN
+	default 4000
+	help
+	  More iterations make trying PINs from a copy of the flash slower,
+	  and every PIN check on the device slower too: the screen waits
+	  during the check. ESP32-C6: 10000 iterations took 1.8 s, 4000 take
+	  about 0.75 s. For a 4-8 digit PIN the lock after wrong attempts is
+	  the main protection, not the iteration count. Stored with each
+	  hash, so a change applies to PINs set afterwards.

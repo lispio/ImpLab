@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_EVENTS
+	bool "Events and the recent log in RAM"
+	# A log backend; the minimal log mode (some test builds) has none.
+	depends on LOG && !LOG_MODE_MINIMAL
+	select IMPLAB_CLOCK
+	select CRC
+	select LOG_OUTPUT
+	# The date in log lines is computed from the message timestamp. A 32-bit timestamp counts CPU cycles
+	# and wraps (every 268 s on the ESP32-C6 at 16 MHz); the 64-bit one counts system ticks and does not.
+	select LOG_TIMESTAMP_64BIT
+	help
+	  Events for the user and the latest log lines, shown on the Logs screen and written to the SD card
+	  (IMPLAB/EVENTS.CSV, IMPLAB/LOG/) when lib/storage is enabled.
+
+if IMPLAB_EVENTS
+
+config IMPLAB_EVENTS_QUEUE
+	int "Latest events kept in RAM"
+	default 16
+	range 4 256
+	help
+	  About 56 bytes each.
+
+config IMPLAB_LOG_BUFFER
+	int "Bytes of the latest log text kept in RAM"
+	default 2048
+	range 512 65536
+
+config IMPLAB_LOG_LEVEL
+	int "Highest level of log messages kept (1 error, 2 warning, 3 info, 4 debug)"
+	default 3
+	range 1 4
+	help
+	  Messages up to this level go to the Logs screen and the log files on the card. Debug messages
+	  would wear the card; use them on the serial console only.
+
+endif

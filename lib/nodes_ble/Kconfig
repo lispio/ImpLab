@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_NODES_BLE
+	bool "Nodes over BLE (nexus side)"
+	depends on BT_CENTRAL && BT_OBSERVER && BT_BROADCASTER && BT_EXT_ADV && IMPLAB_NODES
+	select BT_GATT_CLIENT
+	select IMPLAB_VALUE
+	help
+	  Listens for ImpTalk messages, the join window and the key exchange
+	  with an accepted node. See include/implab/nodes_ble.h.
+
+config IMPLAB_NODES_BLE_THREAD_STACK
+	int "Stack size of the nodes thread (implab_nodes)"
+	depends on IMPLAB_NODES_BLE
+	default 4096
+	help
+	  Node messages, commands and joining (the key exchange) run in this
+	  thread. Measure with the test build app/nexus/stacks.conf before
+	  making it smaller.
+
+config IMPLAB_NODES_BLE_COMMAND_MS
+	int "How long a command to a node is on the air (ms)"
+	depends on IMPLAB_NODES_BLE
+	default 1000
+	range 100 10000
+	help
+	  The nexus sends a waiting command right after a message of the node,
+	  while the node listens (its receive window, CONFIG_IMPLAB_NODE_RX_WINDOW_MS
+	  of lib/node on the node): keep both the same.
+
+config IMPLAB_NODES_ACTIVE_S
+	int "Silent after this long without data, while the interval is not known (s)"
+	depends on IMPLAB_NODES
+	default 60
+	range 5 86400
+	help
+	  A node counts as silent ("late") after two missed reports: 2 x its
+	  report interval + 1 s. Until the nexus knows the interval (asked with
+	  a ping once after start), this time is used instead.

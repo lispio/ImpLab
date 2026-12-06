@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_WARNINGS
+	bool "Warnings: value above or below a threshold"
+	help
+	  The rule of one quantity (above, below, hysteresis, delay) and when a
+	  warning begins and ends. Logic only, no storage. See
+	  include/implab/warnings.h.

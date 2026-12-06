@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_RF_SWITCH
+	bool "Built-in antenna of the XIAO ESP32-C6 (antenna switch)"
+	default y
+	depends on $(dt_nodelabel_enabled,rf_switch) && !XIAO_ESP32C6_EXT_ANTENNA
+	depends on GPIO
+	help
+	  Powers the antenna switch and selects the built-in antenna at start.
+	  Zephyr's board code does this only for the external antenna; without
+	  it the radio signal is very weak (see lib/rf_switch/rf_switch.c).

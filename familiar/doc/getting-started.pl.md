@@ -693,8 +693,10 @@ familiar board monitor --board th1-balcony --save --duration 12h
 ```
 
 - Tylko odczyt: nic nie jest wysyłane do płytki. Ctrl+C kończy monitor.
-- **Monitor nigdy sam nie restartuje płytki.** Port jest otwierany z wyłączonymi DTR i RTS, więc samo otwarcie nie
-  restartuje płytki: to, co na niej działa, działa dalej, a monitor pokazuje to, co przychodzi od tej chwili.
+- **Monitor nigdy sam nie restartuje płytki.** Linux przy otwieraniu portu włącza linie DTR i RTS;
+  familiar wyłącza je zaraz potem, najpierw RTS, bo wyłączone DTR przy włączonym RTS to reset płytek ESP32. Dzięki
+  temu samo otwarcie portu nie restartuje płytki: to, co na niej działa, działa dalej, a monitor pokazuje to, co
+  przychodzi od tej chwili.
 - `--baud N`: prędkość portu, domyślnie 115200.
 - `--save [PLIK]`, `--duration CZAS`: jak w `familiar run` ([zapisywanie](#zapisywanie-wyjścia)); bez `PLIK` plik
   to `monitor-<płytka>-<data>T<czas>.log`. Bez `--duration` `--save` dostaje ostrzeżenie: monitor sam się nie

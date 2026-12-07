@@ -348,6 +348,21 @@ def test_reset_needs_a_type_that_says_how(capfd, lab, monkeypatch):
     assert code == EXIT_USAGE and "board type 'esp' has no reset, so familiar does not restart it" in err
 
 
+def test_the_port_is_opened_and_then_rts_goes_off_before_dtr(monkeypatch):
+    changes = []
+
+    class Port:
+        def __setattr__(self, name, value):
+            if name in ("rts", "dtr"):
+                changes.append((name, value))
+
+        def open(self):
+            changes.append("open")  # Linux turns DTR and RTS on here
+    monkeypatch.setattr(serial, "serial_for_url", lambda device, do_not_open: Port())
+    monitor.open_port("/dev/ttyACM0", 115200)
+    assert changes == ["open", ("rts", False), ("dtr", False)]  # never DTR off with RTS on: the reset of ESP32
+
+
 def test_reset_rts_pulses_the_line_with_dtr_off(monkeypatch):
     changes = []
 

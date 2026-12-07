@@ -689,8 +689,10 @@ familiar board monitor --board th1-balcony --save --duration 12h
 ```
 
 - Read only: nothing is sent to the board. Ctrl+C ends it.
-- **The monitor never restarts the board by itself.** The port is opened with DTR and RTS off, so opening it does
-  not restart the board: what runs on it goes on, and the monitor shows what comes from now on.
+- **The monitor never restarts the board by itself.** Linux turns the DTR and RTS lines on when it opens a port;
+  familiar turns them off right after, RTS first, because DTR off with RTS on is the reset of ESP32 boards. So
+  opening the port does not restart the board: what runs on it goes on, and the monitor shows what comes from now
+  on.
 - `--baud N`: the speed of the port, default 115200.
 - `--save [FILE]`, `--duration TIME`: as in `familiar run` ([saving](#saving-the-output)); without `FILE` the
   file is `monitor-<board>-<date>T<time>.log`. Without `--duration`, `--save` gets a warning: a monitor never

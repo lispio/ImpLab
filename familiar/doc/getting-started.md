@@ -154,6 +154,37 @@ Exit code 0: all valid.
 Shows every command of the project configuration and asks whether to trust the file
 ([trust](#trust)). `--yes`: trust without asking, for scripts.
 
+### `familiar doctor`
+
+Checks that the environment of the profile is ready, and says what is missing and how to fix it. It only reads:
+it installs nothing, changes nothing and runs no program, so it needs no trust.
+
+| Check | What |
+|---|---|
+| Python | The version of Python, and whether `pyserial` is installed. |
+| Configuration | The files of this run (as `familiar config check`), and whether you trust the project configuration ([trust](#trust)). |
+| Programs | The first argument of every step of the commands, and of `read_id` and `reset` of the board types: in `PATH`, or, for a path, an executable file. Commands with `shell = true` are not checked: their programs cannot be told from the shell text. |
+| Paths | Every path of the project ([paths](#paths)) exists and is a folder. |
+| Ports | The connected serial ports can be read and written; if not, the group to join (e.g. `dialout`). |
+| Boards | Connected ports without a board type, boards of the collection with an unknown type, and, when the project lists roles, connected boards without a role. |
+
+```text
+ok       python 3.12.3, pyserial 3.5
+warning  familiar.toml is not trusted: its commands ask first; read its commands and trust it: familiar config trust
+problem  program not found in PATH: codechecker (used by command 'analyze'); install it, or activate the virtual environment it is in
+info     path builds: /home/you/src/build does not exist yet (the first build makes it)
+warning  path scripts: /home/you/src/my-project/scripts does not exist: familiar script does not work; make it, or give another folder for scripts (the profile, or --path)
+ok       serial ports: 1 accessible
+3 to look at: 1 problem(s), 2 warning(s)
+```
+
+- **ok**: fine; **info**: nothing to do; **warning**: worth fixing, the work goes on (e.g. a missing scripts
+  folder: scripts are optional); **problem**: something will not work.
+- Exit code 1 when there is a problem; warnings alone give 0.
+- An invalid configuration file stops the run before the doctor, as for every command (exit code 3, with the file
+  and the line); an invalid board types file or collection is a problem in the list.
+- The log gets only the summary (`doctor: 1 problem(s), 2 warning(s)`); with `--debug` also each message.
+
 ### `familiar run [COMMAND] [VARIANT] [options]`
 
 Runs a command of the project configuration ([running commands](#8-running-commands)). Without `COMMAND`: the

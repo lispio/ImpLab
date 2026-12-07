@@ -8,7 +8,8 @@ configuration says.
 
 **Status: 0.0.1 in progress.** So far: profiles (one set of configuration per project), configuration files, the
 commands of a project with their variants and builds (`familiar run`, `familiar output`), the scripts of a project
-(`familiar script`), your boards with their roles and a monitor (`familiar board`), and the log of each profile. Linux only.
+(`familiar script`), a check of the environment (`familiar doctor`), your boards with their roles and a monitor
+(`familiar board`), and the log of each profile. Linux only.
 
 ## Quick start
 

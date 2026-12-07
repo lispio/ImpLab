@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The built-in commands: profiles, the configuration, running the project's commands and boards."""
+"""The built-in commands: profiles, the configuration, the doctor, running the project's commands and boards."""
 
 import dataclasses
 import os
@@ -8,7 +8,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import ask, boards, monitor, paths, pick, ports, profiles, project, runner, trust
+from . import ask, boards, doctor, monitor, paths, pick, ports, profiles, project, runner, trust
 from .cli import Command, Param
 from .errors import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_STOPPED, ConfigError, FamiliarError, UsageError
 
@@ -84,6 +84,23 @@ def config_check(ctx, args):
             text.append(f"path {name + ':':<10}{entry['path']} (from {entry['from']})")
     text.append("configuration OK")
     ctx.emit(data, "\n".join(text))
+
+
+def doctor_command(ctx, args):
+    found = doctor.run(ctx)
+    problems = sum(f.status == "problem" for f in found)
+    warnings = sum(f.status == "warning" for f in found)
+    lines = [f"{f.status:<8} {f.message}" + (f"; {f.hint}" if f.hint and f.status != "ok" else "") for f in found]
+    if problems or warnings:
+        lines.append(f"{problems + warnings} to look at: {problems} problem(s), {warnings} warning(s)")
+    else:
+        lines.append("all OK")
+    ctx.emit([dataclasses.asdict(f) for f in found], "\n".join(lines))
+    ctx.log.info("doctor: %d problem(s), %d warning(s)", problems, warnings)
+    for f in found:
+        if f.status in ("problem", "warning"):
+            ctx.log.debug("doctor: %s: %s", f.status, f.message)
+    return EXIT_FAILED if problems else None
 
 
 def _need_project(ctx):
@@ -888,6 +905,8 @@ COMMANDS = (
     Command("config trust", "show the commands of the project configuration and trust it", config_trust, (
         Param("--yes", "trust without asking (for scripts)", type=bool),
     )),
+    Command("doctor", "check that the environment is ready: programs, paths, ports, boards (changes nothing)",
+            doctor_command),
     Command("run", "run a command of the project configuration", run, (
         Param("name", "the command; without it: the list of commands", optional=True, metavar="COMMAND"),
         Param("variant", "the variant, for a command that needs one", optional=True, metavar="VARIANT"),

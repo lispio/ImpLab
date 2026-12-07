@@ -155,6 +155,37 @@ Kod 0: wszystkie poprawne.
 Pokazuje każde polecenie konfiguracji projektu i pyta, czy ufasz plikowi ([zaufanie](#zaufanie)). `--yes`: ufa
 bez pytania, dla skryptów.
 
+### `familiar doctor`
+
+Sprawdza, czy środowisko profilu jest gotowe do pracy, i mówi, czego brakuje i jak to naprawić. Tylko czyta:
+niczego nie instaluje, niczego nie zmienia i nie uruchamia żadnego programu, więc nie wymaga zaufania.
+
+| Sprawdzenie | Co |
+|---|---|
+| Python | Wersja Pythona i to, czy jest zainstalowany `pyserial`. |
+| Konfiguracja | Pliki tego uruchomienia (jak `familiar config check`) i to, czy ufasz konfiguracji projektu ([zaufanie](#zaufanie)). |
+| Programy | Pierwszy argument każdego kroku poleceń oraz `read_id` i `reset` typów płytek: w `PATH` albo, dla ścieżki, plik wykonywalny. Polecenia z `shell = true` nie są sprawdzane: z napisu powłoki nie da się uczciwie wyciągnąć programów. |
+| Ścieżki | Każda ścieżka projektu ([ścieżki](#ścieżki)) istnieje i jest katalogiem. |
+| Porty | Podłączone porty szeregowe dają się czytać i zapisywać; jeśli nie, do której grupy dołączyć (np. `dialout`). |
+| Płytki | Podłączone porty bez typu płytki, płytki z kolekcji z nieznanym typem i, gdy projekt wymienia role, podłączone płytki bez roli. |
+
+```text
+ok       python 3.12.3, pyserial 3.5
+warning  familiar.toml is not trusted: its commands ask first; read its commands and trust it: familiar config trust
+problem  program not found in PATH: codechecker (used by command 'analyze'); install it, or activate the virtual environment it is in
+info     path builds: /home/ty/src/build does not exist yet (the first build makes it)
+warning  path scripts: /home/ty/src/moj-projekt/scripts does not exist: familiar script does not work; make it, or give another folder for scripts (the profile, or --path)
+ok       serial ports: 1 accessible
+3 to look at: 1 problem(s), 2 warning(s)
+```
+
+- **ok**: w porządku; **info**: nic do zrobienia; **warning**: warto poprawić, praca idzie dalej (np. brak
+  katalogu skryptów: skrypty są opcjonalne); **problem**: coś na pewno nie zadziała.
+- Kod 1, gdy jest choć jeden problem; same ostrzeżenia dają 0.
+- Błędny plik konfiguracji zatrzymuje uruchomienie przed doctorem, jak przy każdym poleceniu (kod 3, z plikiem i
+  linią); błędny plik typów płytek albo kolekcji to problem na liście.
+- Do logu trafia tylko podsumowanie (`doctor: 1 problem(s), 2 warning(s)`); z `--debug` także każdy komunikat.
+
 ### `familiar run [POLECENIE] [WARIANT] [opcje]`
 
 Uruchamia polecenie z konfiguracji projektu ([uruchamianie poleceń](#8-uruchamianie-poleceń)). Bez `POLECENIE`:

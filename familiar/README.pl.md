@@ -21,7 +21,8 @@ familiar profile create lab --project ~/src/moj-projekt
 familiar run --list            # polecenia projektu (familiar.toml)
 ```
 
-Każde polecenie, opcja i plik: [pierwsze kroki](doc/getting-started.pl.md).
+Każde polecenie, opcja i plik: [pierwsze kroki](doc/getting-started.pl.md). Płytki, na których go
+sprawdzono: [sprawdzone płytki](doc/tested-boards.pl.md).
 
 ## Licencja
 

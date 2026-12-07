@@ -547,7 +547,8 @@ familiar knows your boards by three things, each kept where it belongs:
 | **The collection**: your name for a board, its type and identifier; one for every project | `~/.config/familiar/boards.toml` (familiar writes it) | `nexus-desk` |
 | **Role**: what a board is in one project | `[roles]` in the profile; the project may list the allowed roles | `nexus` |
 
-So one board can be the hub in one project and a test node in another.
+So one board can be the hub in one project and a test node in another. The boards familiar has been checked with
+on real hardware: [tested boards](tested-boards.md).
 
 ### Board types
 

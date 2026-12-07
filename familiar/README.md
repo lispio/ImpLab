@@ -21,7 +21,8 @@ familiar profile create lab --project ~/src/my-project
 familiar run --list           # the commands of the project (familiar.toml)
 ```
 
-Every command, option and file: [getting started](doc/getting-started.md).
+Every command, option and file: [getting started](doc/getting-started.md). The boards it has been checked
+with: [tested boards](doc/tested-boards.md).
 
 ## License
 

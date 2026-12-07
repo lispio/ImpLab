@@ -552,7 +552,8 @@ familiar zna twoje płytki dzięki trzem rzeczom, każda trzymana tam, gdzie pas
 | **Kolekcja**: twoja nazwa płytki, jej typ i identyfikator; jedna dla wszystkich projektów | `~/.config/familiar/boards.toml` (zapisuje go familiar) | `nexus-desk` |
 | **Rola**: czym płytka jest w jednym projekcie | `[roles]` w profilu; projekt może wymienić dozwolone role | `nexus` |
 
-Dzięki temu jedna płytka może być hubem w jednym projekcie, a węzłem testowym w innym.
+Dzięki temu jedna płytka może być hubem w jednym projekcie, a węzłem testowym w innym. Płytki, na których
+familiar sprawdzono na prawdziwym sprzęcie: [sprawdzone płytki](tested-boards.pl.md).
 
 ### Typy płytek
 

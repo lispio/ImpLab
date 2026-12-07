@@ -17,7 +17,16 @@ ImpTalk: Imp Nexus działa z każdym węzłem, który mówi obsługiwaną przez 
 Kategorie: Dodane, Zmienione, Poprawione, Usunięte, Bezpieczeństwo, Zgodność, a przy wydaniu Imp Lab także Znane
 ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście kodów](codes.md#7-lista-kodów).
 
-## v0.1.0 — w przygotowaniu
+## Niewydane
+
+### Dodane
+
+- ImpFamiliar, narzędzie wiersza poleceń nad narzędziami labu, w katalogu `familiar/` (Apache-2.0, własna
+  [lista zmian](../familiar/doc/CHANGELOG.pl.md)); jego konfiguracja dla Imp Lab w `familiar.toml`
+  ([pierwsze kroki](getting-started.md#11-impfamiliar-opcjonalnie)).
+- `scripts/check-variants.py`: warianty builda zadania Build i `familiar.toml` muszą być te same.
+
+## v0.1.0 — 2026-12-06
 
 Pierwsze wydanie open source Imp Lab: Imp Nexus i typ węzła, które działają offline, bez serwera.
 

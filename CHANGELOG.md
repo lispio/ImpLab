@@ -17,7 +17,16 @@ common is the ImpTalk version: Imp Nexus works with every node that speaks an Im
 Categories: Added, Changed, Fixed, Removed, Security, Compatibility, and Known limitations in a release of Imp Lab.
 Result codes are given as codes (e.g. `E3103`), as in the [list of codes](doc/codes.en.md#7-list-of-codes).
 
-## v0.1.0 — in preparation
+## Unreleased
+
+### Added
+
+- ImpFamiliar, a command-line tool over the tools of the lab, in the folder `familiar/` (Apache-2.0, its own
+  [changelog](familiar/CHANGELOG.md)); the Imp Lab configuration of it in `familiar.toml`
+  ([getting started](doc/getting-started.en.md#11-impfamiliar-optional)).
+- `scripts/check-variants.py`: the build variants of the Build task and of `familiar.toml` must be the same.
+
+## v0.1.0 — 2026-12-06
 
 The first open-source release of Imp Lab: Imp Nexus and a node type that work offline, without a server.
 

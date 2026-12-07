@@ -417,6 +417,28 @@ At the end `check-codes.py` compares the list of [codes](codes.en.md) with `incl
 
 ---
 
+## 11. ImpFamiliar (optional)
+
+ImpFamiliar (`familiar`) is a command-line tool in the folder [`familiar/`](../familiar/) of this repo: the same work
+as the VS Code tasks (build, flash, monitor, tests, checks) from any terminal, with your own collection of boards and
+their roles. It has its own license (Apache-2.0) and its own documentation:
+[getting started](../familiar/doc/getting-started.md). The VS Code tasks stay as they are; familiar is an addition.
+
+Install it into the Python environment of the workspace (step 4), in the workspace directory:
+
+```sh
+source .venv/bin/activate
+pip install -e ImpLab/familiar
+cd ImpLab
+familiar doctor               # is everything there: programs, paths, access to the ports
+familiar run                  # the commands of Imp Lab, from ImpLab/familiar.toml
+familiar run build --list     # the build variants, the same as the list of the Build task
+```
+
+[`familiar.toml`](../familiar.toml) is the Imp Lab configuration of familiar: the build variants, the commands and
+the board type of the XIAO ESP32-C6. The build variants are listed in it and in the Build task; `familiar run check`
+compares both lists (`scripts/check-variants.py`), with the other checks of the repo.
+
 ## First start
 
 From a ready environment (steps 1–10) to the first readings on the card. You need: a XIAO ESP32-C6 with the display

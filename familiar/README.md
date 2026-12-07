@@ -7,8 +7,8 @@ any project and any boards. ImpFamiliar does not replace your tools (west, espto
 configuration says.
 
 **Status: 0.0.1 in progress.** So far: profiles (one set of configuration per project), configuration files, the
-commands of a project with their variants (`familiar run`), your boards with their roles (`familiar board`),
-and the log of each profile. Linux only.
+commands of a project with their variants and builds (`familiar run`, `familiar output`), the scripts of a project
+(`familiar script`), your boards with their roles and a monitor (`familiar board`), and the log of each profile. Linux only.
 
 ## Quick start
 

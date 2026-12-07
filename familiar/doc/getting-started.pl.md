@@ -2,8 +2,8 @@
 
 *[English version](getting-started.md)*
 
-Ten przewodnik opisuje ImpFamiliar 0.0.1 w obecnym stanie: profile, pliki konfiguracji, polecenia projektu, płytki
-i log każdego profilu. Rośnie z każdym nowym poleceniem.
+Ten przewodnik opisuje ImpFamiliar 0.0.1 w obecnym stanie: profile, pliki konfiguracji, polecenia i skrypty
+projektu, płytki i log każdego profilu. Rośnie z każdym nowym poleceniem.
 
 ## Spis treści
 
@@ -105,6 +105,7 @@ Podaje się je **przed** poleceniem: `familiar --profile lab config check`, a ni
 | `--version` | Wypisuje `familiar 0.0.1`. |
 | `--profile NAZWA` | Używa tego profilu tylko w tym uruchomieniu. Profil musi istnieć. |
 | `--config PLIK` | Plik konfiguracji projektu w tym uruchomieniu, o dowolnej nazwie. Musi istnieć i być poprawną konfiguracją. |
+| `--path NAZWA=KATALOG` | Ścieżka tylko w tym uruchomieniu, ważniejsza od projektu i profilu, np. `--path logs=/media/card` ([ścieżki](#ścieżki)). `KATALOG` względem bieżącego katalogu. Można podać kilka razy. |
 | `--json` | Wypisuje wynik jako JSON zamiast tekstu ([JSON](#11-kody-wyjścia-i-wynik-w-json)). |
 | `--debug` | Zapisuje do logu także identyfikatory: ścieżki, a później numery seryjne, adresy MAC i nazwy hostów. Wypisuje ostrzeżenie. Takiego logu nie udostępniaj publicznie bez przejrzenia. |
 
@@ -139,7 +140,15 @@ Pokazuje jeden profil: jego plik, katalog projektu i plik konfiguracji. Bez `NAZ
 
 Sprawdza każdy plik konfiguracji, którego używa uruchomienie, i pokazuje, które to pliki: profil i dlaczego został
 wybrany, plik profilu, konfigurację użytkownika, konfigurację projektu, to, czy jej ufasz ([zaufanie](#zaufanie)),
-i gdzie trafiają buildy ([buildy](#buildy-i-inne-wyniki)). Kod 0: wszystkie poprawne.
+i każdą ścieżkę razem z tym, skąd się wzięła ([ścieżki](#ścieżki)):
+
+```text
+path builds:   /home/ty/src/build (from default)
+path scripts:  /home/ty/src/moj-projekt/scripts (from project)
+path logs:     /media/card (from --path)
+```
+
+Kod 0: wszystkie poprawne.
 
 ### `familiar config trust [--yes]`
 
@@ -162,9 +171,21 @@ lista poleceń.
 | `--duration CZAS` | Zatrzymuje polecenie po tym czasie: `30s`, `15m`, `2h`, `2d`. |
 | `--board NAZWA`, `--role ROLA`, `--port PORT` | Dla polecenia, które działa na płytce: która płytka ([wybór płytki](#wybór-płytki)). |
 | `--yes` | Odpowiada „tak” bez pytania, dla skryptów: ufa nowej albo zmienionej konfiguracji i akceptuje to, co polecenie zrobi z płytką. |
+| `-- ARGUMENTY` | Na samym końcu: argumenty dla polecenia z `args = true`, np. `familiar run check-card -- /media/card` ([argumenty](#argumenty-po---)). |
 
 Opcje z wartością podaje się po `POLECENIE` i `WARIANT`: `familiar run monitor --save`, a nie
 `familiar run --save monitor` (tam `monitor` byłby nazwą pliku).
+
+### `familiar script list`, `familiar script run NAZWA [opcje] [-- ARGUMENTY]`
+
+Skrypty projektu, w katalogu ścieżki `scripts` ([skrypty](#skrypty)).
+
+| Polecenie | Co robi |
+|---|---|
+| `script list` | Pliki w katalogu skryptów, każdy z pierwszą linią, która mówi, co robi. |
+| `script run NAZWA [-- ARGUMENTY]` | Uruchamia jeden skrypt z tymi argumentami, np. `familiar script run check-card -- /media/card`. `NAZWA`: nazwa pliku albo nazwa bez rozszerzenia (`check-card` dla `check-card.py`). |
+
+`script run` przyjmuje `--dry-run`, `--save [PLIK]` i `--duration CZAS`, jak `familiar run`.
 
 ### `familiar output list [POLECENIE]`, `familiar output remove ...`
 
@@ -192,7 +213,7 @@ Płytki: podłączone porty, twoja kolekcja, typy płytek i role ([płytki](#9-p
 | `board rename NAZWA NOWA` | Nowa nazwa; role płytki we wszystkich profilach idą za nią. |
 | `board remove NAZWA [--yes]` | Usuwa płytkę z kolekcji razem z jej rolami we wszystkich profilach. Najpierw pyta. |
 | `board role NAZWA ROLA`, `board role NAZWA --clear` | Ustawia albo usuwa rolę płytki w profilu tego uruchomienia. |
-| `board monitor [--board NAZWA \| --role ROLA \| --port PORT] [--baud N] [--save [PLIK]] [--duration CZAS]` | Pokazuje, co płytka wypisuje na swój port szeregowy ([monitor](#monitor)). |
+| `board monitor [--board NAZWA \| --role ROLA \| --port PORT] [--baud N] [--save [PLIK]] [--duration CZAS] [--reset] [--yes]` | Pokazuje, co płytka wypisuje na swój port szeregowy ([monitor](#monitor)). Nigdy nie restartuje płytki, chyba że podasz `--reset`: **z `--reset` płytka się restartuje** (po twoim „tak”). |
 | `board identify PORT [--type TYP] [--yes]` | Uruchamia `read_id` typu płytki, żeby odczytać identyfikator. **Przerywa pracę płytki:** najpierw mówi, co się stanie, i pyta. |
 
 ## 6. Profile
@@ -207,7 +228,10 @@ format = "v1"
 [profile]
 project = "/home/ty/src/moj-projekt"           # opcjonalnie
 config = "/home/ty/konf/moj-projekt.toml"      # opcjonalnie
-builds = "/mnt/ssd/moj-projekt-buildy"         # opcjonalnie: gdzie trafiają buildy ([buildy](#buildy-i-inne-wyniki))
+
+[paths]                                        # opcjonalnie: twoje ścieżki, ważniejsze od projektu ([ścieżki](#ścieżki))
+builds = "/mnt/ssd/moj-projekt-buildy"
+logs = "/home/ty/kopie-karty"
 
 [roles]                                        # zapisuje familiar board role
 nexus-desk = "nexus"
@@ -293,7 +317,10 @@ format = "v1"
 
 [project]
 workdir = ".."        # gdzie ruszają polecenia, względem tego pliku; domyślnie: katalog tego pliku
-builds = "build"      # gdzie trafiają buildy, względem workdir; domyślnie: "build"
+
+[paths]               # katalogi, których używają polecenia, względem workdir ([ścieżki](#ścieżki))
+builds = "build"      # gdzie trafiają buildy; domyślnie: "build"
+scripts = "{project}/scripts"
 
 [[variants.app]]      # zestaw wariantów o nazwie app
 name = "small"        # nazwa, którą podajesz familiar run
@@ -317,7 +344,7 @@ help = "all the tests"
 low_priority = true   # najniższy priorytet CPU (nice 19): komputer zostaje używalny
 steps = [
     ["west", "twister", "-j", "{cpus_half}", "-T", "{project}/tests"],
-    ["python3", "{project}/scripts/check.py"],
+    ["python3", "{scripts}/check.py"],
 ]
 
 [[commands]]
@@ -343,6 +370,8 @@ run = "cat {workdir}/logs/*.log | wc -l"
 | `interrupts` | Z `board`: co stanie się z płytką, np. `"The board restarts with the new firmware."`; pokazywane, z pytaniem, zanim polecenie ruszy. |
 | `low_priority` | `true`: uruchamia z najniższym priorytetem CPU. |
 | `endless` | `true`: polecenie samo się nie kończy (monitor, `tail -f`); dla ostrzeżenia przy zapisie. |
+| `args` | `true`: polecenie przyjmuje argumenty po `--` ([argumenty](#argumenty-po---)). |
+| `default_args` | Z `args`: argumenty, gdy nie podasz żadnych, np. `["{logs}"]`. |
 | `shell` | `true`: `run` to napis (`steps` lista napisów) dla `/bin/sh`, dla tego, co wymaga powłoki: potoków, `*`, `$(...)`. |
 
 **Domyślnie bez powłoki.** Każdy argument trafia do programu taki, jaki jest: wartość ze spacjami, `;` albo `$`
@@ -355,7 +384,7 @@ potrzebne, i sam ujmuj tam wartości w cudzysłowy.
 |---|---|
 | `{project}` | Katalog pliku konfiguracji. |
 | `{workdir}` | Katalog, w którym ruszają polecenia. |
-| `{builds}` | Katalog na buildy ([buildy](#buildy-i-inne-wyniki)). |
+| `{builds}`, `{scripts}`, `{NAZWA}` | Ścieżka: katalog na buildy i każda inna ścieżka z `[paths]` ([ścieżki](#ścieżki)). |
 | `{port}`, `{board}`, `{role}` | W poleceniu z `board = true`: port płytki, jej nazwa i rola (obie puste dla płytki spoza kolekcji). |
 | `{cpus}`, `{cpus_half}` | Liczba rdzeni CPU i jej połowa (co najmniej 1). |
 | `{ZESTAW.KLUCZ}` | Klucz wybranego wariantu, np. `{app.path}`, `{app.name}`. |
@@ -364,17 +393,77 @@ potrzebne, i sam ujmuj tam wartości w cudzysłowy.
 Każda wartość jest sprawdzana przy czytaniu pliku: nieznana wartość albo klucz, którego brakuje w którymś
 wariancie, to błąd od razu (kod 3), a nie w połowie długiego uruchomienia.
 
+### Ścieżki
+
+Ścieżka to katalog, którego używają polecenia, pod swoją nazwą: `{builds}` na buildy, `{scripts}` na skrypty,
+`{logs}` na logi do sprawdzenia, dowolna nazwa, jakiej potrzebujesz. Dzięki temu polecenia jej nie powtarzają, a
+każde miejsce zmienia się w jednym miejscu:
+
+```toml
+[paths]
+builds = "build"                # względem workdir
+scripts = "{project}/scripts"   # można użyć {project} i {workdir}
+logs = "card"
+```
+
+Każda ścieżka pochodzi z ostatniego miejsca, które ją podaje:
+
+1. domyślnie: `builds` to `build` w `workdir` (jedyna ścieżka z wartością domyślną);
+2. `[paths]` konfiguracji projektu, względem `workdir`;
+3. `[paths]` profilu: twoje własne miejsca, np. buildy na innym dysku albo logi skopiowane z karty na komputer
+   (bezwzględnie albo względem `workdir`);
+4. `--path NAZWA=KATALOG` dla jednego uruchomienia, względem bieżącego katalogu, np. `familiar --path
+   logs=/media/card run check-card`.
+
+Nazwy: małe litery, cyfry i `_`, nie nazwa innej wartości (`project`, `workdir`, `cpus`, `cpus_half`, `port`,
+`board`, `role`). Polecenie może używać tylko ścieżek, które podaje projekt (albo profil). `familiar config check`
+pokazuje każdą ścieżkę i to, skąd się wzięła. Katalog buildów, który jest `/` albo zawiera twój katalog domowy,
+jest odrzucany.
+
+### Argumenty po `--`
+
+Polecenie z `args = true` przyjmuje argumenty po `--`; trafiają na koniec ostatniego kroku:
+
+```toml
+[[commands]]
+name = "check-card"
+help = "check the logs of a card"
+args = true
+default_args = ["{logs}"]      # bez --: te
+run = ["python3", "{scripts}/check-card.py"]
+```
+
+```sh
+familiar run check-card                          # python3 .../check-card.py /home/ty/src/card
+familiar run check-card -- /media/card --all     # python3 .../check-card.py /media/card --all
+familiar run check-card --                       # python3 .../check-card.py
+```
+
+Argumenty zastępują `default_args`, nie są do nich dokładane; `--` bez niczego za nim uruchamia bez argumentów.
+Każdy argument zostaje jednym argumentem; przy `shell = true` są ujmowane w cudzysłowy dla powłoki. Polecenie bez
+`args = true` odrzuca argumenty po `--`.
+
+### Skrypty
+
+Skrypty projektu to pliki w katalogu ścieżki `scripts` (`[paths]` projektu albo profilu, albo
+`--path scripts=KATALOG`, także bez konfiguracji projektu):
+
+```sh
+familiar script list
+#  check-card.py   Check the logs of an SD card.
+#  check-codes.py  Check that every code is in the docs.
+familiar script run check-card -- /media/card
+familiar --path scripts=~/dev/moje-skrypty script run nowe-narzedzie
+```
+
+- Opis to pierwsza linia komentarza (po `#!` i linii licencji) albo pierwsza linia docstringu Pythona.
+- `NAZWA` to nazwa pliku albo nazwa bez rozszerzenia, gdy ma ją tylko jeden plik. Uruchamiają się tylko pliki z
+  tego katalogu: nazwa z `/` jest odrzucana. Pliki ukryte i `__pycache__` są pomijane.
+- Plik wykonywalny uruchamia się taki, jaki jest; plik `.py` Pythonem familiar, plik `.sh` przez `bash`.
+- Rusza w `workdir` (bez projektu: w bieżącym katalogu). Argumenty po `--` trafiają do skryptu takie, jakie są.
+- Skrypty nie wymagają zaufania: katalog i skrypt wybierasz sam.
+
 ### Buildy i inne wyniki
-
-**Gdzie trafiają buildy.** `{builds}` to jedno miejsce na buildy projektu, więc polecenia go nie powtarzają:
-
-1. `builds` w `[profile]`: twoje własne miejsce, poza repozytorium, np. inny dysk (bezwzględnie albo względem
-   `workdir`);
-2. `builds` w `[project]` konfiguracji projektu, względem `workdir`;
-3. `build` w `workdir`.
-
-`familiar config check` pokazuje ten katalog i skąd się wziął. Katalog, który jest `/` albo zawiera twój katalog
-domowy, jest odrzucany.
 
 **Wyniki.** `output` mówi, jaki katalog tworzy polecenie, dla każdego wariantu osobno. Gdy każdy wariant ma własny
 katalog builda, wszystkie mogą być gotowe naraz:
@@ -477,6 +566,7 @@ help = "ESP32-C6, built-in USB JTAG/serial"
 vid = "303a"                    # identyfikatory producenta i produktu USB, szesnastkowo, jak pokazuje lsusb
 pid = "1001"
 id = "usb-serial"               # płytka się przedstawia: jej identyfikator to numer seryjny USB
+reset = "rts"                   # jak familiar board monitor --reset ją restartuje
 
 [[types]]
 name = "ch340"
@@ -496,6 +586,7 @@ read_id_resets = true           # odczyt resetuje płytkę (domyślnie: true)
 | `id` | `"usb-serial"`: płytka przedstawia się numerem seryjnym USB (np. wbudowane USB ESP32-C6, gdzie to adres MAC). `"ask"`: nie przedstawia się (np. CH340, CP2102): familiar sam nie odróżni takich płytek. Wymagany. |
 | `id_hint` | Jak samodzielnie odczytać identyfikator; `{port}` to port. |
 | `read_id`, `read_id_resets` | Polecenie, które uruchamia `familiar board identify`, jako lista argumentów z `{port}`, i to, czy resetuje płytkę. |
+| `reset` | Jak `familiar board monitor --reset` restartuje płytkę: `"rts"` (familiar daje impuls na linii RTS portu, tak jak esptool: dla ESP32 i płytek z układem automatycznego resetu) albo polecenie jako lista argumentów z `{port}`, np. `["picotool", "reboot", "-f"]`. Bez tego klucza familiar nie restartuje płytek tego typu. |
 
 Projekt może dostarczyć własne typy (`[[types]]` w swojej konfiguracji), np. płytkę, dla której powstał. Ta sama
 nazwa typu w twoim pliku i w projekcie to błąd: zmień nazwę jednego z nich.
@@ -586,7 +677,8 @@ podaje poleceniu `{port}`.
 
 ### Akcje przerywające pracę płytki
 
-Polecenie z `interrupts` i `familiar board identify` przerywają to, co działa na płytce. Każde takie polecenie
+Polecenie z `interrupts`, `familiar board identify` i `familiar board monitor --reset` przerywają to, co działa na
+płytce. Każde takie polecenie
 najpierw mówi, co się stanie, wykonuje się dopiero po odpowiedzi `y` i zapisuje twoją decyzję w logu jako akcję
 użytkownika (np. `user action: flash hub on nexus-desk (role nexus)`), żeby restart nie wyglądał później na
 awarię. W skrypcie wymaga `--yes`, inaczej jest odrzucane. `--dry-run` pokazuje płytkę i kroki, nic nie uruchamia.
@@ -601,15 +693,48 @@ familiar board monitor --board th1-balcony --save --duration 12h
 ```
 
 - Tylko odczyt: nic nie jest wysyłane do płytki. Ctrl+C kończy monitor.
-- Port jest otwierany z wyłączonymi DTR i RTS, więc samo otwarcie nie restartuje płytki.
+- **Monitor nigdy sam nie restartuje płytki.** Port jest otwierany z wyłączonymi DTR i RTS, więc samo otwarcie nie
+  restartuje płytki: to, co na niej działa, działa dalej, a monitor pokazuje to, co przychodzi od tej chwili.
 - `--baud N`: prędkość portu, domyślnie 115200.
 - `--save [PLIK]`, `--duration CZAS`: jak w `familiar run` ([zapisywanie](#zapisywanie-wyjścia)); bez `PLIK` plik
   to `monitor-<płytka>-<data>T<czas>.log`. Bez `--duration` `--save` dostaje ostrzeżenie: monitor sam się nie
   kończy.
 - Gdy płytka zniknie (odłączona albo jej USB się zrestartuje), monitor kończy się kodem 1.
 
+**`--reset`: płytka się restartuje.** Żeby zobaczyć start płytki od pierwszej linii, podaj `--reset`. Wtedy familiar
+**restartuje płytkę**, a to, co na niej działa, zatrzymuje się. Dzieje się to tylko na twoje żądanie, tak, jak mówi
+`reset` typu płytki ([typy płytek](#typy-płytek)):
+
+- `reset = "rts"`: familiar najpierw otwiera port, potem restartuje płytkę, więc monitor pokazuje start od pierwszej
+  linii;
+- polecenie: rusza najpierw, potem familiar otwiera port (pierwsze linie startu mogą umknąć).
+
+Jak każda akcja przerywająca pracę płytki, `--reset` najpierw mówi, co się stanie, i pyta (`--yes` w skrypcie), a
+w logu zapisuje `user action: reset of <płytka> for the monitor`. Typ płytki bez `reset` jest odrzucany: familiar
+nie zgaduje, jak zrestartować płytkę.
+
+```sh
+familiar board monitor --role nexus --reset
+#  familiar: nexus-desk (role nexus): --reset: familiar restarts the board right after it opens the port: what runs
+#  on the board stops, and the monitor shows its start from the first line.
+#  Monitor with a reset on nexus-desk (role nexus)? [y/N]
+```
+
 Monitor, który dekoduje awarie (np. `west espressif monitor`), potrzebuje builda, który działa na płytce; to
-polecenie projektu z `board = true` i `endless = true`.
+polecenie projektu z `board = true` i `endless = true`. **`west espressif monitor` zawsze restartuje płytkę przy
+starcie** (nie ma opcji, żeby zostawić ją działającą), więc takie polecenie potrzebuje `interrupts`, które to mówi:
+
+```toml
+[[commands]]
+name = "monitor-decode"
+variant = "app"
+needs = "{builds}/{app.name}/zephyr/zephyr.elf"
+board = true
+endless = true
+interrupts = "The monitor of Espressif restarts the board when it starts: what runs on the board stops."
+shell = true
+run = 'cd "{builds}/{app.name}" && west espressif monitor -p "{port}" --enable-address-decoding -e "{builds}/{app.name}/zephyr/zephyr.elf"'
+```
 
 ## 10. Log profilu
 
@@ -659,8 +784,10 @@ jako jedna linia zaczynająca się od `familiar:`.
   "user_config": null,
   "project_config": "/home/ty/src/moj-projekt/familiar.toml",
   "project_trusted": true,
-  "builds": "/home/ty/src/moj-projekt/build",
-  "builds_from": "default"
+  "paths": {
+    "builds": {"path": "/home/ty/src/moj-projekt/build", "from": "default"},
+    "scripts": {"path": "/home/ty/src/moj-projekt/scripts", "from": "project"}
+  }
 }
 ```
 
@@ -691,6 +818,13 @@ jako jedna linia zaczynająca się od `familiar:`.
 | `... does not exist; make it with: ...` | Brakuje pliku, którego potrzebuje polecenie: uruchom polecenie z podpowiedzi. |
 | `nothing ready for 'x'` | Żaden wariant polecenia nie ma jeszcze pliku z `needs`: najpierw zbuduj któryś. |
 | `output ... must be a folder inside workdir or builds` | Popraw `output` w konfiguracji projektu: familiar usuwa tylko katalogi wewnątrz tych dwóch. |
+| `--path X: give it as NAME=DIR` | Podaj też nazwę ścieżki, np. `--path logs=/media/card` ([ścieżki](#ścieżki)). |
+| `invalid path name 'x'` | Małe litery, cyfry i `_`, nie nazwa innej wartości, np. `workdir` czy `port`. |
+| `takes no arguments after --` | Polecenie nie ma `args = true` albo to polecenie familiar nie przyjmuje argumentów ([argumenty](#argumenty-po---)). |
+| `no scripts folder` | Podaj ścieżkę `scripts` w `[paths]` projektu albo profilu, albo `--path scripts=KATALOG` ([skrypty](#skrypty)). |
+| `... is not executable: chmod +x it, or name it .py or .sh` | Nadaj skryptowi prawo wykonania albo rozszerzenie jego języka. |
+| `--reset: board type 'x' has no reset` | Dodaj `reset` do typu płytki ([typy płytek](#typy-płytek)) albo uruchom monitor bez `--reset`. |
+| `the reset of ... failed: the monitor was not started` | Polecenie `reset` typu płytki się nie udało: uruchom je ręcznie, żeby zobaczyć dlaczego. |
 
 ## 13. Testy
 

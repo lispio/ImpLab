@@ -15,6 +15,8 @@ the same name in both is an error.
     id_hint = "esptool.py --port {port} read_mac"            # how the user reads the identifier
     read_id = ["esptool.py", "--port", "{port}", "read_mac"] # what familiar board identify runs
     read_id_resets = true           # reading it resets the board (default: true)
+    reset = "rts"                   # how familiar board monitor --reset restarts it: "rts" (familiar pulses
+                                    # the RTS line, as esptool does), or a command: ["picotool", "reboot", "-f"]
 
 The collection is the user's boards, one list for every project: ~/.config/familiar/boards.toml, written by
 familiar (familiar board add, rename, remove), readable only by the user:
@@ -42,7 +44,7 @@ ID_MODES = ("usb-serial", "ask")
 TYPES_FILE = "board-types.toml"
 BOARDS_FILE = "boards.toml"
 _TYPE_KEYS = {"name": str, "help": str, "vid": str, "pid": str, "id": str, "id_hint": str, "read_id": list,
-              "read_id_resets": bool}
+              "read_id_resets": bool, "reset": (str, list)}
 _BOARD_KEYS = ("name", "type", "id")
 # A name that looks like an identifier: a MAC address, or a long hexadecimal number (a serial number).
 _LOOKS_LIKE_ID = re.compile(r"([0-9A-Fa-f]{2}[:-]?){5}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{8,}")
@@ -59,6 +61,7 @@ class BoardType:
     read_id: tuple  # argument templates; empty: none
     read_id_resets: bool
     source: str  # "user" or "project"
+    reset: str | tuple | None = None  # "rts", argument templates, or None: familiar cannot reset it
 
 
 @dataclass(frozen=True)
@@ -110,7 +113,8 @@ def parse_types(path, entries, source):
             if key not in _TYPE_KEYS:
                 _fail(path, where, f"unknown key '{key}' (allowed: {', '.join(sorted(_TYPE_KEYS))})")
             if not isinstance(value, _TYPE_KEYS[key]):
-                kind = {str: "a string", list: "a list of strings", bool: "true or false"}[_TYPE_KEYS[key]]
+                kind = {str: "a string", list: "a list of strings", bool: "true or false",
+                        (str, list): '"rts" or a list of arguments'}[_TYPE_KEYS[key]]
                 _fail(path, where, f"{key} must be {kind}")
         for key in ("vid", "pid"):
             if not _HEX4.fullmatch(entry.get(key, "")):
@@ -120,13 +124,20 @@ def parse_types(path, entries, source):
         read_id = entry.get("read_id", [])
         if not all(isinstance(a, str) for a in read_id) or (read_id == [] and "read_id" in entry):
             _fail(path, where, 'read_id is a list of arguments, e.g. ["esptool.py", "--port", "{port}", "read_mac"]')
-        for template in read_id:
-            for key in placeholders(template):
-                if key != "port":
-                    _fail(path, where, f"read_id: unknown value {{{key}}} (known: {{port}})")
+        reset = entry.get("reset")
+        if isinstance(reset, str) and reset != "rts":
+            _fail(path, where, 'reset is "rts" or a list of arguments, e.g. ["picotool", "reboot", "-f"]')
+        if isinstance(reset, list) and (not reset or not all(isinstance(a, str) for a in reset)):
+            _fail(path, where, 'reset is "rts" or a list of arguments, e.g. ["picotool", "reboot", "-f"]')
+        for key_name, templates in (("read_id", read_id), ("reset", reset if isinstance(reset, list) else [])):
+            for template in templates:
+                for key in placeholders(template):
+                    if key != "port":
+                        _fail(path, where, f"{key_name}: unknown value {{{key}}} (known: {{port}})")
         types[name] = BoardType(name, entry.get("help", ""), entry["vid"].lower(), entry["pid"].lower(),
                                 entry["id"], entry.get("id_hint", ""), tuple(read_id),
-                                entry.get("read_id_resets", True), source)
+                                entry.get("read_id_resets", True), source,
+                                tuple(reset) if isinstance(reset, list) else reset)
     return types
 
 

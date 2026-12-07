@@ -3,6 +3,8 @@
 
 Read only for now: nothing is sent to the board. The port is opened with DTR and RTS off, so opening it does not
 reset boards that use these lines for a reset (e.g. the USB JTAG/serial of ESP32-C6, or auto-reset circuits).
+The board is restarted only when the user asks for it (familiar board monitor --reset): with "rts" after the port
+is open, so the monitor shows the start from its first line.
 The output goes to the terminal as it comes; with a save file, every line also goes there with the time of the
 computer in front (Zephyr writes the time since the board started).
 """
@@ -28,6 +30,18 @@ def open_port(device, baud):
     except (serial.SerialException, ValueError) as e:
         raise FamiliarError(f"{device} cannot be opened: {e}") from None
     return port
+
+
+RESET_PULSE_S = 0.1
+
+
+def reset_rts(port):
+    """Restart the board with the RTS line, as esptool does: RTS holds EN (reset) low for a moment; DTR stays
+    off, so the board starts its application, not its bootloader."""
+    port.dtr = False
+    port.rts = True
+    time.sleep(RESET_PULSE_S)
+    port.rts = False
 
 
 def run(port, out, save=None, duration=None):

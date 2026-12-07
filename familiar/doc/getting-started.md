@@ -2,8 +2,8 @@
 
 *[Wersja polska](getting-started.pl.md)*
 
-This guide describes ImpFamiliar 0.0.1 as it is now: profiles, configuration files, the commands of a project,
-boards and the log of each profile. It grows with every new command.
+This guide describes ImpFamiliar 0.0.1 as it is now: profiles, configuration files, the commands and scripts of a
+project, boards and the log of each profile. It grows with every new command.
 
 ## Contents
 
@@ -104,6 +104,7 @@ They go **before** the command: `familiar --profile lab config check`, not `fami
 | `--version` | Prints `familiar 0.0.1`. |
 | `--profile NAME` | Uses this profile for this run only. The profile must exist. |
 | `--config FILE` | The project configuration file for this run, with any name. It must exist and be a valid configuration. |
+| `--path NAME=DIR` | A path for this run only, over the project and the profile, e.g. `--path logs=/media/card` ([paths](#paths)). `DIR` is relative to the current folder. May be given several times. |
 | `--json` | Prints the result as JSON instead of text ([JSON](#11-exit-codes-and-json-output)). |
 | `--debug` | Also writes identifiers to the log: paths, and later serial numbers, MAC addresses and host names. Prints a warning. Do not share such a log publicly as it is. |
 
@@ -137,8 +138,16 @@ Shows one profile: its file, project folder and configuration file. Without `NAM
 ### `familiar config check`
 
 Checks every configuration file this run uses and shows which ones they are: the profile and why it was chosen, the
-profile file, the user configuration, the project configuration, whether you trust it ([trust](#trust)) and where
-the builds go ([builds](#builds-and-other-outputs)). Exit code 0: all valid.
+profile file, the user configuration, the project configuration, whether you trust it ([trust](#trust)) and every
+path with where it was set ([paths](#paths)):
+
+```text
+path builds:   /home/you/src/build (from default)
+path scripts:  /home/you/src/my-project/scripts (from project)
+path logs:     /media/card (from --path)
+```
+
+Exit code 0: all valid.
 
 ### `familiar config trust [--yes]`
 
@@ -161,9 +170,21 @@ list of commands.
 | `--duration TIME` | Stops the command after this time: `30s`, `15m`, `2h`, `2d`. |
 | `--board NAME`, `--role ROLE`, `--port PORT` | For a command that works on a board: which board ([choosing a board](#choosing-a-board)). |
 | `--yes` | Answers yes without asking, for scripts: trusts a new or changed configuration, and accepts what the command does to a board. |
+| `-- ARGS` | At the very end: arguments for a command with `args = true`, e.g. `familiar run check-card -- /media/card` ([arguments](#arguments-after---)). |
 
 Options with a value go after `COMMAND` and `VARIANT`: `familiar run monitor --save`, not
 `familiar run --save monitor` (there `monitor` would be the file name).
+
+### `familiar script list`, `familiar script run NAME [options] [-- ARGS]`
+
+The scripts of the project, in the folder of the path `scripts` ([scripts](#scripts)).
+
+| Command | What it does |
+|---|---|
+| `script list` | The files in the scripts folder, each with the first line that says what it does. |
+| `script run NAME [-- ARGS]` | Runs one script with these arguments, e.g. `familiar script run check-card -- /media/card`. `NAME`: the file name, or without its suffix (`check-card` for `check-card.py`). |
+
+`script run` takes `--dry-run`, `--save [FILE]` and `--duration TIME`, as `familiar run`.
 
 ### `familiar output list [COMMAND]`, `familiar output remove ...`
 
@@ -190,7 +211,7 @@ The boards: connected ports, your collection, board types and roles ([boards](#9
 | `board rename NAME NEW` | A new name; its roles in every profile follow it. |
 | `board remove NAME [--yes]` | Removes a board from the collection, with its roles in every profile. Asks first. |
 | `board role NAME ROLE`, `board role NAME --clear` | Sets or clears the role of a board in the profile of this run. |
-| `board monitor [--board NAME \| --role ROLE \| --port PORT] [--baud N] [--save [FILE]] [--duration TIME]` | Shows what a board writes to its serial port ([the monitor](#the-monitor)). |
+| `board monitor [--board NAME \| --role ROLE \| --port PORT] [--baud N] [--save [FILE]] [--duration TIME] [--reset] [--yes]` | Shows what a board writes to its serial port ([the monitor](#the-monitor)). Never restarts the board, unless you give `--reset`: **with `--reset` the board restarts** (after your yes). |
 | `board identify PORT [--type TYPE] [--yes]` | Runs `read_id` of the board type to read the identifier. **Interrupts the board:** shows what happens and asks first. |
 
 ## 6. Profiles
@@ -206,7 +227,10 @@ format = "v1"
 [profile]
 project = "/home/you/src/my-project"           # optional
 config = "/home/you/configs/my-project.toml"   # optional
-builds = "/mnt/ssd/my-project-builds"          # optional: where builds go ([builds](#builds-and-other-outputs))
+
+[paths]                                        # optional: your own paths, over the project ([paths](#paths))
+builds = "/mnt/ssd/my-project-builds"
+logs = "/home/you/card-copies"
 
 [roles]                                        # written by familiar board role
 nexus-desk = "nexus"
@@ -292,7 +316,10 @@ format = "v1"
 
 [project]
 workdir = ".."        # where the commands run, relative to this file; default: the folder of this file
-builds = "build"      # where builds go, relative to workdir; default: "build"
+
+[paths]               # folders the commands use, relative to workdir ([paths](#paths))
+builds = "build"      # where builds go; default: "build"
+scripts = "{project}/scripts"
 
 [[variants.app]]      # a set of variants named app
 name = "small"        # the name you give to familiar run
@@ -316,7 +343,7 @@ help = "all the tests"
 low_priority = true   # the lowest CPU priority (nice 19): the computer stays usable
 steps = [
     ["west", "twister", "-j", "{cpus_half}", "-T", "{project}/tests"],
-    ["python3", "{project}/scripts/check.py"],
+    ["python3", "{scripts}/check.py"],
 ]
 
 [[commands]]
@@ -342,6 +369,8 @@ run = "cat {workdir}/logs/*.log | wc -l"
 | `interrupts` | With `board`: what happens to the board, e.g. `"The board restarts with the new firmware."`; shown and asked before the command runs. |
 | `low_priority` | `true`: run with the lowest CPU priority. |
 | `endless` | `true`: the command never ends by itself (a monitor, `tail -f`); for the warning on saving. |
+| `args` | `true`: the command takes arguments after `--` ([arguments](#arguments-after---)). |
+| `default_args` | With `args`: the arguments when none are given, e.g. `["{logs}"]`. |
 | `shell` | `true`: `run` is a string (`steps` a list of strings) for `/bin/sh`, for what needs a shell: pipes, `*`, `$(...)`. |
 
 **No shell by default.** Every argument goes to the program as it is: a value with spaces, `;` or `$` stays one
@@ -353,7 +382,7 @@ argument and is never run as a command. Use `shell = true` only for what needs i
 |---|---|
 | `{project}` | The folder of the configuration file. |
 | `{workdir}` | The folder the commands run in. |
-| `{builds}` | The folder for builds ([builds](#builds-and-other-outputs)). |
+| `{builds}`, `{scripts}`, `{NAME}` | A path: the folder for builds, and every other path of `[paths]` ([paths](#paths)). |
 | `{port}`, `{board}`, `{role}` | In a command with `board = true`: the port of the board, its name and its role (both empty for a board not in the collection). |
 | `{cpus}`, `{cpus_half}` | The number of CPU cores, and half of it (at least 1). |
 | `{SET.KEY}` | A key of the chosen variant, e.g. `{app.path}`, `{app.name}`. |
@@ -362,17 +391,77 @@ argument and is never run as a command. Use `shell = true` only for what needs i
 Every value is checked when the file is read: an unknown value, or a key missing in one of the variants, is an
 error then (exit code 3), not in the middle of a long run.
 
+### Paths
+
+A path is a folder the commands use, by its name: `{builds}` for the builds, `{scripts}` for the scripts, `{logs}`
+for the logs to check, any name you need. So the commands do not repeat it, and each place can be changed once:
+
+```toml
+[paths]
+builds = "build"                # relative to workdir
+scripts = "{project}/scripts"   # {project} and {workdir} may be used
+logs = "card"
+```
+
+Each path comes from the last place that gives it:
+
+1. the default: `builds` is `build` in `workdir` (the only path with a default);
+2. `[paths]` of the project configuration, relative to `workdir`;
+3. `[paths]` of the profile: your own places, e.g. builds on another disk, or the logs copied from a card to your
+   computer (absolute, or relative to `workdir`);
+4. `--path NAME=DIR` for one run, relative to the current folder, e.g. `familiar --path logs=/media/card run
+   check-card`.
+
+Names: lowercase letters, digits and `_`, not a name of another value (`project`, `workdir`, `cpus`, `cpus_half`,
+`port`, `board`, `role`). A command may use only the paths the project (or the profile) gives. `familiar config
+check` shows every path and where it was set. A builds folder that is `/` or holds your home folder is refused.
+
+### Arguments after `--`
+
+A command with `args = true` takes arguments after `--`; they go at the end of the last step:
+
+```toml
+[[commands]]
+name = "check-card"
+help = "check the logs of a card"
+args = true
+default_args = ["{logs}"]      # without --: these
+run = ["python3", "{scripts}/check-card.py"]
+```
+
+```sh
+familiar run check-card                          # python3 .../check-card.py /home/you/src/card
+familiar run check-card -- /media/card --all     # python3 .../check-card.py /media/card --all
+familiar run check-card --                       # python3 .../check-card.py
+```
+
+The arguments replace `default_args`, they are not added to them; `--` with nothing after it runs without
+arguments. Every argument stays one argument; with `shell = true` they are quoted for the shell. A command without
+`args = true` refuses arguments after `--`.
+
+### Scripts
+
+The scripts of a project are files in the folder of the path `scripts` (`[paths]` of the project or the profile,
+or `--path scripts=DIR`, also without a project configuration):
+
+```sh
+familiar script list
+#  check-card.py   Check the logs of an SD card.
+#  check-codes.py  Check that every code is in the docs.
+familiar script run check-card -- /media/card
+familiar --path scripts=~/dev/my-scripts script run new-tool
+```
+
+- The description is the first comment line (after `#!` and the licence line) or the first line of a Python
+  docstring.
+- `NAME` is the file name, or the name without its suffix when only one file has it. Only files in that folder
+  run: a name with `/` is refused. Hidden files and `__pycache__` are left out.
+- An executable file runs as it is; a `.py` file runs with the Python of familiar, a `.sh` file with `bash`.
+- It runs in `workdir` (without a project: the current folder). The arguments after `--` go to the script as they
+  are.
+- Scripts need no trust: you choose the folder and the script yourself.
+
 ### Builds and other outputs
-
-**Where builds go.** `{builds}` is one place for the builds of a project, so the commands do not repeat it:
-
-1. `builds` in `[profile]`: your own place, outside the repository, e.g. another disk (absolute, or relative to
-   `workdir`);
-2. `builds` in `[project]` of the project configuration, relative to `workdir`;
-3. `build` in `workdir`.
-
-`familiar config check` shows the folder and where it was set. A folder that is `/` or holds your home folder is
-refused.
 
 **Outputs.** `output` says which folder a command makes, per variant. With every variant built in its own folder,
 all of them can be ready at once:
@@ -472,6 +561,7 @@ help = "ESP32-C6, built-in USB JTAG/serial"
 vid = "303a"                    # USB vendor and product ID, hex, as lsusb shows them
 pid = "1001"
 id = "usb-serial"               # the board presents itself: its identifier is the USB serial number
+reset = "rts"                   # how familiar board monitor --reset restarts it
 
 [[types]]
 name = "ch340"
@@ -491,6 +581,7 @@ read_id_resets = true           # reading it resets the board (default: true)
 | `id` | `"usb-serial"`: the board presents itself with a USB serial number (e.g. the built-in USB of ESP32-C6, where it is the MAC address). `"ask"`: it does not (e.g. CH340, CP2102): familiar cannot tell such boards apart by themselves. Required. |
 | `id_hint` | How you read the identifier yourself; `{port}` is the port. |
 | `read_id`, `read_id_resets` | The command `familiar board identify` runs, as a list of arguments with `{port}`, and whether it resets the board. |
+| `reset` | How `familiar board monitor --reset` restarts the board: `"rts"` (familiar pulses the RTS line of the port, as esptool does: for ESP32 and boards with an auto-reset circuit), or a command as a list of arguments with `{port}`, e.g. `["picotool", "reboot", "-f"]`. Without it familiar does not restart boards of this type. |
 
 A project may bring its own types (`[[types]]` in its configuration), e.g. the board it is made for. The same type
 name in your file and in the project is an error: rename one of them.
@@ -582,7 +673,8 @@ asks, and gives the command `{port}`.
 
 ### Actions that interrupt a board
 
-A command with `interrupts`, and `familiar board identify`, interrupt what runs on a board. Every such command says
+A command with `interrupts`, `familiar board identify` and `familiar board monitor --reset` interrupt what runs on
+a board. Every such command says
 first what happens, runs only after you answer `y`, and writes your decision to the log as a user action (e.g.
 `user action: flash hub on nexus-desk (role nexus)`), so a restart does not look like a failure later. In a script
 it needs `--yes`, or it is refused. `--dry-run` shows the board and the steps, and runs nothing.
@@ -597,15 +689,49 @@ familiar board monitor --board th1-balcony --save --duration 12h
 ```
 
 - Read only: nothing is sent to the board. Ctrl+C ends it.
-- The port is opened with DTR and RTS off, so opening it does not restart the board.
+- **The monitor never restarts the board by itself.** The port is opened with DTR and RTS off, so opening it does
+  not restart the board: what runs on it goes on, and the monitor shows what comes from now on.
 - `--baud N`: the speed of the port, default 115200.
 - `--save [FILE]`, `--duration TIME`: as in `familiar run` ([saving](#saving-the-output)); without `FILE` the
   file is `monitor-<board>-<date>T<time>.log`. Without `--duration`, `--save` gets a warning: a monitor never
   ends by itself.
 - When the board goes away (unplugged, or its USB restarts), the monitor ends with exit code 1.
 
+**`--reset`: the board restarts.** To see the start of a board from its first line, give `--reset`. Then familiar
+**restarts the board**, and what runs on it stops. It is done only when you ask for it, the way the `reset` of the
+board type says ([board types](#board-types)):
+
+- `reset = "rts"`: familiar opens the port first, then restarts the board, so the monitor shows the start from the
+  first line;
+- a command: it runs first, then familiar opens the port (the first lines of the start may be missed).
+
+As every action that interrupts a board, `--reset` says first what happens and asks (`--yes` in a script), and
+writes `user action: reset of <board> for the monitor` to the log. A board type without `reset` is refused: familiar
+does not guess how to restart a board.
+
+```sh
+familiar board monitor --role nexus --reset
+#  familiar: nexus-desk (role nexus): --reset: familiar restarts the board right after it opens the port: what runs
+#  on the board stops, and the monitor shows its start from the first line.
+#  Monitor with a reset on nexus-desk (role nexus)? [y/N]
+```
+
 A monitor that decodes crashes (e.g. `west espressif monitor`) needs the build that runs on the board; it is a
-command of the project with `board = true` and `endless = true`.
+command of the project with `board = true` and `endless = true`. **`west espressif monitor` always restarts the
+board when it starts** (it has no option to leave it running), so such a command needs `interrupts`, which says
+it:
+
+```toml
+[[commands]]
+name = "monitor-decode"
+variant = "app"
+needs = "{builds}/{app.name}/zephyr/zephyr.elf"
+board = true
+endless = true
+interrupts = "The monitor of Espressif restarts the board when it starts: what runs on the board stops."
+shell = true
+run = 'cd "{builds}/{app.name}" && west espressif monitor -p "{port}" --enable-address-decoding -e "{builds}/{app.name}/zephyr/zephyr.elf"'
+```
 
 ## 10. The log of a profile
 
@@ -655,8 +781,10 @@ starting with `familiar:`.
   "user_config": null,
   "project_config": "/home/you/src/my-project/familiar.toml",
   "project_trusted": true,
-  "builds": "/home/you/src/my-project/build",
-  "builds_from": "default"
+  "paths": {
+    "builds": {"path": "/home/you/src/my-project/build", "from": "default"},
+    "scripts": {"path": "/home/you/src/my-project/scripts", "from": "project"}
+  }
 }
 ```
 
@@ -687,6 +815,13 @@ starting with `familiar:`.
 | `... does not exist; make it with: ...` | The file the command needs is missing: run the command the hint names. |
 | `nothing ready for 'x'` | No variant of the command has its `needs` file yet: build one first. |
 | `output ... must be a folder inside workdir or builds` | Fix `output` in the project configuration: familiar removes only folders inside these two. |
+| `--path X: give it as NAME=DIR` | Give the name of the path too, e.g. `--path logs=/media/card` ([paths](#paths)). |
+| `invalid path name 'x'` | Lowercase letters, digits and `_`, not a name of another value such as `workdir` or `port`. |
+| `takes no arguments after --` | The command has no `args = true`, or the familiar command takes no arguments ([arguments](#arguments-after---)). |
+| `no scripts folder` | Give the path `scripts` in `[paths]` of the project or the profile, or `--path scripts=DIR` ([scripts](#scripts)). |
+| `... is not executable: chmod +x it, or name it .py or .sh` | Make the script executable, or give it the suffix of its language. |
+| `--reset: board type 'x' has no reset` | Add `reset` to the board type ([board types](#board-types)), or run the monitor without `--reset`. |
+| `the reset of ... failed: the monitor was not started` | The `reset` command of the board type failed: run it by hand to see why. |
 
 ## 13. Tests
 

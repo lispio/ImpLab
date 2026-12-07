@@ -131,11 +131,25 @@ def test_builds_from_the_profile(capfd, lab, home):
     from familiar import profiles
     profiles.create("lab", home / "work")
     path = profiles.path_of("lab")
-    path.write_text(path.read_text().replace("[profile]", f'[profile]\nbuilds = "{home / "ssd"}"'))
+    path.write_text(path.read_text() + f'\n[paths]\nbuilds = "{home / "ssd"}"\n')
     data = json.loads(cli(capfd, "--json", "config", "check")[1])
-    assert (data["builds"], data["builds_from"]) == (str(home / "ssd"), "profile")
+    assert data["paths"]["builds"] == {"path": str(home / "ssd"), "from": "profile"}
+    assert "path builds: " in cli(capfd, "config", "check")[1]
     assert cli(capfd, "run", "build", "big", "--yes")[0] == EXIT_OK
     assert (home / "ssd" / "big" / "image.bin").exists()
+
+
+def test_builds_from_the_command_line(capfd, lab, home):
+    assert cli(capfd, "--path", "builds=../usb", "run", "build", "small", "--yes")[0] == EXIT_OK
+    assert (home / "usb" / "small" / "image.bin").exists()
+    data = json.loads(cli(capfd, "--json", "--path", "builds=../usb", "config", "check")[1])
+    assert data["paths"]["builds"] == {"path": str(home / "usb"), "from": "--path"}
+    assert "paths from --path: builds" in log.path_of("default").read_text()
+
+
+def test_a_path_flag_without_a_name_is_a_usage_error(capfd, lab):
+    code, out, err = cli(capfd, "--path", "../usb", "run", "--list")
+    assert code == EXIT_USAGE and "NAME=DIR" in err
 
 
 def test_build_list_shows_every_variant_and_which_are_built(capfd, lab, home):

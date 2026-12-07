@@ -6,8 +6,10 @@
 
     [project]
     workdir = ".."                     # where the commands run, relative to this file (default: its folder)
-    builds = "build"                   # where builds go, relative to workdir (default: "build"); a profile
-                                       # may put them elsewhere: builds in [profile]
+
+    [paths]                            # named folders, the commands use them as {builds}, {scripts}, ...
+    builds = "build"                   # where builds go, relative to workdir (default: "build")
+    scripts = "{project}/scripts"      # {project} and {workdir} may be used here
 
     [[variants.app]]                   # a set of variants named "app"; the user picks one by its name
     name = "nexus-web"
@@ -50,10 +52,21 @@ A command is a list of arguments (run), or several such lists run one after anot
 first one that fails. No shell is involved, so a value with spaces or special characters is passed as it is.
 shell = true makes run a string (and steps strings) given to /bin/sh, for what needs a shell (pipes, $(...)).
 
-Values in the arguments: {project} (the folder of this file), {workdir}, {builds}, {cpus} and {cpus_half} (CPU
-cores, and half of them, at least 1), and the keys of the chosen variant ({app.name}, {app.path}, ...). {{ and }}
-are a literal brace. Every value a command uses is checked when the file is read: a key missing in one of the
-variants is an error then, not when the command runs.
+Every path may be set in the profile too ([paths], relative to workdir) and for one run (--path NAME=DIR,
+relative to the current folder): --path, then the profile, then this file, then the default (builds only).
+
+    [[commands]]
+    name = "check-card"
+    args = true                        # takes arguments after --: familiar run check-card -- /media/card
+    default_args = ["{logs}"]          # without them (nothing after --), these
+    run = ["python3", "{scripts}/check-card.py"]
+
+The arguments after -- (or default_args) go at the end of the last step.
+
+Values in the arguments: {project} (the folder of this file), {workdir}, the paths ({builds}, ...), {cpus} and
+{cpus_half} (CPU cores, and half of them, at least 1), and the keys of the chosen variant ({app.name}, {app.path},
+...). {{ and }} are a literal brace. Every value a command uses is checked when the file is read: a key missing in
+one of the variants is an error then, not when the command runs.
 
 A project may also bring board types ([[types]], as in familiar.boards) and the roles its boards may have:
 
@@ -76,12 +89,13 @@ from .errors import ConfigError, UsageError
 
 NAME = re.compile(r"[A-Za-z0-9_-]+")
 KEY = re.compile(r"[a-z][a-z0-9_]*")
-BUILTINS = ("project", "workdir", "builds", "cpus", "cpus_half")
+BUILTINS = ("project", "workdir", "cpus", "cpus_half")
 BUILDS = "build"
+PATH_SOURCES = ("default", "project", "profile", "--path")
 _COMMAND_KEYS = ("name", "help", "variant", "run", "steps", "shell", "low_priority", "endless", "output", "needs",
-                 "board", "interrupts")
+                 "board", "interrupts", "args", "default_args")
 BOARD_VALUES = ("port", "board", "role")  # in the steps of a command with board = true
-_PROJECT_KEYS = {"workdir": str, "builds": str}
+_PROJECT_KEYS = {"workdir": str}
 
 
 @dataclass(frozen=True)
@@ -104,6 +118,8 @@ class CommandDef:
     needs: str | None = None  # template: a file that must exist before it runs
     board: bool = False  # runs on a board: --board, --role or --port; values {port}, {board}, {role}
     interrupts: str | None = None  # what happens to the board: shown, and asked before it runs
+    args: bool = False  # takes arguments after --
+    default_args: tuple = ()  # templates: the arguments when none are given
 
 
 @dataclass(frozen=True)
@@ -115,8 +131,10 @@ class Project:
     commands: dict  # command name -> CommandDef
     types: dict  # board type name -> boards.BoardType
     roles: dict  # role name -> help; empty: any role name
-    builds: Path = None  # where builds go
-    builds_from: str = "default"  # "profile", "project" or "default"
+    builds: Path = None  # where builds go (the path "builds")
+    builds_from: str = "default"  # one of PATH_SOURCES
+    paths: dict = None  # name -> Path
+    paths_from: dict = None  # name -> one of PATH_SOURCES
 
 
 def _fail(path, where, message):
@@ -173,9 +191,11 @@ def _templates(command):
     for step in command.steps:
         yield from ((s, command.board) for s in ([step] if command.shell else step))
     yield from ((t, False) for t in (command.output, command.needs) if t)
+    yield from ((t, False) for t in command.default_args)
 
 
-def _commands(path, data, sets):
+def _commands(path, data, sets, names):
+    """names: the values a command may use besides the variant: the built-in ones and the paths."""
     if not isinstance(data, list) or not all(isinstance(e, dict) for e in data):
         _fail(path, "commands", "must be a list of entries: [[commands]]")
     commands = {}
@@ -192,7 +212,7 @@ def _commands(path, data, sets):
         for key in ("help", "variant", "output", "needs", "interrupts"):
             if key in entry and not isinstance(entry[key], str):
                 _fail(path, where, f"{key} must be a string")
-        for key in ("shell", "low_priority", "endless", "board"):
+        for key in ("shell", "low_priority", "endless", "board", "args"):
             if key in entry and not isinstance(entry[key], bool):
                 _fail(path, where, f"{key} must be true or false")
         variant = entry.get("variant")
@@ -200,14 +220,20 @@ def _commands(path, data, sets):
             _fail(path, where, f"no set of variants '{variant}' (see [[variants.{variant}]])")
         if "interrupts" in entry and not entry.get("board"):
             _fail(path, where, "interrupts is for a command with board = true")
+        default_args = entry.get("default_args", [])
+        if "default_args" in entry and not entry.get("args"):
+            _fail(path, where, "default_args is for a command with args = true")
+        if not isinstance(default_args, list) or not all(isinstance(a, str) for a in default_args):
+            _fail(path, where, "default_args is a list of arguments, e.g. [\"{logs}\"]")
         shell = entry.get("shell", False)
         command = CommandDef(name, entry.get("help", ""), variant, _steps(path, where, entry, shell), shell,
                              entry.get("low_priority", False), entry.get("endless", False), entry.get("output"),
-                             entry.get("needs"), entry.get("board", False), entry.get("interrupts"))
+                             entry.get("needs"), entry.get("board", False), entry.get("interrupts"),
+                             entry.get("args", False), tuple(default_args))
         for template, board_values in _templates(command):
             for key in placeholders(template):
                 set_name, _, field = key.partition(".")
-                if not field and key in BUILTINS:
+                if not field and key in names:
                     continue
                 if not field and key in BOARD_VALUES:
                     if board_values:
@@ -218,7 +244,7 @@ def _commands(path, data, sets):
                     if missing:
                         _fail(path, where, f"{{{key}}}: no '{field}' in variant {', '.join(missing)}")
                     continue
-                known = ", ".join(f"{{{b}}}" for b in BUILTINS)
+                known = ", ".join(f"{{{b}}}" for b in names)
                 extra = f", and the keys of the variant ({{{variant}.<key>}})" if variant else ""
                 _fail(path, where, f"unknown value {{{key}}} (known: {known}{extra})")
         commands[name] = command
@@ -230,18 +256,31 @@ def _holds_home(folder):
     return folder == Path("/") or folder == home or folder in home.parents
 
 
-def _builds(path, settings, workdir, override):
-    """(the builds folder, where it was set): [profile] builds, else [project] builds, else "build"."""
-    if override:
-        folder, source = Path(os.path.normpath(workdir / Path(override).expanduser())), "profile"
-    elif "builds" in settings:
-        folder, source = Path(os.path.normpath(workdir / settings["builds"])), "project"
-    else:
-        folder, source = workdir / BUILDS, "default"
-    if _holds_home(folder):
-        where = "builds in the profile" if source == "profile" else "[project] builds"
-        _fail(path, where, f"{folder} is / or holds your home folder: give a folder for the builds only")
-    return folder, source
+def _paths(path, table, folder, workdir, profile_paths, flag_paths, cwd):
+    """({name: Path}, {name: source}): the default (builds), then [paths], the profile and --path, each over the
+    one before. Relative to workdir, except --path: relative to the current folder."""
+    paths, sources = {"builds": workdir / BUILDS}, {"builds": "default"}
+    if not isinstance(table, dict):
+        _fail(path, "paths", "must be a table: [paths]")
+    for source, values, base in (("project", table, workdir), ("profile", profile_paths or {}, workdir),
+                                 ("--path", flag_paths or {}, cwd)):
+        for name, value in values.items():
+            where = {"project": "[paths]", "profile": "[paths] in the profile", "--path": "--path"}[source]
+            if not KEY.fullmatch(name) or name in BUILTINS or name in BOARD_VALUES:
+                _fail(path, where, f"invalid path name '{name}': lowercase letters, digits and _, not one of "
+                      f"{', '.join(BUILTINS + BOARD_VALUES)}")
+            if not isinstance(value, str) or not value:
+                _fail(path, where, f"{name} must be a folder (a string)")
+            for key in placeholders(value):
+                if key not in ("project", "workdir"):
+                    _fail(path, where, f"{name}: unknown value {{{key}}} (in a path: {{project}}, {{workdir}})")
+            value = expand(value, {"project": str(folder), "workdir": str(workdir)})
+            paths[name] = Path(os.path.normpath(base / Path(value).expanduser()))
+            sources[name] = source
+    if _holds_home(paths["builds"]):
+        _fail(path, f"builds ({sources['builds']})",
+              f"{paths['builds']} is / or holds your home folder: give a folder for the builds only")
+    return paths, sources
 
 
 def output_problem(project, folder):
@@ -266,8 +305,9 @@ def _check_outputs(project):
                 _fail(project.path, f"command '{command.name}'", f"output {command.output}{which} {problem}")
 
 
-def build(data, path, builds=None):
-    """The Project of a configuration file already checked by familiar.config; builds: [profile] builds."""
+def build(data, path, profile_paths=None, flag_paths=None, cwd=None):
+    """The Project of a configuration file already checked by familiar.config; profile_paths: [paths] of the
+    profile, flag_paths: --path NAME=DIR of this run."""
     path = Path(path).resolve()
     folder = path.parent
     settings = data.get("project", {})
@@ -279,9 +319,10 @@ def build(data, path, builds=None):
         if not isinstance(value, _PROJECT_KEYS[key]):
             _fail(path, "[project]", f"{key} must be a string")
     workdir = (folder / settings.get("workdir", ".")).resolve()
-    builds_folder, builds_from = _builds(path, settings, workdir, builds)
+    paths, sources = _paths(path, data.get("paths", {}), folder, workdir, profile_paths, flag_paths,
+                            Path.cwd() if cwd is None else Path(cwd))
     sets = _variants(path, data.get("variants", {}))
-    commands = _commands(path, data.get("commands", []), sets)
+    commands = _commands(path, data.get("commands", []), sets, BUILTINS + tuple(paths))
     types = boards.parse_types(path, data.get("types", []), "project")
     roles = boards.parse_roles(path, data.get("roles", []))
     for set_name, variants in sets.items():
@@ -290,20 +331,22 @@ def build(data, path, builds=None):
             if role is not None and roles and role not in roles:
                 _fail(path, f"variants.{set_name} '{variant.name}'",
                       f"no role '{role}' (roles: {', '.join(roles)})")
-    project = Project(path, folder, workdir, sets, commands, types, roles, builds_folder, builds_from)
+    project = Project(path, folder, workdir, sets, commands, types, roles, paths["builds"], sources["builds"], paths,
+                      sources)
     _check_outputs(project)
     return project
 
 
-def load(path, builds=None):
-    return build(config.load(path, "project"), path, builds)
+def load(path, profile_paths=None, flag_paths=None, cwd=None):
+    return build(config.load(path, "project"), path, profile_paths, flag_paths, cwd)
 
 
 def values_for(project, command, variant=None, board=None):
     """The values of a run; board: {"port": ..., "board": ..., "role": ...} for a command with board = true."""
     cpus = os.cpu_count() or 1
-    values = {"project": str(project.folder), "workdir": str(project.workdir), "builds": str(project.builds),
-              "cpus": str(cpus), "cpus_half": str(max(1, cpus // 2))}
+    values = {"project": str(project.folder), "workdir": str(project.workdir), "cpus": str(cpus),
+              "cpus_half": str(max(1, cpus // 2))}
+    values.update({name: str(folder) for name, folder in project.paths.items()})
     if variant is not None:
         values.update({f"{command.variant}.{k}": v for k, v in variant.values.items()})
     if board is not None:
@@ -326,12 +369,19 @@ def choose_variant(project, command, name):
     return variants[name]
 
 
-def resolve(project, command, variant=None, board=None):
-    """The steps with every value filled in: lists of arguments, or strings with shell."""
+def resolve(project, command, variant=None, board=None, extra=None):
+    """The steps with every value filled in: lists of arguments, or strings with shell. extra: the arguments
+    after -- (None: default_args), at the end of the last step."""
     values = values_for(project, command, variant, board)
+    added = list(extra) if extra is not None else [expand(a, values) for a in command.default_args]
     if command.shell:
-        return [expand(step, values) for step in command.steps]
-    return [[expand(argument, values) for argument in step] for step in command.steps]
+        steps = [expand(step, values) for step in command.steps]
+        if added:
+            steps[-1] += " " + shlex.join(added)
+        return steps
+    steps = [[expand(argument, values) for argument in step] for step in command.steps]
+    steps[-1] += added
+    return steps
 
 
 def _path(project, command, variant, template):

@@ -42,6 +42,7 @@ class Command:
     handler: Callable  # handler(ctx, args) -> exit code or None (0)
     params: tuple = field(default_factory=tuple)
     interrupts_board: bool = False  # needs a warning and the user's yes (from the board commands on)
+    extra: bool = False  # takes arguments after -- (args.extra; None when there is no --)
 
 
 def _add_param(parser, param):
@@ -66,6 +67,8 @@ def build_parser(commands, groups):
     parser.add_argument("--json", action="store_true", help="print the result as JSON")
     parser.add_argument("--debug", action="store_true",
                         help="also log identifiers (boards, hosts, paths); do not share such a log publicly")
+    parser.add_argument("--path", action="append", metavar="NAME=DIR",
+                        help="a folder of the project for this run, e.g. --path scripts=~/dev/scripts (repeatable)")
     top = parser.add_subparsers(metavar="COMMAND")
     subparsers = {(): top}
     for command in commands:
@@ -87,10 +90,19 @@ def main(argv=None):
     from . import commands
 
     parser = build_parser(commands.COMMANDS, commands.GROUPS)
+    argv = sys.argv[1:] if argv is None else list(argv)
+    extra = None
+    if "--" in argv:  # what follows goes to the program as it is
+        cut = argv.index("--")
+        argv, extra = argv[:cut], argv[cut + 1:]
     args = parser.parse_args(argv)
+    args.extra = extra
     command = getattr(args, "_command", None)
     if command is None:
         (getattr(args, "_group", None) or parser).print_help(sys.stderr)
+        return EXIT_USAGE
+    if extra is not None and not command.extra:
+        print(f"familiar: {command.name} takes no arguments after --", file=sys.stderr)
         return EXIT_USAGE
     ctx = None
     try:
@@ -100,6 +112,9 @@ def main(argv=None):
             ctx.log.debug("debug mode: identifiers are logged")
         ctx.log.info("start: familiar %s, %s, profile %s (chosen by %s)", __version__, command.name, ctx.profile,
                      ctx.chosen_by)
+        if ctx.flag_paths:
+            ctx.log.info("paths from --path: %s", ", ".join(sorted(ctx.flag_paths)))
+            ctx.log.debug("--path: %s", ctx.flag_paths)
         if ctx.project_path:
             ctx.log.info("project configuration: %s", ctx.project_path.name)
             ctx.log.debug("project configuration path: %s", ctx.project_path)

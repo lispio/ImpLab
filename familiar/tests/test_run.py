@@ -248,3 +248,41 @@ def write_user_config(text):
     path = paths.config_dir() / "config.toml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text('[familiar]\nformat = "v1"\n' + text)
+
+
+# --- arguments after -- -----------------------------------------------------------------------------------------
+
+ARGS = LAB + """
+[paths]
+logs = "card"
+
+[[commands]]
+name = "show"
+args = true
+default_args = ["{logs}"]
+run = ["echo", "show"]
+"""
+
+
+def test_arguments_after_two_dashes_replace_the_default_ones(capfd, lab, home):
+    lab.write_text(ARGS)
+    assert cli(capfd, "run", "show", "--yes")[1] == f"show {home / 'work' / 'card'}\n"
+    assert cli(capfd, "run", "show", "--yes", "--", "/media/x", "--all")[1] == "show /media/x --all\n"
+    assert cli(capfd, "run", "show", "--yes", "--")[1] == "show\n"
+    assert cli(capfd, "--path", "logs=copy", "run", "show")[1] == f"show {home / 'work' / 'copy'}\n"
+
+
+def test_arguments_only_for_a_command_with_args(capfd, lab):
+    code, out, err = cli(capfd, "run", "hello", "--yes", "--", "x")
+    assert code == EXIT_USAGE and "command 'hello' takes no arguments after --" in err
+
+
+def test_two_dashes_only_for_familiar_commands_that_take_arguments(capfd, lab):
+    code, out, err = cli(capfd, "config", "check", "--", "x")
+    assert code == EXIT_USAGE and "takes no arguments after --" in err
+
+
+def test_a_single_step_that_fails_says_its_exit_code(capfd, lab):
+    lab.write_text(LAB + '\n[[commands]]\nname = "one"\nrun = ["sh", "-c", "exit 4"]\n')
+    code, out, err = cli(capfd, "run", "one", "--yes")
+    assert code == EXIT_FAILED and "one: failed with exit code 4" in err

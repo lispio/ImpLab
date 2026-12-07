@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
+from pathlib import Path
 
 import pytest
 
@@ -182,12 +183,15 @@ run = ["flasher", "{builds}/{app.name}/image.bin"]
 """
 
 
+PATHS = '\n[paths]\nbuilds = "out"\nlogs = "{project}/card"\n'
+
+
 def test_builds_default_project_and_profile(home):
     proj = load(home, BUILDS)
     assert (proj.builds, proj.builds_from) == (home / "build", "default")
-    proj = load(home, BUILDS.replace('workdir = ".."', 'workdir = ".."\nbuilds = "out"'))
+    proj = load(home, BUILDS + PATHS)
     assert (proj.builds, proj.builds_from) == (home / "out", "project")
-    proj = project.load(home / "lab" / "familiar.toml", str(home / "ssd"))
+    proj = project.load(home / "lab" / "familiar.toml", {"builds": str(home / "ssd")})
     assert (proj.builds, proj.builds_from) == (home / "ssd", "profile")
     build = proj.commands["build"]
     assert project.resolve(proj, build, proj.variants["app"]["big"])[0][-1] == f"O={home / 'ssd'}/big"
@@ -197,9 +201,88 @@ def test_builds_default_project_and_profile(home):
 def test_builds_must_not_hold_the_home_folder(home, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     load(home, BUILDS)
-    with pytest.raises(ConfigError, match="builds in the profile: .* holds your home folder"):
-        project.load(home / "lab" / "familiar.toml", "/")
-    assert "holds your home folder" in error_of(home, BUILDS.replace('workdir = ".."', 'workdir = ".."\nbuilds = "."'))
+    with pytest.raises(ConfigError, match=r"builds \(profile\): .* holds your home folder"):
+        project.load(home / "lab" / "familiar.toml", {"builds": "/"})
+    assert "builds (project): " in error_of(home, BUILDS + '\n[paths]\nbuilds = "."\n')
+    with pytest.raises(ConfigError, match=r"builds \(--path\): .* holds your home folder"):
+        project.load(home / "lab" / "familiar.toml", flag_paths={"builds": "."}, cwd=home)
+
+
+# --- paths ------------------------------------------------------------------------------------------------------
+
+def test_paths_are_taken_from_the_last_place_that_gives_them(home):
+    load(home, BUILDS + PATHS)
+    proj = project.load(home / "lab" / "familiar.toml", {"logs": "/media/card"}, {"builds": "b"}, cwd=home / "work")
+    assert proj.paths == {"builds": home / "work" / "b", "logs": Path("/media/card")}  # --path: from the current folder
+    assert proj.paths_from == {"builds": "--path", "logs": "profile"}
+    proj = project.load(home / "lab" / "familiar.toml", {"logs": "copy"})
+    assert proj.paths["logs"] == home / "copy"  # the profile: from workdir, like the project
+    proj = project.load(home / "lab" / "familiar.toml")
+    assert (proj.paths["logs"], proj.paths_from["logs"]) == (home / "lab" / "card", "project")
+
+
+def test_a_path_is_a_value_of_the_commands(home):
+    text = BUILDS + PATHS + '\n[[commands]]\nname = "read"\nrun = ["cat", "{logs}/a.log"]\n'
+    proj = load(home, text)
+    assert project.resolve(proj, proj.commands["read"]) == [["cat", f"{home / 'lab' / 'card'}/a.log"]]
+    assert "unknown value {logs}" in error_of(home, text.replace(PATHS, ""))
+
+
+@pytest.mark.parametrize("paths, message", [
+    ('workdir = "x"', "invalid path name 'workdir'"),
+    ('port = "x"', "invalid path name 'port'"),
+    ('Logs = "x"', "invalid path name 'Logs'"),
+    ("logs = 1", "logs must be a folder (a string)"),
+    ('logs = ""', "logs must be a folder (a string)"),
+    ('logs = "{builds}/x"', "logs: unknown value {builds} (in a path: {project}, {workdir})"),
+])
+def test_paths_are_checked(home, paths, message):
+    assert message in error_of(home, HEAD + f"\n[paths]\n{paths}\n")
+
+
+def test_a_bad_path_of_the_profile_or_of_the_command_line_says_where_it_is(home):
+    load(home, HEAD)
+    with pytest.raises(ConfigError, match=r"\[paths\] in the profile: invalid path name 'cpus'"):
+        project.load(home / "lab" / "familiar.toml", {"cpus": "x"})
+    with pytest.raises(ConfigError, match="--path: invalid path name 'role'"):
+        project.load(home / "lab" / "familiar.toml", flag_paths={"role": "x"})
+
+
+# --- arguments after -- -----------------------------------------------------------------------------------------
+
+ARGS = HEAD + PATHS + """
+[[commands]]
+name = "card"
+args = true
+default_args = ["{logs}", "--all"]
+run = ["check-card"]
+
+[[commands]]
+name = "card-sh"
+shell = true
+args = true
+run = "check-card"
+"""
+
+
+def test_arguments_replace_the_default_ones(home):
+    proj = load(home, ARGS)
+    card = proj.commands["card"]
+    assert project.resolve(proj, card) == [["check-card", f"{home / 'lab' / 'card'}", "--all"]]
+    assert project.resolve(proj, card, extra=["/media/x"]) == [["check-card", "/media/x"]]
+    assert project.resolve(proj, card, extra=[]) == [["check-card"]]  # -- with nothing after it: no arguments
+
+
+def test_arguments_of_a_shell_command_are_quoted(home):
+    proj = load(home, ARGS)
+    steps = project.resolve(proj, proj.commands["card-sh"], extra=["my card", "$x"])
+    assert steps == ["check-card 'my card' '$x'"]
+
+
+def test_default_args_need_args_and_are_checked(home):
+    assert "default_args is for a command with args = true" in error_of(home, ARGS.replace("args = true\ndefault", "default"))
+    assert "default_args is a list of arguments" in error_of(home, ARGS.replace('["{logs}", "--all"]', '"{logs}"'))
+    assert "unknown value {card}" in error_of(home, ARGS.replace('"{logs}", "--all"', '"{card}"'))
 
 
 @pytest.mark.parametrize("output, problem", [

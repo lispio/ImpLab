@@ -290,3 +290,70 @@ def test_board_monitor_warns_about_a_save_without_an_end(capfd, lab, monkeypatch
     monkeypatch.setattr(monitor, "run", lambda port, out, save, duration: "interrupted")
     code, out, err = cli(capfd, "board", "monitor", "--save")
     assert code == 130 and "the file grows until you stop it (Ctrl+C)" in err
+
+
+# --- the monitor with a reset -----------------------------------------------------------------------------------
+
+def with_resets(home):
+    text = LAB.replace('id = "usb-serial"\n', 'id = "usb-serial"\nreset = "rts"\n').replace(
+        'id = "ask"\n', 'id = "ask"\nreset = ["echo", "reset {port}"]\n')
+    (home / "work" / "familiar.toml").write_text(text)
+
+
+def test_the_monitor_never_resets_without_reset(capfd, lab, monkeypatch):
+    lab.append(ESP)
+    resets = []
+    monkeypatch.setattr(monitor, "open_port", lambda device, baud: loop_port(b""))
+    monkeypatch.setattr(monitor, "reset_rts", lambda port: resets.append(port))
+    assert cli(capfd, "board", "monitor", "--duration", "1s")[0] == EXIT_STOPPED and resets == []
+
+
+def test_reset_with_rts_after_the_port_is_open(capfd, lab, home, monkeypatch):
+    with_resets(home)
+    lab.append(ESP)
+    order = []
+    monkeypatch.setattr(monitor, "open_port", lambda device, baud: order.append("open") or loop_port(b""))
+    monkeypatch.setattr(monitor, "reset_rts", lambda port: order.append("reset"))
+    code, out, err = cli(capfd, "board", "monitor", "--reset", "--duration", "1s")
+    assert code == EXIT_USAGE and "familiar restarts the board right after it opens the port" in err
+    assert "add --yes" in err and order == []
+    assert cli(capfd, "board", "monitor", "--reset", "--yes", "--duration", "1s")[0] == EXIT_STOPPED
+    assert order == ["open", "reset"]
+    text = log.path_of("default").read_text()
+    assert "user action: reset of desk (role nexus) for the monitor" in text and ESP_ID not in text
+
+
+def test_reset_with_a_command_before_the_port_is_open(capfd, lab, home, monkeypatch):
+    with_resets(home)
+    lab.append(CH)
+    opened = []
+    monkeypatch.setattr(monitor, "open_port", lambda device, baud: opened.append(device) or loop_port(b""))
+    code, out, err = cli(capfd, "board", "monitor", "--board", "old", "--reset", "--yes", "--duration", "1s")
+    assert code == EXIT_STOPPED and out == "reset /dev/ttyUSB0\n" and opened == ["/dev/ttyUSB0"]
+    assert "familiar restarts the board with echo 'reset {port}' before it opens the port" in err
+
+
+def test_a_failed_reset_starts_no_monitor(capfd, lab, home, monkeypatch):
+    (home / "work" / "familiar.toml").write_text(LAB.replace('id = "ask"\n', 'id = "ask"\nreset = ["false"]\n'))
+    lab.append(CH)
+    monkeypatch.setattr(monitor, "open_port", lambda device, baud: pytest.fail("the port was opened"))
+    code, out, err = cli(capfd, "board", "monitor", "--board", "old", "--reset", "--yes")
+    assert code == EXIT_FAILED and "the reset of old (role nexus) failed: the monitor was not started" in err
+
+
+def test_reset_needs_a_type_that_says_how(capfd, lab, monkeypatch):
+    lab.append(ESP)
+    monkeypatch.setattr(monitor, "open_port", lambda device, baud: pytest.fail("the port was opened"))
+    code, out, err = cli(capfd, "board", "monitor", "--reset", "--yes")
+    assert code == EXIT_USAGE and "board type 'esp' has no reset, so familiar does not restart it" in err
+
+
+def test_reset_rts_pulses_the_line_with_dtr_off(monkeypatch):
+    changes = []
+
+    class Port:
+        def __setattr__(self, name, value):
+            changes.append((name, value))
+    monkeypatch.setattr(monitor.time, "sleep", lambda s: changes.append(("sleep", s)))
+    monitor.reset_rts(Port())
+    assert changes == [("dtr", False), ("rts", True), ("sleep", monitor.RESET_PULSE_S), ("rts", False)]

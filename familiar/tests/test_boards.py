@@ -72,13 +72,26 @@ def test_types_are_read_with_lowercase_usb_ids(types_file):
     types = boards.all_types()
     assert (types["esp32c6-usb"].vid, types["esp32c6-usb"].source) == ("303a", "user")
     assert types["ch340"].read_id == ("echo", "MAC on {port}") and types["ch340"].read_id_resets
+    assert types["ch340"].reset is None
+
+
+def test_reset_of_a_type(home):
+    path = home / "types.toml"
+    path.write_text('[[types]]\nname = "a"\nvid = "303a"\npid = "1001"\nid = "ask"\nreset = "rts"\n'
+                    '[[types]]\nname = "b"\nvid = "303a"\npid = "1002"\nid = "ask"\nreset = ["reboot", "{port}"]\n')
+    types = boards.parse_types(path, tomllib.loads(path.read_text())["types"], "user")
+    assert (types["a"].reset, types["b"].reset) == ("rts", ("reboot", "{port}"))
 
 
 @pytest.mark.parametrize("entry, message", [
     ('name = "x"\npid = "1001"\nid = "ask"', "vid is required: 4 hex digits"),
     ('name = "x"\nvid = "303a"\npid = "1001"\nid = "mac"', 'id is required: "usb-serial"'),
     ('name = "x"\nvid = "303a"\npid = "1001"\nid = "ask"\nread_id = ["x", "{baud}"]', "unknown value {baud}"),
-    ('name = "x"\nvid = "303a"\npid = "1001"\nid = "ask"\nreset = true', "unknown key 'reset'"),
+    ('name = "x"\nvid = "303a"\npid = "1001"\nid = "ask"\nrestart = true', "unknown key 'restart'"),
+    ('name = "x"\nvid = "303a"\npid = "1001"\nid = "ask"\nreset = true', 'reset must be "rts" or a list'),
+    ('name = "x"\nvid = "303a"\npid = "1001"\nid = "ask"\nreset = "dtr"', 'reset is "rts" or a list of arguments'),
+    ('name = "x"\nvid = "303a"\npid = "1001"\nid = "ask"\nreset = []', 'reset is "rts" or a list of arguments'),
+    ('name = "x"\nvid = "303a"\npid = "1001"\nid = "ask"\nreset = ["r", "{board}"]', "reset: unknown value {board}"),
     ('name = "x"\nvid = "303a"\npid = "1001"\nid = "ask"\nread_id_resets = "no"', "must be true or false"),
 ])
 def test_type_errors(entry, message):

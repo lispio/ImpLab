@@ -1,3 +1,5 @@
 # Build output belongs next to the repository in the workspace (build/ there); never commit it.
 build/*
-scripts/__pycache__/check-card.cpython-312.pyc
+
+# Python byte code, made when a script runs (e.g. scripts/check-card.py).
+__pycache__/

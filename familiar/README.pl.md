@@ -7,8 +7,8 @@ dowolnego projektu i dowolnych płytek. ImpFamiliar nie zastępuje twoich narzę
 uruchamia tak, jak mówi twoja konfiguracja.
 
 **Stan: 0.0.1 w przygotowaniu.** Na razie: profile (jeden zestaw konfiguracji na projekt), pliki konfiguracji,
-polecenia projektu z wariantami (`familiar run`), twoje płytki z rolami (`familiar board`) i log każdego
-profilu. Tylko Linux.
+polecenia projektu z wariantami i buildami (`familiar run`, `familiar output`), skrypty projektu
+(`familiar script`), twoje płytki z rolami i monitor (`familiar board`) oraz log każdego profilu. Tylko Linux.
 
 ## Szybki start
 

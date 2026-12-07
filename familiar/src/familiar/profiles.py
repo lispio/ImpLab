@@ -9,7 +9,9 @@ A profile is ~/.config/familiar/profiles/<name>.toml:
     [profile]
     project = "/path/to/the/project"      # optional: the profile is chosen by itself in this folder
     config = "/path/to/the/config.toml"   # optional: the project's configuration file, any name
-    builds = "/mnt/ssd/builds"            # optional: where builds go, instead of builds of the project
+
+    [paths]                                # optional: folders of the project, instead of its own ones
+    builds = "/mnt/ssd/builds"
 
     [roles]                                # the roles of the boards in this project (familiar board role)
     nexus-desk = "nexus"
@@ -66,6 +68,9 @@ def exists(name):
 
 def load(name):
     data = config.load(path_of(name), "profile")
+    folders = data.get("paths", {})
+    if not isinstance(folders, dict) or not all(isinstance(v, str) for v in folders.values()):
+        raise ConfigError(f'{path_of(name)}: [paths]: name = "folder", e.g. builds = "/mnt/ssd/builds"')
     roles = data.get("roles", {})
     if not isinstance(roles, dict):
         raise ConfigError(f"{path_of(name)}: roles must be a table: [roles]")
@@ -79,9 +84,9 @@ def _toml_string(value):
     return json.dumps(value)  # a JSON string is a valid TOML basic string
 
 
-def _write(name, settings, roles):
+def _write(name, settings, roles, folders=None):
     lines = ["[familiar]", f"format = {_toml_string(config.FORMAT_TEXT)}", ""]
-    for table, values in (("profile", settings), ("roles", roles)):
+    for table, values in (("profile", settings), ("paths", folders), ("roles", roles)):
         if values:
             lines.append(f"[{table}]")
             lines += [f"{key} = {_toml_string(value)}" for key, value in values.items()]
@@ -121,7 +126,7 @@ def set_role(name, board, role):
         current.pop(board, None)
     else:
         current[board] = role
-    _write(name, data.get("profile", {}), dict(sorted(current.items())))
+    _write(name, data.get("profile", {}), dict(sorted(current.items())), data.get("paths", {}))
 
 
 def rename_board(old, new):

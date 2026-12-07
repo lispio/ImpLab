@@ -17,6 +17,7 @@ GROUPS = {
     "config": "inspect and trust the configuration",
     "board": "the boards: connected ports, your collection, their types and roles",
     "output": "the folders the project's commands make (builds): list and remove them",
+    "script": "the scripts of the project: list them, run one",
 }
 
 
@@ -68,8 +69,8 @@ def config_check(ctx, args):
         "user_config": str(ctx.user_path) if ctx.user_path else None,
         "project_config": str(ctx.project_path) if ctx.project_path else None,
         "project_trusted": trusted,
-        "builds": str(ctx.project.builds) if ctx.project else None,
-        "builds_from": ctx.project.builds_from if ctx.project else None,
+        "paths": {name: {"path": str(folder), "from": ctx.project.paths_from[name]}
+                  for name, folder in ctx.project.paths.items()} if ctx.project else None,
     }
     text = [
         f"profile:        {data['profile']} (chosen by {data['chosen_by']})",
@@ -79,7 +80,8 @@ def config_check(ctx, args):
     ]
     if ctx.project_path:
         text.append(f"trusted:        {'yes' if trusted else 'no (asked before the first run; familiar config trust)'}")
-        text.append(f"builds:         {data['builds']} (from {data['builds_from']})")
+        for name, entry in data["paths"].items():
+            text.append(f"path {name + ':':<10}{entry['path']} (from {entry['from']})")
     text.append("configuration OK")
     ctx.emit(data, "\n".join(text))
 
@@ -301,7 +303,9 @@ def run(ctx, args):
     command = _command(proj, args.name)
     variant = _variant_for(proj, command, args.variant)
     target = _target(ctx, args, command)
-    steps = project.resolve(proj, command, variant, target.values() if target else None)
+    if args.extra is not None and not command.args:
+        raise UsageError(f"command '{command.name}' takes no arguments after -- (args = true in {proj.path.name})")
+    steps = project.resolve(proj, command, variant, target.values() if target else None, args.extra)
     label = " ".join(p for p in (command.name, variant.name if variant else None) if p)
     if args.dry_run:
         ctx.log.info("dry run: %s", label)
@@ -333,22 +337,131 @@ def run(ctx, args):
     finally:
         if save is not None:
             save.close()
-    total = len(steps)
+    return _finish(ctx, "run", label, result, len(steps), args.duration)
+
+
+def _finish(ctx, kind, label, result, total, duration_text):
+    """The exit code of a run, with its message and its line in the log."""
     if result.status == "failed":
-        message = f"step {result.step} of {total} failed with exit code {result.code}"
+        message = f"step {result.step} of {total} failed with exit code {result.code}" if total > 1 else (
+            f"failed with exit code {result.code}")
         print(f"familiar: {label}: {message}", file=sys.stderr)
-        ctx.log.info("run: %s: %s", label, message)
+        ctx.log.info("%s: %s: %s", kind, label, message)
         return EXIT_FAILED
     if result.status == "stopped":
-        print(f"familiar: {label}: stopped after {args.duration} (--duration)", file=sys.stderr)
-        ctx.log.info("run: %s: stopped after %s (--duration), step %d of %d", label, args.duration, result.step,
+        print(f"familiar: {label}: stopped after {duration_text} (--duration)", file=sys.stderr)
+        ctx.log.info("%s: %s: stopped after %s (--duration), step %d of %d", kind, label, duration_text, result.step,
                      total)
         return EXIT_STOPPED
     if result.status == "interrupted":
         print(f"familiar: {label}: stopped (Ctrl+C)", file=sys.stderr)
-        ctx.log.info("run: %s: stopped by the user (Ctrl+C), step %d of %d", label, result.step, total)
+        ctx.log.info("%s: %s: stopped by the user (Ctrl+C), step %d of %d", kind, label, result.step, total)
         return EXIT_INTERRUPTED
-    ctx.log.info("run: %s: done", label)
+    ctx.log.info("%s: %s: done", kind, label)
+    return None
+
+
+# --- scripts ----------------------------------------------------------------------------------------------------
+
+_SKIP = ("__pycache__",)
+
+
+def _scripts_dir(ctx):
+    """The folder of the scripts: the path scripts of the project (also from the profile or --path), or --path
+    scripts=DIR without a project."""
+    if ctx.project is not None and "scripts" in ctx.project.paths:
+        folder = ctx.project.paths["scripts"]
+    elif ctx.flag_paths and "scripts" in ctx.flag_paths:
+        folder = (ctx.cwd / Path(ctx.flag_paths["scripts"]).expanduser()).resolve()
+    else:
+        raise ConfigError("no scripts folder: scripts in [paths] of the project or the profile, "
+                          "or --path scripts=DIR")
+    if not folder.is_dir():
+        raise ConfigError(f"the scripts folder {folder} is not a folder")
+    return folder
+
+
+def _scripts(folder):
+    return sorted(p for p in folder.iterdir()
+                  if p.is_file() and not p.name.startswith(".") and p.name not in _SKIP and p.suffix != ".pyc")
+
+
+def describe_script(path):
+    """The first line that says what a script does: a comment after #! and SPDX, or a Python docstring."""
+    try:
+        with path.open(encoding="utf-8", errors="replace") as f:
+            lines = [next(f, "") for _ in range(30)]
+    except OSError:
+        return ""
+    for line in lines:
+        text = line.strip()
+        if not text or text.startswith("#!") or "SPDX-License-Identifier" in text:
+            continue
+        for quote in ('"""', "'''"):
+            if text.startswith(quote):
+                text = text[3:].split(quote)[0].strip()
+                return text or ""
+        if text.startswith("#"):
+            text = text.lstrip("#").strip()
+            if text:
+                return text
+            continue
+        return ""
+    return ""
+
+
+def script_list(ctx, args):
+    folder = _scripts_dir(ctx)
+    rows = [{"name": p.name, "help": describe_script(p)} for p in _scripts(folder)]
+    width = max((len(r["name"]) for r in rows), default=0)
+    text = "\n".join(f"{r['name']:<{width}}  {r['help']}".rstrip() for r in rows)
+    ctx.emit(rows, text or f"no scripts in {folder}")
+
+
+def _script(folder, name):
+    if not name or "/" in name or name in (".", ".."):
+        raise UsageError(f"'{name}': give the name of a script in {folder} (see: familiar script list)")
+    path = folder / name
+    if path.is_file():
+        return path
+    found = [p for p in _scripts(folder) if p.stem == name]
+    if len(found) == 1:
+        return found[0]
+    if found:
+        raise UsageError(f"several scripts are named '{name}': {', '.join(p.name for p in found)}; give the whole name")
+    raise UsageError(f"no script '{name}' in {folder}; see: familiar script list")
+
+
+def _script_command(path):
+    if os.access(path, os.X_OK):
+        return [str(path)]
+    if path.suffix == ".py":
+        return [sys.executable, str(path)]
+    if path.suffix == ".sh":
+        return ["bash", str(path)]
+    raise UsageError(f"{path.name} is not executable: chmod +x it, or name it .py or .sh")
+
+
+def script_run(ctx, args):
+    folder = _scripts_dir(ctx)
+    path = _script(folder, args.name)
+    step = _script_command(path) + list(args.extra or [])
+    cwd = ctx.project.workdir if ctx.project is not None else ctx.cwd
+    if args.dry_run:
+        ctx.emit({"script": path.name, "workdir": str(cwd), "steps": [step]},
+                 f"in {cwd}:\n  {project.show(step)}")
+        return None
+    duration = runner.parse_duration(args.duration) if args.duration is not None else None
+    save = _open_save(ctx, ("script", path.stem), args.save, duration, False)
+    ctx.log.info("script: %s (%d argument%s)", path.name, len(args.extra or []),
+                 "" if len(args.extra or []) == 1 else "s")
+    ctx.log.debug("script path: %s", path)
+    try:
+        result = runner.run([step], cwd, save=save, duration=duration)
+    finally:
+        if save is not None:
+            save.close()
+    return _finish(ctx, "script", path.name, result, 1, args.duration)
 
 
 
@@ -692,9 +805,25 @@ def board_monitor(ctx, args):
     if args.baud < 1:
         raise UsageError("--baud must be a positive number, e.g. 115200")
     target = _target(ctx, args)
-    _before_board(ctx, target, "Monitor", [], args.yes)
+    reset = _reset_of(ctx, target) if args.reset else None
+    warnings = []
+    if reset == "rts":
+        warnings.append("--reset: familiar restarts the board right after it opens the port: what runs on the "
+                        "board stops, and the monitor shows its start from the first line.")
+    elif reset is not None:
+        warnings.append(f"--reset: familiar restarts the board with {project.show(list(reset))} before it opens "
+                        "the port: what runs on the board stops (the first lines of its start may be missed).")
+    _before_board(ctx, target, "Monitor with a reset" if reset else "Monitor", warnings, args.yes)
     name = target.board.name if target.board else target.port.device.rsplit("/", 1)[-1]
+    if reset is not None:
+        ctx.log.info("user action: reset of %s for the monitor", target.describe())
+    if reset is not None and reset != "rts":
+        step = [a.replace("{port}", target.port.device) for a in reset]
+        if runner.run([step], ctx.cwd).status != "ok":
+            raise FamiliarError(f"the reset of {target.describe()} failed: the monitor was not started")
     port = monitor.open_port(target.port.device, args.baud)
+    if reset == "rts":
+        monitor.reset_rts(port)
     save = _open_save(ctx, ("monitor", name), args.save, duration, True)
     print(f"familiar: monitor of {target.describe()} on {target.port.device}, {args.baud} baud; Ctrl+C ends it",
           file=sys.stderr)
@@ -715,6 +844,23 @@ def board_monitor(ctx, args):
         return EXIT_STOPPED
     ctx.log.info("monitor: %s: ended (Ctrl+C)", target.describe())
     return EXIT_INTERRUPTED
+
+
+def _reset_of(ctx, target):
+    """How to restart the board of a target: the reset of its board type."""
+    types = boards.all_types(ctx.project)
+    if target.board is not None and target.board.type in types:
+        board_type = types[target.board.type]
+    else:
+        matching = boards.types_of(target.port, types)
+        if len(matching) != 1:
+            raise UsageError(f"--reset: no single board type for {target.describe()}, so familiar does not know "
+                             "how to restart it; see: familiar board types")
+        board_type = matching[0]
+    if board_type.reset is None:
+        raise UsageError(f"--reset: board type '{board_type.name}' has no reset, so familiar does not restart it "
+                         '(reset = "rts" or a command in the type)')
+    return board_type.reset
 
 
 def _board_params():
@@ -754,7 +900,15 @@ COMMANDS = (
         *_board_params(),
         Param("--yes", "answer yes: trust a new or changed configuration, and what the command does to a board "
               "(for scripts)", type=bool),
-    )),
+    ), extra=True),
+    Command("script list", "the scripts in the scripts folder, with what each does", script_list),
+    Command("script run", "run one script of the scripts folder: familiar script run NAME -- ARGS", script_run, (
+        Param("name", "the script: its file name, or without .py/.sh when that is clear", metavar="NAME"),
+        Param("--dry-run", "show what would run, run nothing", type=bool),
+        Param("--save", "also save the output, each line with the time of the computer; without FILE: a new file "
+              "in ~/.local/share/familiar/<profile>/", optional=True, metavar="FILE"),
+        Param("--duration", "stop after this time: 30s, 15m, 2h, 2d", metavar="TIME"),
+    ), extra=True),
     Command("output list", "the outputs of the project's commands that exist: folder, size, time", output_list, (
         Param("command", "only the outputs of this command", optional=True, metavar="COMMAND"),
     )),
@@ -792,6 +946,8 @@ COMMANDS = (
     Command("board monitor", "show what a board writes to its serial port (read only)", board_monitor, (
         *_board_params(),
         Param("--baud", "the speed of the port (default: 115200)", type=int, default=115200),
+        Param("--reset", "restarts the board (interrupts what runs on it), to see its start: after a yes, with "
+              "the reset of its board type", type=bool),
         Param("--save", "also save the output, each line with the time of the computer; without FILE: a new file "
               "in ~/.local/share/familiar/<profile>/", optional=True, metavar="FILE"),
         Param("--duration", "stop after this time: 30s, 15m, 2h, 2d", metavar="TIME"),

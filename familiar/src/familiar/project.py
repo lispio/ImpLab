@@ -37,6 +37,11 @@
     needs = "{builds}/{app.name}/zephyr/zephyr.bin"   # the file it needs: a variant without it is not offered
     run = ["west", "flash", "-d", "{builds}/{app.name}"]
 
+A command that works on a board has board = true: familiar chooses the board (--board, --role, --port; it asks
+when that is not clear) and gives its values {port}, {board} and {role} (empty for a board not in the collection).
+interrupts = "..." says what happens to the board; familiar shows it and asks before the command runs. A variant
+may say which role its build is for (role = "nexus"): flashing it on a board of another role asks first.
+
 The output of a command (output = "{builds}/{app.name}") is the folder it makes: familiar output list shows the
 ones that exist, familiar output remove removes them. An output must be inside workdir or builds (never one of
 them itself), and must not hold the project folder or your home folder: else the file is not valid.
@@ -73,7 +78,9 @@ NAME = re.compile(r"[A-Za-z0-9_-]+")
 KEY = re.compile(r"[a-z][a-z0-9_]*")
 BUILTINS = ("project", "workdir", "builds", "cpus", "cpus_half")
 BUILDS = "build"
-_COMMAND_KEYS = ("name", "help", "variant", "run", "steps", "shell", "low_priority", "endless", "output", "needs")
+_COMMAND_KEYS = ("name", "help", "variant", "run", "steps", "shell", "low_priority", "endless", "output", "needs",
+                 "board", "interrupts")
+BOARD_VALUES = ("port", "board", "role")  # in the steps of a command with board = true
 _PROJECT_KEYS = {"workdir": str, "builds": str}
 
 
@@ -95,6 +102,8 @@ class CommandDef:
     endless: bool  # never ends by itself (a monitor, tail -f)
     output: str | None = None  # template: the folder it makes
     needs: str | None = None  # template: a file that must exist before it runs
+    board: bool = False  # runs on a board: --board, --role or --port; values {port}, {board}, {role}
+    interrupts: str | None = None  # what happens to the board: shown, and asked before it runs
 
 
 @dataclass(frozen=True)
@@ -160,9 +169,10 @@ def _steps(path, where, entry, shell):
 
 
 def _templates(command):
+    """(template, whether the board values may be in it): the steps, then output and needs."""
     for step in command.steps:
-        yield from ([step] if command.shell else step)
-    yield from (t for t in (command.output, command.needs) if t)
+        yield from ((s, command.board) for s in ([step] if command.shell else step))
+    yield from ((t, False) for t in (command.output, command.needs) if t)
 
 
 def _commands(path, data, sets):
@@ -179,24 +189,30 @@ def _commands(path, data, sets):
         for key in entry:
             if key not in _COMMAND_KEYS:
                 _fail(path, where, f"unknown key '{key}' (allowed: {', '.join(sorted(_COMMAND_KEYS))})")
-        for key in ("help", "variant", "output", "needs"):
+        for key in ("help", "variant", "output", "needs", "interrupts"):
             if key in entry and not isinstance(entry[key], str):
                 _fail(path, where, f"{key} must be a string")
-        for key in ("shell", "low_priority", "endless"):
+        for key in ("shell", "low_priority", "endless", "board"):
             if key in entry and not isinstance(entry[key], bool):
                 _fail(path, where, f"{key} must be true or false")
         variant = entry.get("variant")
         if variant is not None and variant not in sets:
             _fail(path, where, f"no set of variants '{variant}' (see [[variants.{variant}]])")
+        if "interrupts" in entry and not entry.get("board"):
+            _fail(path, where, "interrupts is for a command with board = true")
         shell = entry.get("shell", False)
         command = CommandDef(name, entry.get("help", ""), variant, _steps(path, where, entry, shell), shell,
                              entry.get("low_priority", False), entry.get("endless", False), entry.get("output"),
-                             entry.get("needs"))
-        for template in _templates(command):
+                             entry.get("needs"), entry.get("board", False), entry.get("interrupts"))
+        for template, board_values in _templates(command):
             for key in placeholders(template):
                 set_name, _, field = key.partition(".")
                 if not field and key in BUILTINS:
                     continue
+                if not field and key in BOARD_VALUES:
+                    if board_values:
+                        continue
+                    _fail(path, where, f"{{{key}}} is for the steps of a command with board = true")
                 if field and set_name == variant:
                     missing = [v.name for v in sets[variant].values() if field not in v.values]
                     if missing:
@@ -268,6 +284,12 @@ def build(data, path, builds=None):
     commands = _commands(path, data.get("commands", []), sets)
     types = boards.parse_types(path, data.get("types", []), "project")
     roles = boards.parse_roles(path, data.get("roles", []))
+    for set_name, variants in sets.items():
+        for variant in variants.values():
+            role = variant.values.get("role")
+            if role is not None and roles and role not in roles:
+                _fail(path, f"variants.{set_name} '{variant.name}'",
+                      f"no role '{role}' (roles: {', '.join(roles)})")
     project = Project(path, folder, workdir, sets, commands, types, roles, builds_folder, builds_from)
     _check_outputs(project)
     return project
@@ -277,12 +299,15 @@ def load(path, builds=None):
     return build(config.load(path, "project"), path, builds)
 
 
-def values_for(project, command, variant=None):
+def values_for(project, command, variant=None, board=None):
+    """The values of a run; board: {"port": ..., "board": ..., "role": ...} for a command with board = true."""
     cpus = os.cpu_count() or 1
     values = {"project": str(project.folder), "workdir": str(project.workdir), "builds": str(project.builds),
               "cpus": str(cpus), "cpus_half": str(max(1, cpus // 2))}
     if variant is not None:
         values.update({f"{command.variant}.{k}": v for k, v in variant.values.items()})
+    if board is not None:
+        values.update(board)
     return values
 
 
@@ -301,9 +326,9 @@ def choose_variant(project, command, name):
     return variants[name]
 
 
-def resolve(project, command, variant=None):
+def resolve(project, command, variant=None, board=None):
     """The steps with every value filled in: lists of arguments, or strings with shell."""
-    values = values_for(project, command, variant)
+    values = values_for(project, command, variant, board)
     if command.shell:
         return [expand(step, values) for step in command.steps]
     return [[expand(argument, values) for argument in step] for step in command.steps]

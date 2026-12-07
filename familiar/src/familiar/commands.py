@@ -8,7 +8,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import ask, boards, paths, profiles, project, runner, trust
+from . import ask, boards, monitor, paths, pick, ports, profiles, project, runner, trust
 from .cli import Command, Param
 from .errors import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_STOPPED, ConfigError, FamiliarError, UsageError
 
@@ -216,12 +216,59 @@ def _command(proj, name):
     return proj.commands[name]
 
 
-def _save_path(ctx, command, variant, given):
+def _save_path(ctx, parts, given):
+    """The file of --save: the one given, or a new one named after parts (command, variant, board) and the time."""
     if given:
         return Path(given).expanduser()
     stamp = datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
-    name = "-".join(p for p in (command.name, variant.name if variant else None, stamp) if p) + ".log"
+    name = "-".join([p for p in parts if p] + [stamp]) + ".log"
     return paths.private_dir(paths.data_dir() / ctx.profile) / name
+
+
+def _open_save(ctx, parts, given, duration, endless):
+    """The save file of --save (None without it), with the warning of a long save."""
+    if given is None:
+        return None
+    save_path = _save_path(ctx, parts, given)
+    save = runner.open_save_file(save_path)
+    warn_long_save(ctx, save_path, duration, endless)
+    print(f"familiar: saving the output to {save_path}", file=sys.stderr)
+    ctx.log.info("output saved to %s", save_path.name)
+    ctx.log.debug("output path: %s", save_path)
+    return save
+
+
+def _target(ctx, args, command=None):
+    """The board of a run: for a command with board = true, or familiar board monitor."""
+    given = [o for o, v in (("--board", args.board), ("--role", args.role), ("--port", args.port)) if v]
+    if command is not None and not command.board:
+        if given:
+            raise UsageError(f"command '{command.name}' does not work on a board ({', '.join(given)})")
+        return None
+    return pick.pick(ctx.profile, ctx.project, args.board, args.role, args.port)
+
+
+def _before_board(ctx, target, what, warnings, yes):
+    """Before something touches a board: the port must be free; warnings are shown and asked about."""
+    holders = ports.holders(target.port.device)
+    others = [h for h in holders if not h.familiar_monitor]
+    if others:
+        users = ", ".join(f"{h.name} (PID {h.pid})" for h in others)
+        raise FamiliarError(f"port {target.port.device} is in use by {users}: close it first")
+    if holders:
+        pids = ", ".join(str(h.pid) for h in holders)
+        warnings = warnings + [f"The port is used by a familiar monitor (PID {pids}): it will be stopped "
+                               "(its saved output stays)."]
+    if warnings:
+        for warning in warnings:
+            print(f"familiar: {target.describe()}: {warning}", file=sys.stderr)
+        if not ask.confirm(f"{what} on {target.describe()}?", yes):
+            ctx.log.info("not done: %s on %s (the user said no)", what, target.describe())
+            raise FamiliarError("nothing was done")
+    for holder in holders:
+        if not ports.stop(holder):
+            raise FamiliarError(f"the familiar monitor (PID {holder.pid}) did not stop: nothing was done")
+        ctx.log.info("user action: familiar monitor of %s stopped", target.describe())
 
 
 def _gib(size):
@@ -253,27 +300,33 @@ def run(ctx, args):
         return
     command = _command(proj, args.name)
     variant = _variant_for(proj, command, args.variant)
-    steps = project.resolve(proj, command, variant)
+    target = _target(ctx, args, command)
+    steps = project.resolve(proj, command, variant, target.values() if target else None)
     label = " ".join(p for p in (command.name, variant.name if variant else None) if p)
     if args.dry_run:
         ctx.log.info("dry run: %s", label)
+        board = f" (board: {target.describe()})" if target else ""
         ctx.emit({"command": command.name, "variant": variant.name if variant else None, "workdir": str(proj.workdir),
-                  "shell": command.shell, "steps": steps},
-                 "\n".join([f"in {proj.workdir}:"] + [f"  {project.show(s)}" for s in steps]))
+                  "shell": command.shell, "steps": steps, "board": target.describe() if target else None},
+                 "\n".join([f"in {proj.workdir}{board}:"] + [f"  {project.show(s)}" for s in steps]))
         return
     duration = runner.parse_duration(args.duration) if args.duration is not None else None
     if not proj.workdir.is_dir():
         raise ConfigError(f"{proj.path}: workdir {proj.workdir} is not a folder")
     _check_needs(proj, command, variant)
     _ensure_trusted(ctx, proj, args.yes)
-    save = None
-    if args.save is not None:
-        save_path = _save_path(ctx, command, variant, args.save)
-        save = runner.open_save_file(save_path)
-        warn_long_save(ctx, save_path, duration, command.endless)
-        print(f"familiar: saving the output to {save_path}", file=sys.stderr)
-        ctx.log.info("output saved to %s", save_path.name)
-        ctx.log.debug("output path: %s", save_path)
+    if target is not None:
+        warnings = [command.interrupts] if command.interrupts else []
+        build_role = variant.values.get("role") if variant else None
+        if build_role and target.role and build_role != target.role:
+            warnings.append(f"The build {variant.name} is for {build_role}, this board is {target.role}.")
+        _before_board(ctx, target, label, warnings, args.yes)
+        ctx.log.info("%s: %s on %s", "user action" if command.interrupts else "board", label, target.describe())
+        if target.board is not None:
+            ctx.log.debug("board %s: id %s", target.board.name, target.board.id)
+    board_name = (target.board.name if target.board else target.port.device.rsplit("/", 1)[-1]) if target else None
+    save = _open_save(ctx, (command.name, variant.name if variant else None, board_name), args.save, duration,
+                      command.endless)
     ctx.log.info("run: %s (%d step%s)", label, len(steps), "" if len(steps) == 1 else "s")
     try:
         result = runner.run(steps, proj.workdir, command.shell, command.low_priority, save, duration)
@@ -634,6 +687,44 @@ def board_identify(ctx, args):
           file=sys.stderr)
 
 
+def board_monitor(ctx, args):
+    duration = runner.parse_duration(args.duration) if args.duration is not None else None
+    if args.baud < 1:
+        raise UsageError("--baud must be a positive number, e.g. 115200")
+    target = _target(ctx, args)
+    _before_board(ctx, target, "Monitor", [], args.yes)
+    name = target.board.name if target.board else target.port.device.rsplit("/", 1)[-1]
+    port = monitor.open_port(target.port.device, args.baud)
+    save = _open_save(ctx, ("monitor", name), args.save, duration, True)
+    print(f"familiar: monitor of {target.describe()} on {target.port.device}, {args.baud} baud; Ctrl+C ends it",
+          file=sys.stderr)
+    ctx.log.info("monitor: %s", target.describe())
+    try:
+        status = monitor.run(port, sys.stdout.buffer, save, duration)
+    finally:
+        port.close()
+        if save is not None:
+            save.close()
+    if status == "disconnected":
+        print(f"familiar: monitor: {target.describe()} went away (disconnected)", file=sys.stderr)
+        ctx.log.info("monitor: %s: disconnected", target.describe())
+        return EXIT_FAILED
+    if status == "stopped":
+        print(f"familiar: monitor: stopped after {args.duration} (--duration)", file=sys.stderr)
+        ctx.log.info("monitor: %s: stopped after %s (--duration)", target.describe(), args.duration)
+        return EXIT_STOPPED
+    ctx.log.info("monitor: %s: ended (Ctrl+C)", target.describe())
+    return EXIT_INTERRUPTED
+
+
+def _board_params():
+    return (
+        Param("--board", "the board, by its name in the collection", metavar="NAME"),
+        Param("--role", "the board with this role in the profile", metavar="ROLE"),
+        Param("--port", "the board on this port, e.g. /dev/ttyACM0", metavar="PORT"),
+    )
+
+
 COMMANDS = (
     Command("profile list", "list the profiles; * marks the one this run uses", profile_list),
     Command("profile create", "create a profile", profile_create, (
@@ -660,7 +751,9 @@ COMMANDS = (
         Param("--save", "also save the output, each line with the time of the computer; without FILE: a new file "
               "in ~/.local/share/familiar/<profile>/", optional=True, metavar="FILE"),
         Param("--duration", "stop after this time: 30s, 15m, 2h, 2d", metavar="TIME"),
-        Param("--yes", "trust a new or changed configuration without asking (for scripts)", type=bool),
+        *_board_params(),
+        Param("--yes", "answer yes: trust a new or changed configuration, and what the command does to a board "
+              "(for scripts)", type=bool),
     )),
     Command("output list", "the outputs of the project's commands that exist: folder, size, time", output_list, (
         Param("command", "only the outputs of this command", optional=True, metavar="COMMAND"),
@@ -695,6 +788,14 @@ COMMANDS = (
         Param("name", "the board", metavar="NAME"),
         Param("role", "the role, e.g. nexus", optional=True, metavar="ROLE"),
         Param("--clear", "take its role away", type=bool),
+    )),
+    Command("board monitor", "show what a board writes to its serial port (read only)", board_monitor, (
+        *_board_params(),
+        Param("--baud", "the speed of the port (default: 115200)", type=int, default=115200),
+        Param("--save", "also save the output, each line with the time of the computer; without FILE: a new file "
+              "in ~/.local/share/familiar/<profile>/", optional=True, metavar="FILE"),
+        Param("--duration", "stop after this time: 30s, 15m, 2h, 2d", metavar="TIME"),
+        Param("--yes", "answer yes, e.g. to stop a familiar monitor that uses the port (for scripts)", type=bool),
     )),
     Command("board identify", "read the identifier of a board with the read_id of its type (interrupts the board)",
             board_identify, (

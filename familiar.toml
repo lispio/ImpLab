@@ -18,48 +18,56 @@ builds = "build"  # <workspace>/build; a profile may put the builds elsewhere: b
 name = "nexus"
 help = "Imp Nexus"
 path = "app/nexus"
+role = "nexus"
 conf = ""
 
 [[variants.app]]
 name = "nexus-web"
 help = "Imp Nexus + web page and own network (web.conf)"
 path = "app/nexus"
+role = "nexus"
 conf = "web.conf"
 
 [[variants.app]]
 name = "nexus-web-probe"
 help = "Imp Nexus + web.conf, measurement: memory and stacks in the log (stacks.conf, web_probe.conf)"
 path = "app/nexus"
+role = "nexus"
 conf = "stacks.conf;web.conf;web_probe.conf"
 
 [[variants.app]]
 name = "nexus-stacks"
 help = "Imp Nexus, measurement: stacks in the log (stacks.conf)"
 path = "app/nexus"
+role = "nexus"
 conf = "stacks.conf"
 
 [[variants.app]]
 name = "nexus-tls-probe"
 help = "Imp Nexus, measurement: TLS client memory (tls_probe.conf)"
 path = "app/nexus"
+role = "nexus"
 conf = "tls_probe.conf"
 
 [[variants.app]]
 name = "il-th1"
 help = "node IL-TH1 (temperature and humidity, AHT10)"
 path = "app/nodes/IL-TH1"
+role = "il-th1"
 conf = ""
 
 [[variants.app]]
 name = "il-th1-link"
 help = "node IL-TH1, measurement: link every minute (link.conf)"
 path = "app/nodes/IL-TH1"
+role = "il-th1"
 conf = "link.conf"
 
 [[variants.app]]
 name = "il-th1-stacks"
 help = "node IL-TH1, measurement: stacks in the log (stacks.conf)"
 path = "app/nodes/IL-TH1"
+role = "il-th1"
 conf = "stacks.conf"
 
 [[commands]]
@@ -83,6 +91,37 @@ steps = [
     ["west", "build", "-p", "auto", "-b", "native_sim/native/64", "{project}/app/nexus", "-d", "{builds}/ui-pc"],
     ["{builds}/ui-pc/zephyr/zephyr.exe"],
 ]
+
+[[commands]]
+name = "flash"
+help = "flash a build to a board"
+variant = "app"
+needs = "{builds}/{app.name}/zephyr/zephyr.bin"
+board = true
+interrupts = "The board restarts with the new firmware: what runs on it stops."
+run = ["west", "flash", "-d", "{builds}/{app.name}", "--esp-device", "{port}"]
+
+[[commands]]
+name = "flash-erase"
+help = "erase the whole flash of a board, then flash a build"
+variant = "app"
+needs = "{builds}/{app.name}/zephyr/zephyr.bin"
+board = true
+interrupts = """The whole flash is erased first: the settings and data on the board (e.g. its network setup) \
+are lost. Then the board restarts with the new firmware."""
+run = ["west", "flash", "-d", "{builds}/{app.name}", "--esp-device", "{port}", "--erase"]
+
+# The monitor of Espressif: decodes a crash with the build of the variant. familiar board monitor is the plain one.
+[[commands]]
+name = "monitor-decode"
+help = "the monitor of Espressif, which decodes crashes (needs the build that runs on the board)"
+variant = "app"
+needs = "{builds}/{app.name}/zephyr/zephyr.elf"
+board = true
+endless = true
+interrupts = "The monitor of Espressif may restart the board when it starts."
+shell = true
+run = 'cd "{builds}/{app.name}" && west espressif monitor -p "{port}"'
 
 # A shell for $(...): the number of builds at once comes from scripts/jobs.sh (IMPLAB_JOBS), as in the scripts.
 [[commands]]

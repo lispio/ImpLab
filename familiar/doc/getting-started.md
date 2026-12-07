@@ -159,7 +159,8 @@ list of commands.
 | `--dry-run` | Shows the steps with every value filled in and the folder they run in; runs nothing. |
 | `--save [FILE]` | Also saves the output, every line with the time of the computer ([saving](#saving-the-output)). |
 | `--duration TIME` | Stops the command after this time: `30s`, `15m`, `2h`, `2d`. |
-| `--yes` | Trusts a new or changed configuration without asking, for scripts. |
+| `--board NAME`, `--role ROLE`, `--port PORT` | For a command that works on a board: which board ([choosing a board](#choosing-a-board)). |
+| `--yes` | Answers yes without asking, for scripts: trusts a new or changed configuration, and accepts what the command does to a board. |
 
 Options with a value go after `COMMAND` and `VARIANT`: `familiar run monitor --save`, not
 `familiar run --save monitor` (there `monitor` would be the file name).
@@ -189,6 +190,7 @@ The boards: connected ports, your collection, board types and roles ([boards](#9
 | `board rename NAME NEW` | A new name; its roles in every profile follow it. |
 | `board remove NAME [--yes]` | Removes a board from the collection, with its roles in every profile. Asks first. |
 | `board role NAME ROLE`, `board role NAME --clear` | Sets or clears the role of a board in the profile of this run. |
+| `board monitor [--board NAME \| --role ROLE \| --port PORT] [--baud N] [--save [FILE]] [--duration TIME]` | Shows what a board writes to its serial port ([the monitor](#the-monitor)). |
 | `board identify PORT [--type TYPE] [--yes]` | Runs `read_id` of the board type to read the identifier. **Interrupts the board:** shows what happens and asks first. |
 
 ## 6. Profiles
@@ -336,6 +338,8 @@ run = "cat {workdir}/logs/*.log | wc -l"
 | `variant` | The set of variants the command needs; `familiar run COMMAND VARIANT`. |
 | `output` | The folder the command makes, e.g. `"{builds}/{app.name}"` ([builds](#builds-and-other-outputs)). |
 | `needs` | A file that must exist before the command runs, e.g. the image to flash. |
+| `board` | `true`: the command works on a board ([commands on a board](#commands-on-a-board)). |
+| `interrupts` | With `board`: what happens to the board, e.g. `"The board restarts with the new firmware."`; shown and asked before the command runs. |
 | `low_priority` | `true`: run with the lowest CPU priority. |
 | `endless` | `true`: the command never ends by itself (a monitor, `tail -f`); for the warning on saving. |
 | `shell` | `true`: `run` is a string (`steps` a list of strings) for `/bin/sh`, for what needs a shell: pipes, `*`, `$(...)`. |
@@ -350,6 +354,7 @@ argument and is never run as a command. Use `shell = true` only for what needs i
 | `{project}` | The folder of the configuration file. |
 | `{workdir}` | The folder the commands run in. |
 | `{builds}` | The folder for builds ([builds](#builds-and-other-outputs)). |
+| `{port}`, `{board}`, `{role}` | In a command with `board = true`: the port of the board, its name and its role (both empty for a board not in the collection). |
 | `{cpus}`, `{cpus_half}` | The number of CPU cores, and half of it (at least 1). |
 | `{SET.KEY}` | A key of the chosen variant, e.g. `{app.path}`, `{app.name}`. |
 | `{{`, `}}` | The braces themselves. |
@@ -528,12 +533,79 @@ name = "nexus"
 help = "the hub"
 ```
 
+### Choosing a board
+
+Every command that works on a board (a command with `board = true`, `familiar board monitor`) chooses it the same
+way:
+
+| Option | Which board |
+|---|---|
+| `--board NAME` | The board of the collection with this name. |
+| `--role ROLE` | The board with this role in the profile. |
+| `--port PORT` | The board on this port, also one not in the collection. |
+| none | The board that is connected, when there is only one. |
+
+When more than one board fits, familiar asks which one. A board that does not present itself cannot be told apart
+from others of its type, so familiar asks which board of the collection it is every time, unless `--board` says
+it. Without a terminal familiar never guesses: it refuses and says which option would choose.
+
+### Commands on a board
+
+```toml
+[[variants.app]]
+name = "hub"
+role = "nexus"                  # the build of this variant is for boards of this role
+
+[[commands]]
+name = "flash"
+variant = "app"
+needs = "{builds}/{app.name}/zephyr/zephyr.bin"
+board = true
+interrupts = "The board restarts with the new firmware: what runs on it stops."
+run = ["west", "flash", "-d", "{builds}/{app.name}", "--esp-device", "{port}"]
+```
+
+```sh
+familiar run flash hub --role nexus
+#  familiar: nexus-desk (role nexus): The board restarts with the new firmware: what runs on it stops.
+#  flash hub on nexus-desk (role nexus)? [y/N]
+```
+
+How to flash is up to the project (west, esptool, picotool, openocd, …): familiar chooses the board, warns and
+asks, and gives the command `{port}`.
+
+- **Another role.** When the variant has a `role` and the board another one, familiar says so ("The build node is
+  for il-th1, this board is nexus.") and asks. It does not refuse: you decide.
+- **The port in use.** Only one program can use a serial port at a time. Before a command on a board, familiar
+  checks who has the port open. Another program: familiar says which one and does nothing ("close it first"). A
+  `familiar board monitor`: familiar offers to stop it, after your yes; its saved output stays.
+
 ### Actions that interrupt a board
 
-`familiar board identify` is the first command that interrupts a board. Every such command says first what
-happens (e.g. "The board resets: what runs on it stops, e.g. a test or a monitor."), runs only after you answer
-`y`, and writes your decision to the log as a user action, so a reset does not look like a failure later. In a
-script it needs `--yes`, or it is refused.
+A command with `interrupts`, and `familiar board identify`, interrupt what runs on a board. Every such command says
+first what happens, runs only after you answer `y`, and writes your decision to the log as a user action (e.g.
+`user action: flash hub on nexus-desk (role nexus)`), so a restart does not look like a failure later. In a script
+it needs `--yes`, or it is refused. `--dry-run` shows the board and the steps, and runs nothing.
+
+### The monitor
+
+`familiar board monitor` shows what a board writes to its serial port, for any board:
+
+```sh
+familiar board monitor --role nexus
+familiar board monitor --board th1-balcony --save --duration 12h
+```
+
+- Read only: nothing is sent to the board. Ctrl+C ends it.
+- The port is opened with DTR and RTS off, so opening it does not restart the board.
+- `--baud N`: the speed of the port, default 115200.
+- `--save [FILE]`, `--duration TIME`: as in `familiar run` ([saving](#saving-the-output)); without `FILE` the
+  file is `monitor-<board>-<date>T<time>.log`. Without `--duration`, `--save` gets a warning: a monitor never
+  ends by itself.
+- When the board goes away (unplugged, or its USB restarts), the monitor ends with exit code 1.
+
+A monitor that decodes crashes (e.g. `west espressif monitor`) needs the build that runs on the board; it is a
+command of the project with `board = true` and `endless = true`.
 
 ## 10. The log of a profile
 
@@ -609,6 +681,9 @@ starting with `familiar:`.
 | `does not present itself` | Read its identifier and give it with `--id` ([adding boards](#adding-boards)). |
 | `type 'x' is defined in ... too` | The same type name in your board types and in the project: rename yours. |
 | `no role 'x' in familiar.toml` | The project lists its roles: choose one of them. |
+| `no connected board fits (...)` | No connected board has this name or role: see `familiar board list`. |
+| `Which board? needs your answer` | Several boards fit, or the board does not present itself: give `--board` or `--port`. |
+| `port ... is in use by ... close it first` | Close the program that uses the port (e.g. another monitor), then run again. |
 | `... does not exist; make it with: ...` | The file the command needs is missing: run the command the hint names. |
 | `nothing ready for 'x'` | No variant of the command has its `needs` file yet: build one first. |
 | `output ... must be a folder inside workdir or builds` | Fix `output` in the project configuration: familiar removes only folders inside these two. |

@@ -160,7 +160,8 @@ lista poleceń.
 | `--dry-run` | Pokazuje kroki z wstawionymi wartościami i katalog, w którym ruszą; nic nie uruchamia. |
 | `--save [PLIK]` | Zapisuje też wyjście, każdą linię z czasem komputera ([zapisywanie](#zapisywanie-wyjścia)). |
 | `--duration CZAS` | Zatrzymuje polecenie po tym czasie: `30s`, `15m`, `2h`, `2d`. |
-| `--yes` | Ufa nowej albo zmienionej konfiguracji bez pytania, dla skryptów. |
+| `--board NAZWA`, `--role ROLA`, `--port PORT` | Dla polecenia, które działa na płytce: która płytka ([wybór płytki](#wybór-płytki)). |
+| `--yes` | Odpowiada „tak” bez pytania, dla skryptów: ufa nowej albo zmienionej konfiguracji i akceptuje to, co polecenie zrobi z płytką. |
 
 Opcje z wartością podaje się po `POLECENIE` i `WARIANT`: `familiar run monitor --save`, a nie
 `familiar run --save monitor` (tam `monitor` byłby nazwą pliku).
@@ -191,6 +192,7 @@ Płytki: podłączone porty, twoja kolekcja, typy płytek i role ([płytki](#9-p
 | `board rename NAZWA NOWA` | Nowa nazwa; role płytki we wszystkich profilach idą za nią. |
 | `board remove NAZWA [--yes]` | Usuwa płytkę z kolekcji razem z jej rolami we wszystkich profilach. Najpierw pyta. |
 | `board role NAZWA ROLA`, `board role NAZWA --clear` | Ustawia albo usuwa rolę płytki w profilu tego uruchomienia. |
+| `board monitor [--board NAZWA \| --role ROLA \| --port PORT] [--baud N] [--save [PLIK]] [--duration CZAS]` | Pokazuje, co płytka wypisuje na swój port szeregowy ([monitor](#monitor)). |
 | `board identify PORT [--type TYP] [--yes]` | Uruchamia `read_id` typu płytki, żeby odczytać identyfikator. **Przerywa pracę płytki:** najpierw mówi, co się stanie, i pyta. |
 
 ## 6. Profile
@@ -337,6 +339,8 @@ run = "cat {workdir}/logs/*.log | wc -l"
 | `variant` | Zestaw wariantów, którego wymaga polecenie; `familiar run POLECENIE WARIANT`. |
 | `output` | Katalog, który tworzy polecenie, np. `"{builds}/{app.name}"` ([buildy](#buildy-i-inne-wyniki)). |
 | `needs` | Plik, który musi istnieć, zanim polecenie ruszy, np. obraz do wgrania. |
+| `board` | `true`: polecenie działa na płytce ([polecenia na płytce](#polecenia-na-płytce)). |
+| `interrupts` | Z `board`: co stanie się z płytką, np. `"The board restarts with the new firmware."`; pokazywane, z pytaniem, zanim polecenie ruszy. |
 | `low_priority` | `true`: uruchamia z najniższym priorytetem CPU. |
 | `endless` | `true`: polecenie samo się nie kończy (monitor, `tail -f`); dla ostrzeżenia przy zapisie. |
 | `shell` | `true`: `run` to napis (`steps` lista napisów) dla `/bin/sh`, dla tego, co wymaga powłoki: potoków, `*`, `$(...)`. |
@@ -352,6 +356,7 @@ potrzebne, i sam ujmuj tam wartości w cudzysłowy.
 | `{project}` | Katalog pliku konfiguracji. |
 | `{workdir}` | Katalog, w którym ruszają polecenia. |
 | `{builds}` | Katalog na buildy ([buildy](#buildy-i-inne-wyniki)). |
+| `{port}`, `{board}`, `{role}` | W poleceniu z `board = true`: port płytki, jej nazwa i rola (obie puste dla płytki spoza kolekcji). |
 | `{cpus}`, `{cpus_half}` | Liczba rdzeni CPU i jej połowa (co najmniej 1). |
 | `{ZESTAW.KLUCZ}` | Klucz wybranego wariantu, np. `{app.path}`, `{app.name}`. |
 | `{{`, `}}` | Same nawiasy klamrowe. |
@@ -533,12 +538,78 @@ name = "nexus"
 help = "the hub"
 ```
 
+### Wybór płytki
+
+Każde polecenie, które działa na płytce (polecenie z `board = true`, `familiar board monitor`), wybiera ją tak samo:
+
+| Opcja | Która płytka |
+|---|---|
+| `--board NAZWA` | Płytka z kolekcji o tej nazwie. |
+| `--role ROLA` | Płytka z tą rolą w profilu. |
+| `--port PORT` | Płytka na tym porcie, także spoza kolekcji. |
+| brak | Podłączona płytka, gdy jest tylko jedna. |
+
+Gdy pasuje więcej niż jedna płytka, familiar pyta, która. Płytki, która się nie przedstawia, nie da się odróżnić od
+innych tego typu, więc familiar za każdym razem pyta, którą płytką z kolekcji jest, chyba że mówi to `--board`.
+Bez terminala familiar nigdy nie zgaduje: odmawia i podpowiada, która opcja wybierze płytkę.
+
+### Polecenia na płytce
+
+```toml
+[[variants.app]]
+name = "hub"
+role = "nexus"                  # build tego wariantu jest dla płytek z tą rolą
+
+[[commands]]
+name = "flash"
+variant = "app"
+needs = "{builds}/{app.name}/zephyr/zephyr.bin"
+board = true
+interrupts = "The board restarts with the new firmware: what runs on it stops."
+run = ["west", "flash", "-d", "{builds}/{app.name}", "--esp-device", "{port}"]
+```
+
+```sh
+familiar run flash hub --role nexus
+#  familiar: nexus-desk (role nexus): The board restarts with the new firmware: what runs on it stops.
+#  flash hub on nexus-desk (role nexus)? [y/N]
+```
+
+Jak wgrywać, decyduje projekt (west, esptool, picotool, openocd, …): familiar wybiera płytkę, ostrzega, pyta i
+podaje poleceniu `{port}`.
+
+- **Inna rola.** Gdy wariant ma `role`, a płytka inną, familiar to mówi („The build node is for il-th1, this board
+  is nexus.”) i pyta. Nie odmawia: decydujesz ty.
+- **Zajęty port.** Z portu szeregowego może naraz korzystać tylko jeden program. Przed poleceniem na płytce
+  familiar sprawdza, kto ma port otwarty. Inny program: familiar mówi który i nic nie robi („close it first”).
+  `familiar board monitor`: familiar proponuje go zatrzymać, po twoim „tak”; jego zapisane wyjście zostaje.
+
 ### Akcje przerywające pracę płytki
 
-`familiar board identify` to pierwsze polecenie, które przerywa pracę płytki. Każde takie polecenie najpierw mówi,
-co się stanie (np. „The board resets: what runs on it stops, e.g. a test or a monitor.”), wykonuje się dopiero po
-odpowiedzi `y` i zapisuje twoją decyzję w logu jako akcję użytkownika, żeby reset nie wyglądał później na awarię.
-W skrypcie wymaga `--yes`, inaczej jest odrzucane.
+Polecenie z `interrupts` i `familiar board identify` przerywają to, co działa na płytce. Każde takie polecenie
+najpierw mówi, co się stanie, wykonuje się dopiero po odpowiedzi `y` i zapisuje twoją decyzję w logu jako akcję
+użytkownika (np. `user action: flash hub on nexus-desk (role nexus)`), żeby restart nie wyglądał później na
+awarię. W skrypcie wymaga `--yes`, inaczej jest odrzucane. `--dry-run` pokazuje płytkę i kroki, nic nie uruchamia.
+
+### Monitor
+
+`familiar board monitor` pokazuje, co płytka wypisuje na swój port szeregowy, dla dowolnej płytki:
+
+```sh
+familiar board monitor --role nexus
+familiar board monitor --board th1-balcony --save --duration 12h
+```
+
+- Tylko odczyt: nic nie jest wysyłane do płytki. Ctrl+C kończy monitor.
+- Port jest otwierany z wyłączonymi DTR i RTS, więc samo otwarcie nie restartuje płytki.
+- `--baud N`: prędkość portu, domyślnie 115200.
+- `--save [PLIK]`, `--duration CZAS`: jak w `familiar run` ([zapisywanie](#zapisywanie-wyjścia)); bez `PLIK` plik
+  to `monitor-<płytka>-<data>T<czas>.log`. Bez `--duration` `--save` dostaje ostrzeżenie: monitor sam się nie
+  kończy.
+- Gdy płytka zniknie (odłączona albo jej USB się zrestartuje), monitor kończy się kodem 1.
+
+Monitor, który dekoduje awarie (np. `west espressif monitor`), potrzebuje builda, który działa na płytce; to
+polecenie projektu z `board = true` i `endless = true`.
 
 ## 10. Log profilu
 
@@ -614,6 +685,9 @@ jako jedna linia zaczynająca się od `familiar:`.
 | `does not present itself` | Odczytaj jej identyfikator i podaj go w `--id` ([dodawanie płytek](#dodawanie-płytek)). |
 | `type 'x' is defined in ... too` | Ta sama nazwa typu w twoich typach płytek i w projekcie: zmień nazwę swojego. |
 | `no role 'x' in familiar.toml` | Projekt wymienia swoje role: wybierz jedną z nich. |
+| `no connected board fits (...)` | Żadna podłączona płytka nie ma tej nazwy ani roli: zobacz `familiar board list`. |
+| `Which board? needs your answer` | Pasuje kilka płytek albo płytka się nie przedstawia: podaj `--board` albo `--port`. |
+| `port ... is in use by ... close it first` | Zamknij program, który używa portu (np. inny monitor), i uruchom ponownie. |
 | `... does not exist; make it with: ...` | Brakuje pliku, którego potrzebuje polecenie: uruchom polecenie z podpowiedzi. |
 | `nothing ready for 'x'` | Żaden wariant polecenia nie ma jeszcze pliku z `needs`: najpierw zbuduj któryś. |
 | `output ... must be a folder inside workdir or builds` | Popraw `output` w konfiguracji projektu: familiar usuwa tylko katalogi wewnątrz tych dwóch. |

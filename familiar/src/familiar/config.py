@@ -37,7 +37,7 @@ SCHEMAS = {
     },
     "profile": {
         "familiar": {"format": str},
-        "profile": {"project": str, "config": str},
+        "profile": {"project": str, "config": str, "builds": str},
         "roles": None,  # checked by familiar.profiles
     },
     # Only the tables here; what is in them is checked by familiar.project and familiar.boards.

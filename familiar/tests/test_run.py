@@ -56,7 +56,7 @@ endless = true
 
 def test_duration():
     assert [runner.parse_duration(t) for t in ("30s", "15m", "2h", "2d")] == [30, 900, 7200, 172800]
-    for text in ("", "0s", "1d", "1.5h", "m", "10"):
+    for text in ("", "0s", "1w", "1.5h", "m", "10"):
         with pytest.raises(UsageError, match="invalid duration"):
             runner.parse_duration(text)
 
@@ -139,7 +139,7 @@ def test_without_a_project_there_is_nothing_to_run(capfd):
 
 def test_list_of_commands_and_variants(capfd, lab):
     code, out, err = cli(capfd, "run")
-    assert code == EXIT_OK and out.splitlines()[0] == "build  build an application"
+    assert code == EXIT_OK and out.splitlines()[0] == "build   build an application"
     rows = json.loads(cli(capfd, "--json", "run", "--list")[1])
     assert [r["name"] for r in rows] == ["build", "make", "hello", "fail", "wait", "follow"]
     code, out, err = cli(capfd, "run", "build", "--list")
@@ -213,7 +213,7 @@ def test_save_to_a_given_file_never_overwrites(capfd, lab, home):
 def test_duration_stops_the_run(capfd, lab):
     code, out, err = cli(capfd, "run", "wait", "--yes", "--duration", "1s")
     assert code == EXIT_STOPPED and "stopped after 1s (--duration)" in err
-    assert cli(capfd, "run", "wait", "--yes", "--duration", "1d")[0] == EXIT_USAGE
+    assert cli(capfd, "run", "wait", "--yes", "--duration", "1w")[0] == EXIT_USAGE
 
 
 def test_a_long_save_gets_a_warning_with_the_free_space(capfd, lab):

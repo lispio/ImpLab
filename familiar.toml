@@ -6,11 +6,13 @@
 format = "v1"
 
 [project]
-workdir = ".."  # the workspace: the parent of ImpLab, as in the VS Code tasks (build/ lands there)
+workdir = ".."  # the workspace: the parent of ImpLab, as in the VS Code tasks
+builds = "build"  # <workspace>/build; a profile may put the builds elsewhere: builds in [profile]
 
 # The applications and their add-ons; the same list as the "app" input of the VS Code tasks.
-# Every entry names EXTRA_CONF_FILE (empty without an add-on): CMake remembers it in build/xiao, so an entry
-# without it would quietly keep the add-on of the build before.
+# Every variant is built in its own folder, {builds}/<variant>, so all of them can be ready at once.
+# (The VS Code tasks build into build/xiao, one at a time.) Every entry names EXTRA_CONF_FILE, empty without an
+# add-on: CMake remembers it in the build folder.
 
 [[variants.app]]
 name = "nexus"
@@ -67,17 +69,19 @@ run = ["{project}/scripts/select-board.sh", "--list"]
 
 [[commands]]
 name = "build"
-help = "build an application for XIAO ESP32-C6 into build/xiao"
+help = "build an application for XIAO ESP32-C6 into {builds}/<variant>"
 variant = "app"
-run = ["west", "build", "-p", "auto", "-b", "xiao_esp32c6/esp32c6/hpcore", "-d", "build/xiao",
+output = "{builds}/{app.name}"
+run = ["west", "build", "-p", "auto", "-b", "xiao_esp32c6/esp32c6/hpcore", "-d", "{builds}/{app.name}",
        "{project}/{app.path}", "--", "-DEXTRA_CONF_FILE={app.conf}"]
 
 [[commands]]
 name = "ui-pc"
 help = "build Imp Nexus for native_sim and open its screen in a window (mouse = touch)"
+output = "{builds}/ui-pc"
 steps = [
-    ["west", "build", "-p", "auto", "-b", "native_sim/native/64", "{project}/app/nexus", "-d", "build/ui-pc"],
-    ["{workdir}/build/ui-pc/zephyr/zephyr.exe"],
+    ["west", "build", "-p", "auto", "-b", "native_sim/native/64", "{project}/app/nexus", "-d", "{builds}/ui-pc"],
+    ["{builds}/ui-pc/zephyr/zephyr.exe"],
 ]
 
 # A shell for $(...): the number of builds at once comes from scripts/jobs.sh (IMPLAB_JOBS), as in the scripts.
@@ -86,25 +90,29 @@ name = "test"
 help = "Twister (tests on native_sim, builds for all boards), the memory budget guard and the check of the codes docs"
 shell = true
 low_priority = true
+output = "{builds}/twister"
 steps = [
-    'west twister -j "$("{project}/scripts/jobs.sh")" -T "{project}/tests" -T "{project}/app" -p native_sim -p native_sim/native/64 -p xiao_esp32c6/esp32c6/hpcore --inline-logs --clobber-output -O build/twister',
-    '"{project}/scripts/check-budget.sh" build/twister',
+    'west twister -j "$("{project}/scripts/jobs.sh")" -T "{project}/tests" -T "{project}/app" -p native_sim -p native_sim/native/64 -p xiao_esp32c6/esp32c6/hpcore --inline-logs --clobber-output -O "{builds}/twister"',
+    '"{project}/scripts/check-budget.sh" "{builds}/twister"',
     'python3 "{project}/scripts/check-codes.py"',
 ]
 
 [[commands]]
 name = "analyze"
 help = "static analysis of Imp Lab code (GCC analyzer); reports findings in Imp Lab code only"
+output = "{workdir}/build/analyze"  # the script chooses its folder itself
 run = ["{project}/scripts/analyze.sh"]
 
 [[commands]]
 name = "coverage"
 help = "test coverage of Imp Lab code on native_sim (HTML report in build/coverage/report)"
+output = "{workdir}/build/coverage"  # the script chooses its folder itself
 run = ["{project}/scripts/coverage.sh"]
 
 [[commands]]
 name = "test-on-board"
 help = "run the tests on the selected board (flashes the test images; flash the application again afterwards)"
+output = "{workdir}/build/twister-board"  # the script chooses its folder itself
 run = ["{project}/scripts/test-on-board.sh"]
 
 # The board of Imp Lab. Its built-in USB JTAG/serial presents itself: the USB serial number is the MAC.

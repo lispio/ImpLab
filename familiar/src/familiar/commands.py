@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The built-in commands: profiles, the configuration, running the project's commands and boards."""
 
+import dataclasses
+import os
 import shutil
 import sys
 from datetime import datetime
@@ -14,6 +16,7 @@ GROUPS = {
     "profile": "manage the profiles (one set of configuration per project)",
     "config": "inspect and trust the configuration",
     "board": "the boards: connected ports, your collection, their types and roles",
+    "output": "the folders the project's commands make (builds): list and remove them",
 }
 
 
@@ -65,6 +68,8 @@ def config_check(ctx, args):
         "user_config": str(ctx.user_path) if ctx.user_path else None,
         "project_config": str(ctx.project_path) if ctx.project_path else None,
         "project_trusted": trusted,
+        "builds": str(ctx.project.builds) if ctx.project else None,
+        "builds_from": ctx.project.builds_from if ctx.project else None,
     }
     text = [
         f"profile:        {data['profile']} (chosen by {data['chosen_by']})",
@@ -74,6 +79,7 @@ def config_check(ctx, args):
     ]
     if ctx.project_path:
         text.append(f"trusted:        {'yes' if trusted else 'no (asked before the first run; familiar config trust)'}")
+        text.append(f"builds:         {data['builds']} (from {data['builds_from']})")
     text.append("configuration OK")
     ctx.emit(data, "\n".join(text))
 
@@ -117,7 +123,25 @@ def config_trust(ctx, args):
     ctx.emit({"file": str(proj.path), "trusted": True}, f"{proj.path} is trusted now")
 
 
-def _list(ctx, proj, name):
+def _list_outputs(ctx, proj, command, built_only):
+    """The variants of a command with an output, with the state of each: built (time, size) or not."""
+    rows = []
+    for variant in proj.variants[command.variant].values():
+        path = project.output_path(proj, command, variant)
+        built = os.path.lexists(path)
+        if built_only and not built:
+            continue
+        rows.append({"name": variant.name, "help": variant.help,
+                     "built": _time(path.lstat().st_mtime) if built else None,
+                     "size": _size(path) if built else None})
+    states = [f"built {r['built']}  {_mib(r['size'])}" if r["built"] else "-" for r in rows]
+    width = max((len(r["name"]) for r in rows), default=0)
+    state_width = max((len(s) for s in states), default=0)
+    text = "\n".join(f"{r['name']:<{width}}  {s:<{state_width}}  {r['help']}".rstrip() for r, s in zip(rows, states))
+    ctx.emit(rows, text or f"nothing built for '{command.name}'")
+
+
+def _list(ctx, proj, name, built_only=False):
     if name is None:
         rows = [{"name": c.name, "help": c.help, "variant": c.variant} for c in proj.commands.values()]
         width = max((len(r["name"]) for r in rows), default=0)
@@ -125,12 +149,65 @@ def _list(ctx, proj, name):
         ctx.emit(rows, text)
         return
     command = _command(proj, name)
+    if built_only and command.output is None:
+        raise UsageError(f"command '{name}' has no output, so nothing is built by it (--built)")
     if command.variant is None:
         ctx.emit([], f"command '{name}' takes no variant")
+        return
+    if command.output is not None and command.needs is None:
+        _list_outputs(ctx, proj, command, built_only)
+        return
+    if command.needs is not None:
+        rows = [{"name": v.name, "help": v.help, "made": _time(made)} for v, made in project.ready(proj, command)]
+        width = max((len(r["name"]) for r in rows), default=0)
+        text = "\n".join(f"{r['name']:<{width}}  made {r['made']}  {r['help']}".rstrip() for r in rows)
+        ctx.emit(rows, text or f"nothing ready for '{name}': it needs {command.needs}")
         return
     rows = [{"name": v.name, "help": v.help} for v in proj.variants[command.variant].values()]
     width = max(len(r["name"]) for r in rows)
     ctx.emit(rows, "\n".join(f"{r['name']:<{width}}  {r['help']}" for r in rows))
+
+
+def _time(timestamp):
+    return datetime.fromtimestamp(timestamp).strftime("%Y-%m-%d %H:%M")
+
+
+def _shown(proj, path):
+    """A path for the screen: relative to workdir when it is inside."""
+    return str(path.relative_to(proj.workdir)) if proj.workdir in path.parents else str(path)
+
+
+def _maker_hint(proj, path):
+    """The command whose output holds this path, as a hint how to make it."""
+    for command in proj.commands.values():
+        variants = proj.variants[command.variant].values() if command.variant else (None,)
+        for variant in variants:
+            output = project.output_path(proj, command, variant)
+            if output is not None and (output == path or output in path.parents):
+                return f"; make it with: familiar run {command.name}{' ' + variant.name if variant else ''}"
+    return ""
+
+
+def _variant_for(proj, command, name):
+    """The variant of a run; for a command with needs and no variant given: the only one ready, or a choice."""
+    if name or command.variant is None or command.needs is None:
+        return project.choose_variant(proj, command, name)
+    found = project.ready(proj, command)
+    if not found:
+        raise UsageError(f"nothing ready for '{command.name}': it needs {command.needs}")
+    if len(found) == 1:
+        print(f"familiar: {command.name}: {found[0][0].name} (the only one ready)", file=sys.stderr)
+        return found[0][0]
+    options = [f"{v.name}  made {_time(made)}" for v, made in found]
+    index = ask.choose(f"Which one for '{command.name}'?", options,
+                       f"give it: familiar run {command.name} VARIANT")
+    return found[index][0]
+
+
+def _check_needs(proj, command, variant):
+    path = project.needs_path(proj, command, variant)
+    if path is not None and not path.is_file():
+        raise UsageError(f"{_shown(proj, path)} does not exist{_maker_hint(proj, path)}")
 
 
 def _command(proj, name):
@@ -169,11 +246,13 @@ def warn_long_save(ctx, save_path, duration, endless):
 
 def run(ctx, args):
     proj = _need_project(ctx)
-    if args.list or args.name is None:
-        _list(ctx, proj, args.name)
+    if args.built and args.name is None:
+        raise UsageError("--built needs a command: familiar run COMMAND --built")
+    if args.list or args.built or args.name is None:
+        _list(ctx, proj, args.name, args.built)
         return
     command = _command(proj, args.name)
-    variant = project.choose_variant(proj, command, args.variant)
+    variant = _variant_for(proj, command, args.variant)
     steps = project.resolve(proj, command, variant)
     label = " ".join(p for p in (command.name, variant.name if variant else None) if p)
     if args.dry_run:
@@ -185,6 +264,7 @@ def run(ctx, args):
     duration = runner.parse_duration(args.duration) if args.duration is not None else None
     if not proj.workdir.is_dir():
         raise ConfigError(f"{proj.path}: workdir {proj.workdir} is not a folder")
+    _check_needs(proj, command, variant)
     _ensure_trusted(ctx, proj, args.yes)
     save = None
     if args.save is not None:
@@ -217,6 +297,126 @@ def run(ctx, args):
         return EXIT_INTERRUPTED
     ctx.log.info("run: %s: done", label)
 
+
+
+# --- outputs ----------------------------------------------------------------------------------------------------
+
+def _size(path):
+    if path.is_symlink() or not path.is_dir():
+        return path.lstat().st_size
+    total = 0
+    for folder, _, files in os.walk(path):  # does not follow links
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(folder, name)).st_size
+            except OSError:
+                pass
+    return total
+
+
+def _mib(size):
+    return f"{size / 2**20:.1f} MiB"
+
+
+def _outputs(proj, command, variants=None):
+    """Rows of the outputs of one command that exist; variants: only these (names)."""
+    if command.variant:
+        chosen = proj.variants[command.variant]
+        variants = [chosen[n] for n in variants] if variants else list(chosen.values())
+    else:
+        variants = [None]
+    rows = []
+    for variant in variants:
+        path = project.output_path(proj, command, variant)
+        if os.path.lexists(path):
+            rows.append({"command": command.name, "variant": variant.name if variant else None, "path": path,
+                         "size": _size(path), "modified": _time(path.lstat().st_mtime)})
+    return rows
+
+
+def _output_line(proj, row):
+    label = f"{row['command']} {row['variant'] or ''}".rstrip()
+    return f"{label}  {_shown(proj, row['path'])}  {_mib(row['size'])}  modified {row['modified']}"
+
+
+def _with_output(proj, name):
+    command = _command(proj, name)
+    if command.output is None:
+        raise UsageError(f"command '{name}' has no output (output = \"...\" in {proj.path.name})")
+    return command
+
+
+def _json_rows(rows):
+    return [dict(r, path=str(r["path"])) for r in rows]
+
+
+def output_list(ctx, args):
+    proj = _need_project(ctx)
+    commands = [_with_output(proj, args.command)] if args.command else [
+        c for c in proj.commands.values() if c.output is not None]
+    rows = [row for c in commands for row in _outputs(proj, c)]
+    ctx.emit(_json_rows(rows), "\n".join(_output_line(proj, r) for r in rows) or "no outputs")
+
+
+def _to_remove(proj, args):
+    if args.all and args.variants:
+        raise UsageError("give the variants, or --all, not both")
+    if args.command is None:
+        if not args.all:
+            raise UsageError("give a COMMAND, or --all for the outputs of every command")
+        return [row for c in proj.commands.values() if c.output is not None for row in _outputs(proj, c)]
+    command = _with_output(proj, args.command)
+    if args.variants:
+        if command.variant is None:
+            raise UsageError(f"command '{command.name}' takes no variant")
+        for name in args.variants:
+            project.choose_variant(proj, command, name)  # an unknown name is an error
+        rows = _outputs(proj, command, args.variants)
+        missing = set(args.variants) - {r["variant"] for r in rows}
+        for name in sorted(missing):
+            print(f"familiar: {command.name} {name}: no output, nothing to remove", file=sys.stderr)
+        return rows
+    if command.variant is not None and not args.all:
+        raise UsageError(f"give the variants of '{command.name}' to remove, or --all; "
+                         f"see: familiar output list {command.name}")
+    return _outputs(proj, command)
+
+
+def output_remove(ctx, args):
+    proj = _need_project(ctx)
+    rows = _to_remove(proj, args)
+    if not rows:
+        ctx.emit([], "nothing to remove")
+        return
+    total = sum(r["size"] for r in rows)
+    listing = "\n".join(_output_line(proj, r) for r in rows)
+    if args.dry_run:
+        ctx.emit(_json_rows(rows), f"{listing}\nwould remove {len(rows)} folder(s), {_mib(total)}")
+        return
+    _ensure_trusted(ctx, proj, args.yes)
+    real = dataclasses.replace(proj, builds=proj.builds.resolve())  # links in the way are followed for the check
+    for row in rows:
+        path = row["path"]
+        problem = project.output_problem(real, path.parent.resolve() / path.name)
+        if problem:
+            raise ConfigError(f"{_shown(proj, path)}: an output {problem}: nothing was removed")
+    print(listing, file=sys.stderr)
+    question = f"Remove these {len(rows)} folder(s) ({_mib(total)})? This cannot be undone."
+    if not ask.confirm(question, args.yes):
+        ctx.log.info("outputs not removed (the user said no)")
+        raise FamiliarError("nothing was removed")
+    for row in rows:
+        path = row["path"]
+        try:
+            if path.is_symlink() or not path.is_dir():
+                path.unlink()  # a link: only the link goes, not what it points to
+            else:
+                shutil.rmtree(path)
+        except OSError as e:
+            raise FamiliarError(f"{_shown(proj, path)}: cannot be removed ({e.strerror})") from None
+    names = ", ".join(f"{r['command']} {r['variant'] or ''}".rstrip() for r in rows)
+    ctx.log.info("outputs removed: %s (%d folder(s), %s)", names, len(rows), _mib(total))
+    ctx.emit(_json_rows(rows), f"removed {len(rows)} folder(s), {_mib(total)}")
 
 
 # --- boards -----------------------------------------------------------------------------------------------------
@@ -454,12 +654,23 @@ COMMANDS = (
     Command("run", "run a command of the project configuration", run, (
         Param("name", "the command; without it: the list of commands", optional=True, metavar="COMMAND"),
         Param("variant", "the variant, for a command that needs one", optional=True, metavar="VARIANT"),
-        Param("--list", "list the commands, or the variants of COMMAND", type=bool),
+        Param("--list", "list the commands, or the variants of COMMAND (with an output: built or not)", type=bool),
+        Param("--built", "list only the variants of COMMAND that are built", type=bool),
         Param("--dry-run", "show what would run, run nothing", type=bool),
         Param("--save", "also save the output, each line with the time of the computer; without FILE: a new file "
               "in ~/.local/share/familiar/<profile>/", optional=True, metavar="FILE"),
         Param("--duration", "stop after this time: 30s, 15m, 2h, 2d", metavar="TIME"),
         Param("--yes", "trust a new or changed configuration without asking (for scripts)", type=bool),
+    )),
+    Command("output list", "the outputs of the project's commands that exist: folder, size, time", output_list, (
+        Param("command", "only the outputs of this command", optional=True, metavar="COMMAND"),
+    )),
+    Command("output remove", "remove outputs: some variants of a command, all of a command, or all", output_remove, (
+        Param("command", "the command whose outputs go", optional=True, metavar="COMMAND"),
+        Param("variants", "its variants to remove", many=True, metavar="VARIANT"),
+        Param("--all", "all the outputs of COMMAND; without COMMAND: of every command", type=bool),
+        Param("--dry-run", "show what would be removed, remove nothing", type=bool),
+        Param("--yes", "remove without asking (for scripts)", type=bool),
     )),
     Command("board list", "the connected boards: their names, roles and types", board_list, (
         Param("--all", "also the boards of the collection that are not connected", type=bool),

@@ -9,6 +9,7 @@ A profile is ~/.config/familiar/profiles/<name>.toml:
     [profile]
     project = "/path/to/the/project"      # optional: the profile is chosen by itself in this folder
     config = "/path/to/the/config.toml"   # optional: the project's configuration file, any name
+    builds = "/mnt/ssd/builds"            # optional: where builds go, instead of builds of the project
 
     [roles]                                # the roles of the boards in this project (familiar board role)
     nexus-desk = "nexus"

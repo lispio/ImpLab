@@ -31,6 +31,7 @@ class Param:
     default: object = None
     required: bool = False  # options only
     optional: bool = False  # positional: may be left out; option: its value may be left out (then "")
+    many: bool = False  # positional: any number of values, also none (a list)
     metavar: str | None = None
 
 
@@ -46,7 +47,7 @@ class Command:
 def _add_param(parser, param):
     if not param.name.startswith("--"):
         parser.add_argument(param.name, help=param.help, type=param.type, choices=param.choices,
-                            metavar=param.metavar, nargs="?" if param.optional else None,
+                            metavar=param.metavar, nargs="*" if param.many else "?" if param.optional else None,
                             default=param.default)
     elif param.type is bool:
         parser.add_argument(param.name, help=param.help, action="store_true")

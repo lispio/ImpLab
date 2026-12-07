@@ -82,7 +82,8 @@ def open_context(args, environ=None, cwd=None):
     name, chosen_by = profiles.select(args.profile, environ, cwd, user)
     profile_data = profiles.load(name)
     project_path = _project_path(args.config, profile_data, cwd)
-    project_def = project.load(project_path) if project_path else None
+    builds = profile_data.get("profile", {}).get("builds")
+    project_def = project.load(project_path, builds) if project_path else None
     max_kib, backups = _log_settings(user, user_path)
     warn_after = _warn_after(user, user_path)
     logger = log.open_log(name, max_kib, backups, args.debug)

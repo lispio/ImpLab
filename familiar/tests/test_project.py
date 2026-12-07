@@ -154,3 +154,82 @@ def test_project_table_is_checked(home):
 def test_show_quotes_like_a_shell():
     assert project.show(["echo", "a b", "$x"]) == "echo 'a b' '$x'"
     assert project.show("ls | wc -l") == "ls | wc -l"
+
+
+BUILDS = HEAD + """
+[project]
+workdir = ".."
+
+[[variants.app]]
+name = "small"
+path = "app/small"
+
+[[variants.app]]
+name = "big"
+path = "app/big"
+
+[[commands]]
+name = "build"
+variant = "app"
+output = "{builds}/{app.name}"
+run = ["make", "-C", "{project}/{app.path}", "O={builds}/{app.name}"]
+
+[[commands]]
+name = "flash"
+variant = "app"
+needs = "{builds}/{app.name}/image.bin"
+run = ["flasher", "{builds}/{app.name}/image.bin"]
+"""
+
+
+def test_builds_default_project_and_profile(home):
+    proj = load(home, BUILDS)
+    assert (proj.builds, proj.builds_from) == (home / "build", "default")
+    proj = load(home, BUILDS.replace('workdir = ".."', 'workdir = ".."\nbuilds = "out"'))
+    assert (proj.builds, proj.builds_from) == (home / "out", "project")
+    proj = project.load(home / "lab" / "familiar.toml", str(home / "ssd"))
+    assert (proj.builds, proj.builds_from) == (home / "ssd", "profile")
+    build = proj.commands["build"]
+    assert project.resolve(proj, build, proj.variants["app"]["big"])[0][-1] == f"O={home / 'ssd'}/big"
+    assert project.output_path(proj, build, proj.variants["app"]["big"]) == home / "ssd" / "big"
+
+
+def test_builds_must_not_hold_the_home_folder(home, monkeypatch):
+    monkeypatch.setenv("HOME", str(home))
+    load(home, BUILDS)
+    with pytest.raises(ConfigError, match="builds in the profile: .* holds your home folder"):
+        project.load(home / "lab" / "familiar.toml", "/")
+    assert "holds your home folder" in error_of(home, BUILDS.replace('workdir = ".."', 'workdir = ".."\nbuilds = "."'))
+
+
+@pytest.mark.parametrize("output, problem", [
+    ("{builds}", "inside workdir or builds (not one of them itself)"),
+    ("{workdir}", "inside workdir or builds (not one of them itself)"),
+    ("/tmp/elsewhere", "inside workdir or builds"),
+    ("{builds}/../..", "inside workdir or builds"),
+    ("{project}", "must not hold the project folder"),
+])
+def test_an_output_is_checked_when_the_file_is_read(home, output, problem):
+    text = BUILDS.replace('output = "{builds}/{app.name}"', f'output = "{output}"')
+    assert problem in error_of(home, text)
+
+
+def test_an_output_with_a_variant_is_checked_for_every_variant(home):
+    text = BUILDS.replace('path = "app/big"', 'path = "app/big"\ndir = ".."').replace(
+        'path = "app/small"', 'path = "app/small"\ndir = "small"').replace(
+        'output = "{builds}/{app.name}"', 'output = "{builds}/{app.dir}"')
+    assert "output {builds}/{app.dir} (big) must be a folder inside workdir or builds" in error_of(home, text)
+
+
+def test_ready_variants_are_the_ones_with_their_needs_file(home):
+    proj = load(home, BUILDS)
+    flash = proj.commands["flash"]
+    assert project.ready(proj, flash) == []
+    (home / "build" / "big").mkdir(parents=True)
+    (home / "build" / "big" / "image.bin").write_text("x")
+    assert [v.name for v, made in project.ready(proj, flash)] == ["big"]
+    assert project.needs_path(proj, flash, proj.variants["app"]["small"]) == home / "build" / "small" / "image.bin"
+
+
+def test_unknown_value_in_output_or_needs(home):
+    assert "unknown value {build}" in error_of(home, BUILDS.replace("{builds}/{app.name}/image.bin", "{build}/x"))

@@ -44,3 +44,16 @@ def test_confirm_without_a_terminal_needs_yes():
     with pytest.raises(UsageError, match="run it in a terminal, or add --yes"):
         ask.confirm("Trust it?", stdin=io.StringIO("y\n"))
     assert ask.confirm("Trust it?", yes=True, stdin=io.StringIO())
+
+
+def test_choose_in_a_terminal_asks_until_the_answer_is_a_number_of_the_list():
+    err = io.StringIO()
+    assert ask.choose("Which one?", ["a", "b"], "give it", stdin=Terminal("x\n3\n2\n"), stderr=err) == 1
+    assert "  1) a\n  2) b\n" in err.getvalue()
+    with pytest.raises(UsageError, match="no answer"):
+        ask.choose("Which one?", ["a"], "give it", stdin=Terminal(""), stderr=io.StringIO())
+
+
+def test_choose_without_a_terminal_says_how_to_give_the_answer():
+    with pytest.raises(UsageError, match="Which one\\? needs your answer: run it in a terminal, or give it"):
+        ask.choose("Which one?", ["a", "b"], "give it", stdin=io.StringIO())

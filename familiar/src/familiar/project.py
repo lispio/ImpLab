@@ -6,6 +6,8 @@
 
     [project]
     workdir = ".."                     # where the commands run, relative to this file (default: its folder)
+    builds = "build"                   # where builds go, relative to workdir (default: "build"); a profile
+                                       # may put them elsewhere: builds in [profile]
 
     [[variants.app]]                   # a set of variants named "app"; the user picks one by its name
     name = "nexus-web"
@@ -29,14 +31,24 @@
     run = ["tail", "-f", "{workdir}/app.log"]
     endless = true                     # it never ends by itself: --save without --duration gets a warning
 
+    [[commands]]
+    name = "flash"
+    variant = "app"
+    needs = "{builds}/{app.name}/zephyr/zephyr.bin"   # the file it needs: a variant without it is not offered
+    run = ["west", "flash", "-d", "{builds}/{app.name}"]
+
+The output of a command (output = "{builds}/{app.name}") is the folder it makes: familiar output list shows the
+ones that exist, familiar output remove removes them. An output must be inside workdir or builds (never one of
+them itself), and must not hold the project folder or your home folder: else the file is not valid.
+
 A command is a list of arguments (run), or several such lists run one after another (steps), stopping at the
 first one that fails. No shell is involved, so a value with spaces or special characters is passed as it is.
 shell = true makes run a string (and steps strings) given to /bin/sh, for what needs a shell (pipes, $(...)).
 
-Values in the arguments: {project} (the folder of this file), {workdir}, {cpus} and {cpus_half} (CPU cores, and
-half of them, at least 1), and the keys of the chosen variant ({app.name}, {app.path}, ...). {{ and }} are a
-literal brace. Every value a command uses is checked when the file is read: a key missing in one of the variants
-is an error then, not when the command runs.
+Values in the arguments: {project} (the folder of this file), {workdir}, {builds}, {cpus} and {cpus_half} (CPU
+cores, and half of them, at least 1), and the keys of the chosen variant ({app.name}, {app.path}, ...). {{ and }}
+are a literal brace. Every value a command uses is checked when the file is read: a key missing in one of the
+variants is an error then, not when the command runs.
 
 A project may also bring board types ([[types]], as in familiar.boards) and the roles its boards may have:
 
@@ -59,9 +71,10 @@ from .errors import ConfigError, UsageError
 
 NAME = re.compile(r"[A-Za-z0-9_-]+")
 KEY = re.compile(r"[a-z][a-z0-9_]*")
-BUILTINS = ("project", "workdir", "cpus", "cpus_half")
-_COMMAND_KEYS = ("name", "help", "variant", "run", "steps", "shell", "low_priority", "endless")
-_PROJECT_KEYS = {"workdir": str}
+BUILTINS = ("project", "workdir", "builds", "cpus", "cpus_half")
+BUILDS = "build"
+_COMMAND_KEYS = ("name", "help", "variant", "run", "steps", "shell", "low_priority", "endless", "output", "needs")
+_PROJECT_KEYS = {"workdir": str, "builds": str}
 
 
 @dataclass(frozen=True)
@@ -80,6 +93,8 @@ class CommandDef:
     shell: bool
     low_priority: bool
     endless: bool  # never ends by itself (a monitor, tail -f)
+    output: str | None = None  # template: the folder it makes
+    needs: str | None = None  # template: a file that must exist before it runs
 
 
 @dataclass(frozen=True)
@@ -91,6 +106,8 @@ class Project:
     commands: dict  # command name -> CommandDef
     types: dict  # board type name -> boards.BoardType
     roles: dict  # role name -> help; empty: any role name
+    builds: Path = None  # where builds go
+    builds_from: str = "default"  # "profile", "project" or "default"
 
 
 def _fail(path, where, message):
@@ -145,6 +162,7 @@ def _steps(path, where, entry, shell):
 def _templates(command):
     for step in command.steps:
         yield from ([step] if command.shell else step)
+    yield from (t for t in (command.output, command.needs) if t)
 
 
 def _commands(path, data, sets):
@@ -161,7 +179,7 @@ def _commands(path, data, sets):
         for key in entry:
             if key not in _COMMAND_KEYS:
                 _fail(path, where, f"unknown key '{key}' (allowed: {', '.join(sorted(_COMMAND_KEYS))})")
-        for key in ("help", "variant"):
+        for key in ("help", "variant", "output", "needs"):
             if key in entry and not isinstance(entry[key], str):
                 _fail(path, where, f"{key} must be a string")
         for key in ("shell", "low_priority", "endless"):
@@ -172,7 +190,8 @@ def _commands(path, data, sets):
             _fail(path, where, f"no set of variants '{variant}' (see [[variants.{variant}]])")
         shell = entry.get("shell", False)
         command = CommandDef(name, entry.get("help", ""), variant, _steps(path, where, entry, shell), shell,
-                             entry.get("low_priority", False), entry.get("endless", False))
+                             entry.get("low_priority", False), entry.get("endless", False), entry.get("output"),
+                             entry.get("needs"))
         for template in _templates(command):
             for key in placeholders(template):
                 set_name, _, field = key.partition(".")
@@ -190,8 +209,49 @@ def _commands(path, data, sets):
     return commands
 
 
-def build(data, path):
-    """The Project of a configuration file already checked by familiar.config."""
+def _holds_home(folder):
+    home = Path.home()
+    return folder == Path("/") or folder == home or folder in home.parents
+
+
+def _builds(path, settings, workdir, override):
+    """(the builds folder, where it was set): [profile] builds, else [project] builds, else "build"."""
+    if override:
+        folder, source = Path(os.path.normpath(workdir / Path(override).expanduser())), "profile"
+    elif "builds" in settings:
+        folder, source = Path(os.path.normpath(workdir / settings["builds"])), "project"
+    else:
+        folder, source = workdir / BUILDS, "default"
+    if _holds_home(folder):
+        where = "builds in the profile" if source == "profile" else "[project] builds"
+        _fail(path, where, f"{folder} is / or holds your home folder: give a folder for the builds only")
+    return folder, source
+
+
+def output_problem(project, folder):
+    """Why a folder may not be an output (None if it may): checked when the file is read and again on removal."""
+    roots = (project.workdir, project.builds)
+    if folder in roots or not any(root in folder.parents for root in roots):
+        return "must be a folder inside workdir or builds (not one of them itself)"
+    if folder == project.folder or folder in project.folder.parents or _holds_home(folder):
+        return "must not hold the project folder or your home folder"
+    return None
+
+
+def _check_outputs(project):
+    for command in project.commands.values():
+        if command.output is None:
+            continue
+        variants = project.variants[command.variant].values() if command.variant else (None,)
+        for variant in variants:
+            problem = output_problem(project, output_path(project, command, variant))
+            if problem:
+                which = f" ({variant.name})" if variant else ""
+                _fail(project.path, f"command '{command.name}'", f"output {command.output}{which} {problem}")
+
+
+def build(data, path, builds=None):
+    """The Project of a configuration file already checked by familiar.config; builds: [profile] builds."""
     path = Path(path).resolve()
     folder = path.parent
     settings = data.get("project", {})
@@ -203,21 +263,24 @@ def build(data, path):
         if not isinstance(value, _PROJECT_KEYS[key]):
             _fail(path, "[project]", f"{key} must be a string")
     workdir = (folder / settings.get("workdir", ".")).resolve()
+    builds_folder, builds_from = _builds(path, settings, workdir, builds)
     sets = _variants(path, data.get("variants", {}))
     commands = _commands(path, data.get("commands", []), sets)
     types = boards.parse_types(path, data.get("types", []), "project")
     roles = boards.parse_roles(path, data.get("roles", []))
-    return Project(path, folder, workdir, sets, commands, types, roles)
+    project = Project(path, folder, workdir, sets, commands, types, roles, builds_folder, builds_from)
+    _check_outputs(project)
+    return project
 
 
-def load(path):
-    return build(config.load(path, "project"), path)
+def load(path, builds=None):
+    return build(config.load(path, "project"), path, builds)
 
 
 def values_for(project, command, variant=None):
     cpus = os.cpu_count() or 1
-    values = {"project": str(project.folder), "workdir": str(project.workdir), "cpus": str(cpus),
-              "cpus_half": str(max(1, cpus // 2))}
+    values = {"project": str(project.folder), "workdir": str(project.workdir), "builds": str(project.builds),
+              "cpus": str(cpus), "cpus_half": str(max(1, cpus // 2))}
     if variant is not None:
         values.update({f"{command.variant}.{k}": v for k, v in variant.values.items()})
     return values
@@ -244,6 +307,31 @@ def resolve(project, command, variant=None):
     if command.shell:
         return [expand(step, values) for step in command.steps]
     return [[expand(argument, values) for argument in step] for step in command.steps]
+
+
+def _path(project, command, variant, template):
+    path = Path(expand(template, values_for(project, command, variant))).expanduser()
+    return Path(os.path.normpath(project.workdir / path))
+
+
+def output_path(project, command, variant=None):
+    """The output folder of a command (and variant), absolute; None if the command has no output."""
+    return None if command.output is None else _path(project, command, variant, command.output)
+
+
+def needs_path(project, command, variant=None):
+    return None if command.needs is None else _path(project, command, variant, command.needs)
+
+
+def ready(project, command):
+    """The variants (None for a command without variants) whose needs file exists: [(variant, its mtime)]."""
+    variants = project.variants[command.variant].values() if command.variant else (None,)
+    found = []
+    for variant in variants:
+        path = needs_path(project, command, variant)
+        if path is not None and path.is_file():
+            found.append((variant, path.stat().st_mtime))
+    return found
 
 
 def show(step):

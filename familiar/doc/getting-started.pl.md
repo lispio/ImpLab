@@ -138,8 +138,8 @@ Pokazuje jeden profil: jego plik, katalog projektu i plik konfiguracji. Bez `NAZ
 ### `familiar config check`
 
 Sprawdza każdy plik konfiguracji, którego używa uruchomienie, i pokazuje, które to pliki: profil i dlaczego został
-wybrany, plik profilu, konfigurację użytkownika, konfigurację projektu i to, czy jej ufasz
-([zaufanie](#zaufanie)). Kod 0: wszystkie poprawne.
+wybrany, plik profilu, konfigurację użytkownika, konfigurację projektu, to, czy jej ufasz ([zaufanie](#zaufanie)),
+i gdzie trafiają buildy ([buildy](#buildy-i-inne-wyniki)). Kod 0: wszystkie poprawne.
 
 ### `familiar config trust [--yes]`
 
@@ -154,8 +154,9 @@ lista poleceń.
 | Parametr | Znaczenie |
 |---|---|
 | `POLECENIE` | Polecenie, po jego `name` w konfiguracji projektu. |
-| `WARIANT` | Wariant, dla polecenia, które go wymaga, np. `familiar run build nexus-web`. |
-| `--list` | Lista poleceń; z `POLECENIE`: lista jego wariantów. |
+| `WARIANT` | Wariant, dla polecenia, które go wymaga, np. `familiar run build nexus-web`. Przy poleceniu z `needs` można go pominąć, gdy gotowy jest jeden wariant; gdy kilka, familiar pyta ([buildy](#buildy-i-inne-wyniki)). |
+| `--list` | Lista poleceń; z `POLECENIE`: lista jego wariantów, a dla polecenia z `output` także to, które są zbudowane (czas, rozmiar). |
+| `--built` | Tylko zbudowane warianty `POLECENIE`, np. `familiar run build --built`. |
 | `--dry-run` | Pokazuje kroki z wstawionymi wartościami i katalog, w którym ruszą; nic nie uruchamia. |
 | `--save [PLIK]` | Zapisuje też wyjście, każdą linię z czasem komputera ([zapisywanie](#zapisywanie-wyjścia)). |
 | `--duration CZAS` | Zatrzymuje polecenie po tym czasie: `30s`, `15m`, `2h`, `2d`. |
@@ -163,6 +164,20 @@ lista poleceń.
 
 Opcje z wartością podaje się po `POLECENIE` i `WARIANT`: `familiar run monitor --save`, a nie
 `familiar run --save monitor` (tam `monitor` byłby nazwą pliku).
+
+### `familiar output list [POLECENIE]`, `familiar output remove ...`
+
+Katalogi tworzone przez polecenia projektu, np. buildy ([buildy](#buildy-i-inne-wyniki)).
+
+| Polecenie | Co robi |
+|---|---|
+| `output list [POLECENIE]` | Istniejące wyniki: polecenie, wariant, katalog, rozmiar, czas ostatniej zmiany. |
+| `output remove POLECENIE WARIANT...` | Usuwa wyniki tych wariantów, np. `familiar output remove build nexus-web il-th1`. |
+| `output remove POLECENIE [--all]` | Wszystkie wyniki polecenia (`--all` jest potrzebne, gdy ma warianty). |
+| `output remove --all` | Wyniki wszystkich poleceń. |
+
+`output remove` pokazuje, co zostanie usunięte, i najpierw pyta; `--yes` dla skryptów, `--dry-run` pokazuje i nic
+nie usuwa.
 
 ### `familiar board ...`
 
@@ -190,6 +205,7 @@ format = "v1"
 [profile]
 project = "/home/ty/src/moj-projekt"           # opcjonalnie
 config = "/home/ty/konf/moj-projekt.toml"      # opcjonalnie
+builds = "/mnt/ssd/moj-projekt-buildy"         # opcjonalnie: gdzie trafiają buildy ([buildy](#buildy-i-inne-wyniki))
 
 [roles]                                        # zapisuje familiar board role
 nexus-desk = "nexus"
@@ -275,6 +291,7 @@ format = "v1"
 
 [project]
 workdir = ".."        # gdzie ruszają polecenia, względem tego pliku; domyślnie: katalog tego pliku
+builds = "build"      # gdzie trafiają buildy, względem workdir; domyślnie: "build"
 
 [[variants.app]]      # zestaw wariantów o nazwie app
 name = "small"        # nazwa, którą podajesz familiar run
@@ -289,7 +306,8 @@ path = "app/big"
 name = "build"
 help = "build an application"
 variant = "app"       # polecenie wymaga wariantu z zestawu app
-run = ["west", "build", "-d", "build/{app.name}", "{project}/{app.path}"]
+output = "{builds}/{app.name}"    # katalog, który tworzy
+run = ["west", "build", "-d", "{builds}/{app.name}", "{project}/{app.path}"]
 
 [[commands]]
 name = "test"
@@ -307,7 +325,8 @@ shell = true
 run = "cat {workdir}/logs/*.log | wc -l"
 ```
 
-`familiar run build big` uruchamia `west build -d build/big /home/ty/src/lab/app/big` w katalogu `workdir`.
+`familiar run build big` uruchamia `west build -d /home/ty/src/build/big /home/ty/src/lab/app/big` w katalogu
+`workdir` (`/home/ty/src`).
 
 | Klucz polecenia | Znaczenie |
 |---|---|
@@ -316,6 +335,8 @@ run = "cat {workdir}/logs/*.log | wc -l"
 | `run` | Jeden krok: lista argumentów, najpierw program. |
 | `steps` | Kilka kroków, uruchamianych po kolei; pierwszy nieudany kończy polecenie. Podaj `run` albo `steps`. |
 | `variant` | Zestaw wariantów, którego wymaga polecenie; `familiar run POLECENIE WARIANT`. |
+| `output` | Katalog, który tworzy polecenie, np. `"{builds}/{app.name}"` ([buildy](#buildy-i-inne-wyniki)). |
+| `needs` | Plik, który musi istnieć, zanim polecenie ruszy, np. obraz do wgrania. |
 | `low_priority` | `true`: uruchamia z najniższym priorytetem CPU. |
 | `endless` | `true`: polecenie samo się nie kończy (monitor, `tail -f`); dla ostrzeżenia przy zapisie. |
 | `shell` | `true`: `run` to napis (`steps` lista napisów) dla `/bin/sh`, dla tego, co wymaga powłoki: potoków, `*`, `$(...)`. |
@@ -330,12 +351,64 @@ potrzebne, i sam ujmuj tam wartości w cudzysłowy.
 |---|---|
 | `{project}` | Katalog pliku konfiguracji. |
 | `{workdir}` | Katalog, w którym ruszają polecenia. |
+| `{builds}` | Katalog na buildy ([buildy](#buildy-i-inne-wyniki)). |
 | `{cpus}`, `{cpus_half}` | Liczba rdzeni CPU i jej połowa (co najmniej 1). |
 | `{ZESTAW.KLUCZ}` | Klucz wybranego wariantu, np. `{app.path}`, `{app.name}`. |
 | `{{`, `}}` | Same nawiasy klamrowe. |
 
 Każda wartość jest sprawdzana przy czytaniu pliku: nieznana wartość albo klucz, którego brakuje w którymś
 wariancie, to błąd od razu (kod 3), a nie w połowie długiego uruchomienia.
+
+### Buildy i inne wyniki
+
+**Gdzie trafiają buildy.** `{builds}` to jedno miejsce na buildy projektu, więc polecenia go nie powtarzają:
+
+1. `builds` w `[profile]`: twoje własne miejsce, poza repozytorium, np. inny dysk (bezwzględnie albo względem
+   `workdir`);
+2. `builds` w `[project]` konfiguracji projektu, względem `workdir`;
+3. `build` w `workdir`.
+
+`familiar config check` pokazuje ten katalog i skąd się wziął. Katalog, który jest `/` albo zawiera twój katalog
+domowy, jest odrzucany.
+
+**Wyniki.** `output` mówi, jaki katalog tworzy polecenie, dla każdego wariantu osobno. Gdy każdy wariant ma własny
+katalog builda, wszystkie mogą być gotowe naraz:
+
+```sh
+familiar run build big
+familiar run build small
+familiar output list
+#  build small  build/small  412.3 MiB  modified 2026-12-07 10:42
+#  build big    build/big    298.0 MiB  modified 2026-12-07 10:51
+familiar output remove build small     # jeden wariant; kilka: build small big; wszystkie z build: build --all
+```
+
+Sama lista buildów: `familiar run build --list` pokazuje każdy wariant ze stanem, `familiar run build --built`
+tylko zbudowane.
+`familiar output list` służy do wszystkich wyników wszystkich poleceń, np. przy sprzątaniu.
+
+familiar usuwa tylko katalogi opisane w `output` i tylko po odpowiedzi `y`. Wynik musi leżeć wewnątrz `workdir`
+albo katalogu buildów, nigdy nie może być jednym z nich, i nie może zawierać katalogu projektu ani twojego
+katalogu domowego: inaczej konfiguracja jest odrzucana już przy czytaniu. Dowiązanie jest usuwane, ale nie to, na
+co wskazuje; dowiązanie po drodze, które wyprowadza poza te katalogi, jest odrzucane. Sam katalog buildów może być
+dowiązaniem, np. do innego dysku.
+
+**Wymagany plik.** `needs` wskazuje plik, którego polecenie potrzebuje, np. obraz z builda:
+
+```toml
+[[commands]]
+name = "flash"
+variant = "app"
+needs = "{builds}/{app.name}/zephyr/zephyr.bin"
+run = ["west", "flash", "-d", "{builds}/{app.name}"]
+```
+
+- `familiar run flash --list` pokazuje tylko warianty, których plik istnieje, z jego czasem: buildy gotowe do
+  wgrania.
+- `familiar run flash` bez wariantu bierze jedyny gotowy (i mówi który) albo pyta, który, gdy gotowych jest kilka.
+  Bez terminala podaj wariant.
+- Brak pliku zatrzymuje uruchomienie, zanim cokolwiek ruszy, z podpowiedzią: `build/small/zephyr/zephyr.bin does
+  not exist; make it with: familiar run build small`.
 
 ### Zaufanie
 
@@ -514,7 +587,9 @@ jako jedna linia zaczynająca się od `familiar:`.
   "profile_file": "/home/ty/.config/familiar/profiles/lab.toml",
   "user_config": null,
   "project_config": "/home/ty/src/moj-projekt/familiar.toml",
-  "project_trusted": true
+  "project_trusted": true,
+  "builds": "/home/ty/src/moj-projekt/build",
+  "builds_from": "default"
 }
 ```
 
@@ -539,6 +614,9 @@ jako jedna linia zaczynająca się od `familiar:`.
 | `does not present itself` | Odczytaj jej identyfikator i podaj go w `--id` ([dodawanie płytek](#dodawanie-płytek)). |
 | `type 'x' is defined in ... too` | Ta sama nazwa typu w twoich typach płytek i w projekcie: zmień nazwę swojego. |
 | `no role 'x' in familiar.toml` | Projekt wymienia swoje role: wybierz jedną z nich. |
+| `... does not exist; make it with: ...` | Brakuje pliku, którego potrzebuje polecenie: uruchom polecenie z podpowiedzi. |
+| `nothing ready for 'x'` | Żaden wariant polecenia nie ma jeszcze pliku z `needs`: najpierw zbuduj któryś. |
+| `output ... must be a folder inside workdir or builds` | Popraw `output` w konfiguracji projektu: familiar usuwa tylko katalogi wewnątrz tych dwóch. |
 
 ## 13. Testy
 

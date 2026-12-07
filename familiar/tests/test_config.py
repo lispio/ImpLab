@@ -52,7 +52,7 @@ def test_toml_syntax_error_has_the_line():
 
 def test_unknown_table_is_reported_with_its_line_and_the_allowed_ones():
     message = error_of('[familiar]\nformat = "v1"\n\n[logs]\nmax_kib = 1\n')
-    assert message == "f.toml:4: unknown table [logs] (allowed: familiar, log)"
+    assert message == "f.toml:4: unknown table [logs] (allowed: familiar, log, save)"
 
 
 def test_unknown_key_is_reported_with_its_line_and_the_allowed_ones():

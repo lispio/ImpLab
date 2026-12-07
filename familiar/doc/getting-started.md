@@ -137,8 +137,8 @@ Shows one profile: its file, project folder and configuration file. Without `NAM
 ### `familiar config check`
 
 Checks every configuration file this run uses and shows which ones they are: the profile and why it was chosen, the
-profile file, the user configuration, the project configuration and whether you trust it
-([trust](#trust)). Exit code 0: all valid.
+profile file, the user configuration, the project configuration, whether you trust it ([trust](#trust)) and where
+the builds go ([builds](#builds-and-other-outputs)). Exit code 0: all valid.
 
 ### `familiar config trust [--yes]`
 
@@ -153,8 +153,9 @@ list of commands.
 | Parameter | Meaning |
 |---|---|
 | `COMMAND` | The command, by its `name` in the project configuration. |
-| `VARIANT` | The variant, for a command that needs one, e.g. `familiar run build nexus-web`. |
-| `--list` | The list of commands; with `COMMAND`: the list of its variants. |
+| `VARIANT` | The variant, for a command that needs one, e.g. `familiar run build nexus-web`. For a command with `needs`, it may be left out when one variant is ready; with several, familiar asks ([builds](#builds-and-other-outputs)). |
+| `--list` | The list of commands; with `COMMAND`: the list of its variants, for a command with `output` also which are built (time, size). |
+| `--built` | Only the variants of `COMMAND` that are built, e.g. `familiar run build --built`. |
 | `--dry-run` | Shows the steps with every value filled in and the folder they run in; runs nothing. |
 | `--save [FILE]` | Also saves the output, every line with the time of the computer ([saving](#saving-the-output)). |
 | `--duration TIME` | Stops the command after this time: `30s`, `15m`, `2h`, `2d`. |
@@ -162,6 +163,19 @@ list of commands.
 
 Options with a value go after `COMMAND` and `VARIANT`: `familiar run monitor --save`, not
 `familiar run --save monitor` (there `monitor` would be the file name).
+
+### `familiar output list [COMMAND]`, `familiar output remove ...`
+
+The folders the commands of the project make, e.g. builds ([builds](#builds-and-other-outputs)).
+
+| Command | What it does |
+|---|---|
+| `output list [COMMAND]` | The outputs that exist: command, variant, folder, size, time of the last change. |
+| `output remove COMMAND VARIANT...` | Removes the outputs of these variants, e.g. `familiar output remove build nexus-web il-th1`. |
+| `output remove COMMAND [--all]` | All the outputs of a command (`--all` is needed when it has variants). |
+| `output remove --all` | The outputs of every command. |
+
+`output remove` shows what goes and asks first; `--yes` for scripts, `--dry-run` shows and removes nothing.
 
 ### `familiar board ...`
 
@@ -190,6 +204,7 @@ format = "v1"
 [profile]
 project = "/home/you/src/my-project"           # optional
 config = "/home/you/configs/my-project.toml"   # optional
+builds = "/mnt/ssd/my-project-builds"          # optional: where builds go ([builds](#builds-and-other-outputs))
 
 [roles]                                        # written by familiar board role
 nexus-desk = "nexus"
@@ -275,6 +290,7 @@ format = "v1"
 
 [project]
 workdir = ".."        # where the commands run, relative to this file; default: the folder of this file
+builds = "build"      # where builds go, relative to workdir; default: "build"
 
 [[variants.app]]      # a set of variants named app
 name = "small"        # the name you give to familiar run
@@ -289,7 +305,8 @@ path = "app/big"
 name = "build"
 help = "build an application"
 variant = "app"       # the command needs a variant of the set app
-run = ["west", "build", "-d", "build/{app.name}", "{project}/{app.path}"]
+output = "{builds}/{app.name}"    # the folder it makes
+run = ["west", "build", "-d", "{builds}/{app.name}", "{project}/{app.path}"]
 
 [[commands]]
 name = "test"
@@ -307,7 +324,8 @@ shell = true
 run = "cat {workdir}/logs/*.log | wc -l"
 ```
 
-`familiar run build big` runs `west build -d build/big /home/you/src/lab/app/big` in the folder `workdir`.
+`familiar run build big` runs `west build -d /home/you/src/build/big /home/you/src/lab/app/big` in the folder
+`workdir` (`/home/you/src`).
 
 | Key of a command | Meaning |
 |---|---|
@@ -316,6 +334,8 @@ run = "cat {workdir}/logs/*.log | wc -l"
 | `run` | One step: a list of arguments, the program first. |
 | `steps` | Several steps, run one after another; the first that fails ends the command. Give `run` or `steps`. |
 | `variant` | The set of variants the command needs; `familiar run COMMAND VARIANT`. |
+| `output` | The folder the command makes, e.g. `"{builds}/{app.name}"` ([builds](#builds-and-other-outputs)). |
+| `needs` | A file that must exist before the command runs, e.g. the image to flash. |
 | `low_priority` | `true`: run with the lowest CPU priority. |
 | `endless` | `true`: the command never ends by itself (a monitor, `tail -f`); for the warning on saving. |
 | `shell` | `true`: `run` is a string (`steps` a list of strings) for `/bin/sh`, for what needs a shell: pipes, `*`, `$(...)`. |
@@ -329,12 +349,61 @@ argument and is never run as a command. Use `shell = true` only for what needs i
 |---|---|
 | `{project}` | The folder of the configuration file. |
 | `{workdir}` | The folder the commands run in. |
+| `{builds}` | The folder for builds ([builds](#builds-and-other-outputs)). |
 | `{cpus}`, `{cpus_half}` | The number of CPU cores, and half of it (at least 1). |
 | `{SET.KEY}` | A key of the chosen variant, e.g. `{app.path}`, `{app.name}`. |
 | `{{`, `}}` | The braces themselves. |
 
 Every value is checked when the file is read: an unknown value, or a key missing in one of the variants, is an
 error then (exit code 3), not in the middle of a long run.
+
+### Builds and other outputs
+
+**Where builds go.** `{builds}` is one place for the builds of a project, so the commands do not repeat it:
+
+1. `builds` in `[profile]`: your own place, outside the repository, e.g. another disk (absolute, or relative to
+   `workdir`);
+2. `builds` in `[project]` of the project configuration, relative to `workdir`;
+3. `build` in `workdir`.
+
+`familiar config check` shows the folder and where it was set. A folder that is `/` or holds your home folder is
+refused.
+
+**Outputs.** `output` says which folder a command makes, per variant. With every variant built in its own folder,
+all of them can be ready at once:
+
+```sh
+familiar run build big
+familiar run build small
+familiar output list
+#  build small  build/small  412.3 MiB  modified 2026-12-07 10:42
+#  build big    build/big    298.0 MiB  modified 2026-12-07 10:51
+familiar output remove build small     # one variant; several: build small big; all of build: build --all
+```
+
+The list of builds alone: `familiar run build --list` shows every variant with its state, `familiar run build
+--built` only the built ones. `familiar output list` is for all the outputs of all the commands, e.g. to clean up.
+
+familiar removes only the folders `output` describes, and only after you answer `y`. An output must be inside
+`workdir` or the builds folder, never one of them itself, and must not hold the project folder or your home folder:
+else the configuration is refused when it is read. A link is removed, not what it points to; a link on the way
+that leads out of these folders is refused. The builds folder itself may be a link, e.g. to another disk.
+
+**Needs.** `needs` names a file the command needs, e.g. the image of a build:
+
+```toml
+[[commands]]
+name = "flash"
+variant = "app"
+needs = "{builds}/{app.name}/zephyr/zephyr.bin"
+run = ["west", "flash", "-d", "{builds}/{app.name}"]
+```
+
+- `familiar run flash --list` shows only the variants whose file exists, with its time: the builds ready to flash.
+- `familiar run flash` without a variant takes the only one ready (and says which), or asks which one when several
+  are ready. Without a terminal, give the variant.
+- A missing file stops the run before anything starts, with a hint: `build/small/zephyr/zephyr.bin does not exist;
+  make it with: familiar run build small`.
 
 ### Trust
 
@@ -513,7 +582,9 @@ starting with `familiar:`.
   "profile_file": "/home/you/.config/familiar/profiles/lab.toml",
   "user_config": null,
   "project_config": "/home/you/src/my-project/familiar.toml",
-  "project_trusted": true
+  "project_trusted": true,
+  "builds": "/home/you/src/my-project/build",
+  "builds_from": "default"
 }
 ```
 
@@ -538,6 +609,9 @@ starting with `familiar:`.
 | `does not present itself` | Read its identifier and give it with `--id` ([adding boards](#adding-boards)). |
 | `type 'x' is defined in ... too` | The same type name in your board types and in the project: rename yours. |
 | `no role 'x' in familiar.toml` | The project lists its roles: choose one of them. |
+| `... does not exist; make it with: ...` | The file the command needs is missing: run the command the hint names. |
+| `nothing ready for 'x'` | No variant of the command has its `needs` file yet: build one first. |
+| `output ... must be a folder inside workdir or builds` | Fix `output` in the project configuration: familiar removes only folders inside these two. |
 
 ## 13. Tests
 

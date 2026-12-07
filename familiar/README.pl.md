@@ -6,10 +6,11 @@ Lokalny, konfigurowalny interfejs do narzędzi twojego labu: jedno miejsce na bu
 dowolnego projektu i dowolnych płytek. ImpFamiliar nie zastępuje twoich narzędzi (west, esptool, ssh, …), tylko je
 uruchamia tak, jak mówi twoja konfiguracja.
 
-**Stan: 0.0.1 w przygotowaniu.** Na razie: profile (jeden zestaw konfiguracji na projekt), pliki konfiguracji,
-polecenia projektu z wariantami i buildami (`familiar run`, `familiar output`), skrypty projektu
-(`familiar script`), sprawdzenie środowiska (`familiar doctor`), twoje płytki z rolami i monitor
-(`familiar board`) oraz log każdego profilu. Tylko Linux.
+**Stan: 0.0.1 w przygotowaniu.** CLI ma wszystkie podstawowe funkcje. Kolejne wersje przyniosą TUI nad tym samym CLI
+i nowe polecenia (np. analizę logów), w obu trybach albo w jednym ([lista zmian](doc/CHANGELOG.pl.md)). Teraz:
+profile (jeden zestaw konfiguracji na projekt), pliki konfiguracji, polecenia projektu z wariantami i buildami
+(`familiar run`, `familiar output`), skrypty projektu (`familiar script`), sprawdzenie środowiska
+(`familiar doctor`), twoje płytki z rolami i monitor (`familiar board`) oraz log każdego profilu. Tylko Linux.
 
 ## Szybki start
 

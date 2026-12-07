@@ -223,8 +223,10 @@ tests both screens and Wi-Fi (`implab.ui.screens.basic`, `implab.lib.wifi.no_ap`
 
 **A new add-on or build variant** always gets: a `.conf` file in the application, an entry in the list of the **Build**
 task (with `EXTRA_CONF_FILE` named; without one only a build that is never flashed, like `budget.conf`), a Twister
-scenario, a row in the tables above and a description in the docs (what it turns on, how much RAM and flash it costs,
-what is missing from the screens without it, how to build it).
+scenario, a row in the tables above, a description in the docs (what it turns on, how much RAM and flash it costs,
+what is missing from the screens without it, how to build it) and an entry `[[variants.app]]` in
+[`familiar.toml`](../familiar.toml) with the same folder, `EXTRA_CONF_FILE` and description as the Build entry
+(`scripts/check-variants.py` compares the two lists).
 
 ### Imp Lab options to change
 

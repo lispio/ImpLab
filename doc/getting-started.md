@@ -411,6 +411,28 @@ Na końcu `check-codes.py` porównuje listę kodów w [kodach](codes.md) z `incl
 
 ---
 
+## 11. ImpFamiliar (opcjonalnie)
+
+ImpFamiliar (`familiar`) to narzędzie wiersza poleceń w katalogu [`familiar/`](../familiar/) tego repo: ta sama
+praca co zadania VS Code (build, wgrywanie, monitor, testy, sprawdzenia) z dowolnego terminala, z własną kolekcją
+płytek i ich rolami. Ma własną licencję (Apache-2.0) i własną dokumentację:
+[pierwsze kroki](../familiar/doc/getting-started.pl.md). Zadania VS Code zostają bez zmian; familiar je uzupełnia.
+
+Zainstaluj go w środowisku Pythona katalogu roboczego (krok 4), w katalogu roboczym:
+
+```sh
+source .venv/bin/activate
+pip install -e ImpLab/familiar
+cd ImpLab
+familiar doctor               # czy wszystko jest: programy, ścieżki, dostęp do portów
+familiar run                  # polecenia Imp Lab z ImpLab/familiar.toml
+familiar run build --list     # warianty builda, te same co na liście zadania Build
+```
+
+[`familiar.toml`](../familiar.toml) to konfiguracja familiar dla Imp Lab: warianty builda, polecenia i typ płytki
+XIAO ESP32-C6. Warianty builda są wymienione w nim i w zadaniu Build; `familiar run check` porównuje obie listy
+(`scripts/check-variants.py`) razem z pozostałymi sprawdzeniami repo.
+
 ## Pierwsze uruchomienie
 
 Od gotowego środowiska (punkty 1–10) do pierwszych odczytów na karcie. Potrzebne są: XIAO ESP32-C6 z modułem ekranu

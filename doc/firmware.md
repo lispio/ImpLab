@@ -220,8 +220,9 @@ czyli z `web.conf`.
 
 **Nowy dodatek albo wariant builda** zawsze dostaje: plik `.conf` w aplikacji, pozycję na liście zadania **Build** (z
 jawnym `EXTRA_CONF_FILE`; bez niej tylko build, którego nigdy się nie wgrywa, jak `budget.conf`), scenariusz Twister,
-wiersz w tabelach wyżej i opis w dokumentacji (co włącza, ile kosztuje RAM-u i flasha, co znika z ekranów bez niego, jak
-go zbudować).
+wiersz w tabelach wyżej, opis w dokumentacji (co włącza, ile kosztuje RAM-u i flasha, co znika z ekranów bez niego, jak
+go zbudować) i wpis `[[variants.app]]` w [`familiar.toml`](../familiar.toml) z tym samym katalogiem, `EXTRA_CONF_FILE`
+i opisem co pozycja listy Build (`scripts/check-variants.py` porównuje obie listy).
 
 ### Opcje Imp Lab do zmiany
 

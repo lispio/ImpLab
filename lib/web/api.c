@@ -19,6 +19,7 @@
  *   GET  /local/v1/recent/events, /recent/log   the latest events and log lines in RAM, as text (the files: on the card)
  *   GET  /local/v1/nodes                   the nodes' tiles of Home, in the screen order (one node per part)
  *   GET  /local/v1/node?id=N               one node: its screen and Node info (in parts)
+ *   POST /local/v1/node/name (id, name), /node/forget (id[, here=yes])   as on the node's screen
  *   GET  /local/v1/join                    the join window of Add node: its state and the nodes asking to join
  *   POST /local/v1/join/open, /join/close, /join/accept (uuid=...)   Add node, as on the screen
  *
@@ -1240,6 +1241,19 @@ static int nodes_handler(struct http_client_ctx *client, enum http_transaction_s
 /* The node of GET /local/v1/node, read once when the answer starts (without its key), so its parts fit together. */
 static struct implab_node shown;
 
+/* A node_id as text ("1" to "65535"). */
+static bool node_id_parse(const char *text, uint16_t *id)
+{
+	char *end;
+	unsigned long n = strtoul(text, &end, 10);
+
+	if (text[0] < '0' || text[0] > '9' || *end != '\0' || n == 0 || n > UINT16_MAX) {
+		return false;
+	}
+	*id = (uint16_t)n;
+	return true;
+}
+
 /* A node_uuid as JSON text: "41e0e09e-1c2d-4e5f-8a9b-0c1d2e3f4a5b". */
 static void out_uuid(size_t *len, const uint8_t *u)
 {
@@ -1285,7 +1299,7 @@ static void node_link(size_t *len)
 	uint8_t code;
 	bool have = implab_nodes_ble_last(shown.id, &last) == 0;
 
-	out_add(len, ",\"last\":");
+	out_fmt(len, ",\"active\":%s,\"last\":", have && implab_nodes_ble_is_active(shown.id) ? "true" : "false");
 	if (have) {
 		out_moment(len, last.uptime_ms);
 		out_fmt(len, ",\"rssi\":%d,\"received\":%u,\"counter\":%u", last.rssi, (unsigned int)last.received,
@@ -1463,19 +1477,18 @@ static int node_handler(struct http_client_ctx *client, enum http_transaction_st
 	}
 	if (!started) {
 		char id[8];
-		char *end;
 
 		if (files_refused(client, rq, rsp)) {
 			return 0;
 		}
-		param(rq->data, rq->data_len, "id", id, sizeof(id));
-		unsigned long n = strtoul(id, &end, 10);
+		uint16_t n;
 
-		if (id[0] == '\0' || *end != '\0' || n == 0 || n > UINT16_MAX) {
+		param(rq->data, rq->data_len, "id", id, sizeof(id));
+		if (!node_id_parse(id, &n)) {
 			reply(rsp, HTTP_400_BAD_REQUEST, "{\"error\":\"invalid\",\"field\":\"id\"}");
 			return 0;
 		}
-		if (implab_nodes_get((uint16_t)n, &shown) != 0) {
+		if (implab_nodes_get(n, &shown) != 0) {
 			reply(rsp, HTTP_404_NOT_FOUND, "{\"error\":\"not_found\"}");
 			return 0;
 		}
@@ -1672,6 +1685,80 @@ static int join_action_handler(struct http_client_ctx *client, enum http_transac
 	return 0;
 }
 
+enum node_action {
+	NODE_NAME,
+	NODE_FORGET,
+};
+
+/*
+ * POST /local/v1/node/name (id=N&name=...) and /node/forget (id=N[&here=yes]): what the node's screen does, with its
+ * functions (the same events). A change like a setting: the session and the header X-Implab; refused in the setup
+ * mode. 400 a bad id or name, 404 a node that is not known.
+ *
+ * Forgetting (ui/screens/node.c, on_forget()): a node that sends gets the command "forget", forgets this Imp Nexus too
+ * and asks to join again; Imp Nexus removes it when it confirms ({"forget":"waiting"}: GET /node shows the command
+ * waiting, then 404). A silent node, or here=yes (no answer), is removed only on Imp Nexus ({"forget":"removed"}): then
+ * BOOT held on the node. The node's data on the card stays; joining again it is a new node.
+ */
+static int node_action_handler(struct http_client_ctx *client, enum http_transaction_status status,
+			       const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
+{
+	if (!form_ready(client, status, rq, rsp)) {
+		return 0;
+	}
+	if (implab_setup_active()) {
+		form_clear();
+		reply(rsp, HTTP_403_FORBIDDEN, "{\"error\":\"setup\"}");
+		return 0;
+	}
+#if defined(CONFIG_IMPLAB_NODES)
+	char text[IMPLAB_NODE_NAME_MAX + 2];
+	struct implab_node node;
+	uint16_t id;
+	bool here = false;
+	int err;
+
+	if (!field("id", text, sizeof(text)) || !node_id_parse(text, &id)) {
+		not_valid(rsp, "id");
+		return 0;
+	}
+	if (implab_nodes_get(id, &node) != 0) {
+		form_clear();
+		reply(rsp, HTTP_404_NOT_FOUND, "{\"error\":\"not_found\"}");
+		return 0;
+	}
+	memset(node.key, 0, sizeof(node.key)); /* not needed here */
+	if ((enum node_action)(uintptr_t)user_data == NODE_NAME) {
+		if (!field("name", text, sizeof(text)) || !implab_node_name_is_valid(text)) {
+			not_valid(rsp, "name");
+			return 0;
+		}
+		saved(rsp, implab_nodes_set_name(id, text)); /* the form is cleared */
+		return 0;
+	}
+	if (!yes_field("here", &here)) {
+		not_valid(rsp, "here");
+		return 0;
+	}
+	form_clear();
+	if (!here && implab_nodes_ble_is_active(id) && implab_nodes_command(id, IMPLAB_IMPTALK_CMD_FORGET, 0) == 0) {
+		reply(rsp, HTTP_200_OK, "{\"forget\":\"waiting\"}"); /* the answer comes at the node's next message */
+		return 0;
+	}
+	err = implab_nodes_remove(id);
+	if (err != 0) {
+		saved(rsp, err); /* not saved: the node and its key stay */
+	} else {
+		reply(rsp, HTTP_200_OK, "{\"forget\":\"removed\"}");
+	}
+#else
+	ARG_UNUSED(user_data);
+	form_clear();
+	reply(rsp, HTTP_404_NOT_FOUND, "{\"error\":\"not_found\"}");
+#endif
+	return 0;
+}
+
 static int setup_end_handler(struct http_client_ctx *client, enum http_transaction_status status,
 			     const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
 {
@@ -1710,6 +1797,10 @@ API(info, "/local/v1/info", BIT(HTTP_GET), "application/json", info_handler);
 API(seclog, "/local/v1/seclog", BIT(HTTP_GET), "application/json", seclog_handler);
 API(nodes, "/local/v1/nodes", BIT(HTTP_GET), "application/json", nodes_handler);
 API(node, "/local/v1/node", BIT(HTTP_GET), "application/json", node_handler);
+API_DATA(node_name, "/local/v1/node/name", BIT(HTTP_POST), "application/json", node_action_handler,
+	 (void *)(uintptr_t)NODE_NAME);
+API_DATA(node_forget, "/local/v1/node/forget", BIT(HTTP_POST), "application/json", node_action_handler,
+	 (void *)(uintptr_t)NODE_FORGET);
 API(join, "/local/v1/join", BIT(HTTP_GET), "application/json", join_handler);
 API_DATA(join_open, "/local/v1/join/open", BIT(HTTP_POST), "application/json", join_action_handler,
 	 (void *)(uintptr_t)JOIN_OPEN);

@@ -49,6 +49,10 @@ Result codes are given as codes (e.g. `E3103`), as in the [list of codes](doc/co
 - *Add node* on the local page, in the nodes' section on *Home*: the same join window and functions as on the screen
   (`GET /local/v1/join`, `POST /local/v1/join/open`, `/join/close`, `/join/accept`), with the login, not in the setup
   mode; so Imp Nexus without a screen can add nodes ([joining a node](doc/devices.en.md#joining-a-node)).
+- *Rename* and *Forget* in the node's view on the local page, as ✎ and 🗑 on the node's screen
+  (`POST /local/v1/node/name`, `/node/forget`): a node that sends is told to forget this Imp Nexus too, a silent one (or
+  one that does not answer) is forgotten only on Imp Nexus; with the login, not in the setup mode. `GET /local/v1/node`
+  also gives `active`.
 - The table of Imp Nexus variants: which functions there are with a screen and without one
   ([variants](doc/devices.en.md#variants)); the boards table names the variants of each board.
 

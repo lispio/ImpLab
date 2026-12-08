@@ -22,7 +22,8 @@ Funkcje zależą od wariantu, nie od płytki. Które warianty da się zbudować 
 | *Info* i *Logs* na stronie ([logi](#logi)) | z `web.conf` | ✓ |
 | Węzły na stronie: kafelki *Home* oraz ekran i *Node info* każdego węzła, tylko do odczytu ([strona lokalna](#strona-lokalna)) | z `web.conf` | ✓ |
 | Dodawanie węzła na stronie (*Add node*, [dołączanie węzła](#dołączanie-węzła)) | z `web.conf` (i na ekranie) | ✓ |
-| Pozostałe ustawienia ekranu (zarządzanie węzłami, kolejność, ostrzeżenia) | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
+| Zmiana nazwy i zapominanie węzła na stronie (*Rename*, *Forget* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
+| Pozostałe ustawienia ekranu (kolejność, interwał raportów, ping, ostrzeżenia) | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
 | Pierwsza konfiguracja | na ekranie | tryb konfiguracji: BOOT 5 s ([pierwsza konfiguracja](#pierwsza-konfiguracja)) |
 | Zapomniany PIN | tylko `west flash --erase` (usuwa wszystkie ustawienia) | tryb konfiguracji |
 | Odcisk certyfikatu strony | na ekranie i w logu | w logu |
@@ -394,7 +395,8 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
     ostrzeżenie; czerwony z błędem, pomarańczowy z ostrzeżeniem progowym, szary, gdy milczy. Kafelek otwiera swój węzeł:
     to, co pokazuje ekran węzła (odczyty z nazwami i jednostkami, błąd, aktywne ostrzeżenia, ostatnie zakończone
     ostrzeżenie i błąd, ostatnie dane z RSSI, kontakt bez przerwy) i jego *Node info* (typ, firmware, `node_id`,
-    `node_uuid`, czujniki, ustawione ostrzeżenia, łącze, status, interwał), tylko do odczytu. W prawym górnym rogu sekcji przycisk *Add node* ([dołączanie węzła](#dołączanie-węzła)). Pod kafelkami lista plików karty z rozmiarami (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, a w `DATA/<rok>/` pliki
+    `node_uuid`, czujniki, ustawione ostrzeżenia, łącze, status, interwał). W prawym górnym rogu widoku węzła przyciski *Rename* (nazwa według zasad ekranu) i *Forget*
+    ([dołączanie węzła](#dołączanie-węzła)), jak ✎ i 🗑 na ekranie. W prawym górnym rogu sekcji przycisk *Add node* ([dołączanie węzła](#dołączanie-węzła)). Pod kafelkami lista plików karty z rozmiarami (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, a w `DATA/<rok>/` pliki
     `.CSV` i `.SUM`) i pobieranie każdego pliku; dzisiejszy plik kończy się na ostatniej pełnej linii z chwili
     rozpoczęcia pobierania;
   - **Settings**: najpierw tylko to, co ustawione (*Wi-Fi*: tryb i sieć, *PIN*: *Set* albo *None* z ostrzeżeniem,
@@ -983,9 +985,11 @@ Imp Lab realizuje ImpTalk w wersji 1 ([specyfikacja](imptalk.md)); niżej jest d
 - Ponowne dołączenie z tym samym `node_uuid` zachowuje `node_id` i nazwę. Zapomniany węzeł po ponownym
   dołączeniu dostaje nowy `node_id` (numery nie są używane ponownie, więc dane na karcie zostają jednoznaczne).
   Zapomnieć węzeł można na dwa sposoby:
-  - **na Imp Nexus** (ekran węzła, 🗑, dwa dotknięcia, PIN): węzeł, który nadaje, dostaje polecenie `forget`, sam
+  - **na Imp Nexus** (ekran węzła, 🗑, dwa dotknięcia, PIN; albo *Forget* w widoku węzła na stronie lokalnej, z pytaniem
+    zamiast drugiego dotknięcia i logowaniem zamiast PIN-u): węzeł, który nadaje, dostaje polecenie `forget`, sam
     zapomina Imp Nexus i prosi o ponowne dołączenie; Imp Nexus usuwa go po potwierdzeniu. Węzeł, który milczy albo nie
-    odpowie po 10 próbach, zostaje zapomniany tylko na Imp Nexus (wtedy na węźle trzeba jeszcze przytrzymać BOOT),
+    odpowie po 10 próbach, zostaje zapomniany tylko na Imp Nexus (wtedy na węźle trzeba jeszcze przytrzymać BOOT; na
+    stronie: *Forget only on Imp Nexus*),
   - **na węźle**: przytrzymanie BOOT przez 5 s (w dowolnej chwili pracy, nie w trakcie resetu, bo wtedy ESP32
     wchodzi w tryb wgrywania), także bez Imp Nexus, np. przed przeniesieniem węzła do innego Imp Nexus.
 

@@ -50,6 +50,10 @@ ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście
 - *Add node* na stronie lokalnej, w sekcji węzłów na *Home*: to samo okno dołączania i te same funkcje co na ekranie
   (`GET /local/v1/join`, `POST /local/v1/join/open`, `/join/close`, `/join/accept`), po zalogowaniu, nie w trybie
   konfiguracji; dzięki temu Imp Nexus bez ekranu może dodawać węzły ([dołączanie węzła](devices.md#dołączanie-węzła)).
+- *Rename* i *Forget* w widoku węzła na stronie lokalnej, jak ✎ i 🗑 na ekranie węzła (`POST /local/v1/node/name`,
+  `/node/forget`): węzeł, który nadaje, dostaje polecenie zapomnienia też tego Imp Nexus, milczący (albo taki, który nie
+  odpowiada) zostaje zapomniany tylko na Imp Nexus; po zalogowaniu, nie w trybie konfiguracji. `GET /local/v1/node`
+  podaje też `active`.
 - Tabela wariantów Imp Nexus: jakie funkcje są z ekranem, a jakie bez niego ([warianty](devices.md#warianty));
   tabela płytek podaje warianty każdej płytki.
 

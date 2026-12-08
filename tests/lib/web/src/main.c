@@ -7,6 +7,7 @@
  * the setting is off; its API: the login, the files, the settings, the nodes and the setup mode.
  */
 
+#include <errno.h>
 #include <string.h>
 
 #include <ff.h>
@@ -537,8 +538,9 @@ ZTEST(implab_web, test_device)
 /*
  * The nodes, as on Home and the node's screen: the tiles in the screen order (the first two quantities), one node with
  * what it told, its state and every quantity (names and units as the screen shows them), its sensor error and its
- * threshold warning. The latest values come over BLE, which this test has not: "value":null ("--" on the screen), the
- * values themselves are checked on the board. With a PIN all of it needs the login.
+ * threshold warning; renaming and forgetting a node as on its screen. The latest values come over BLE, which this test
+ * has not: "value":null ("--" on the screen), and every node is silent, so forgetting is only on Imp Nexus; the values
+ * and telling a node to forget are checked on the board. With a PIN all of it needs the login.
  */
 ZTEST(implab_web, test_nodes)
 {
@@ -613,7 +615,7 @@ ZTEST(implab_web, test_nodes)
 	snprintf(text, sizeof(text), "{\"id\":%u,\"name\":\"Cellar\",\"uuid\":\"41e00000-0000-0000-0000-000000000000\","
 		 "\"info\":null", a);
 	zassert_not_null(strstr(answer, text), "%s", answer);
-	zassert_not_null(strstr(answer, ",\"last\":null,\"rssi\":null,\"received\":0,\"counter\":null,\"contact_s\":null,"
+	zassert_not_null(strstr(answer, ",\"active\":false,\"last\":null,\"rssi\":null,\"received\":0,\"counter\":null,\"contact_s\":null,"
 				"\"report\":null,\"status\":null,\"command_waiting\":null,\"command_result\":null"),
 			 "%s", answer);
 	snprintf(text, sizeof(text), ",\"interval_s\":null,\"silent_s\":%u,\"no_data_n\":2,\"offline\":false,"
@@ -636,6 +638,42 @@ ZTEST(implab_web, test_nodes)
 	zassert_bad_field(answer, "id");
 	request("GET", "/local/v1/node?id=999", "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "HTTP/1.1 404"), "%s", answer);
+
+	/* Rename, as on the node's screen: the rules of the screen, a change with the header. */
+	struct implab_node node;
+
+	snprintf(text, sizeof(text), "id=%u&name=-Shed", b);
+	request("POST", "/local/v1/node/name", text, NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "name");
+	request("POST", "/local/v1/node/name", "id=x&name=Shed", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "id");
+	request("POST", "/local/v1/node/name", "id=999&name=Shed", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 404"), "%s", answer);
+	snprintf(text, sizeof(text), "id=%u&name=Shed+2", b);
+	write_header = "";
+	request("POST", "/local/v1/node/name", text, NULL, answer, sizeof(answer));
+	write_header = "X-Implab: 1\r\n";
+	zassert_not_null(strstr(answer, "{\"error\":\"header\"}"), "%s", answer);
+	request("POST", "/local/v1/node/name", text, NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"saved\":true}"), "%s", answer);
+	zassert_ok(implab_nodes_get(b, &node));
+	zassert_str_equal(node.name, "Shed 2");
+
+	/* Forget: a silent node (no BLE here) only on Imp Nexus; a node that sends is told first (on the board). */
+	snprintf(text, sizeof(text), "id=%u&here=maybe", b);
+	request("POST", "/local/v1/node/forget", text, NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "here");
+	zassert_ok(implab_nodes_get(b, &node), "not valid: nothing done");
+	snprintf(text, sizeof(text), "id=%u", b);
+	request("POST", "/local/v1/node/forget", text, NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"forget\":\"removed\"}"), "%s", answer);
+	zassert_equal(implab_nodes_get(b, &node), -ENOENT);
+	snprintf(text, sizeof(text), "/local/v1/node?id=%u", b);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 404"), "%s", answer);
+	snprintf(text, sizeof(text), "id=%u", b);
+	request("POST", "/local/v1/node/forget", text, NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 404"), "already forgotten: %s", answer);
 
 	/* With a PIN: the login first. */
 	zassert_ok(implab_pin_set("2468"));
@@ -834,7 +872,11 @@ ZTEST(implab_web, test_setup_mode)
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 	request("GET", "/local/v1/node?id=1", "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
-	/* Nor adding a node: the open network without a login is for the settings only. */
+	/* Nor renaming or forgetting a node, nor adding one: the open network without a login is for the settings only. */
+	request("POST", "/local/v1/node/name", "id=1&name=Shed", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
+	request("POST", "/local/v1/node/forget", "id=1", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 	request("GET", "/local/v1/join", "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 	request("POST", "/local/v1/join/open", "", NULL, answer, sizeof(answer));

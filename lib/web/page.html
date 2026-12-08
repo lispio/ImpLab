@@ -48,7 +48,7 @@ input[type=checkbox]{width:auto;margin-top:.2em}
 .small{color:#555;font-size:.9em;margin:.3em 0}
 /* The nodes' tiles, as on the screen: red an error, orange a warning, grey silent or offline. */
 /* A section's own button, at its top right. */
-.head{display:flex;justify-content:flex-end;margin:0 0 .5em}
+.head{display:flex;justify-content:flex-end;gap:.5em;margin:0 0 .5em}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:.6em}
 .tile{border:1px solid #ccc;border-radius:.4em;padding:.5em .6em;cursor:pointer;background:#fafafa}
 .tile div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -218,6 +218,15 @@ it. Its node_uuid is in the node's log at its start: it tells which node it is (
 </div>
 <div id="node" hidden>
 <fieldset><legend id="nodename"></legend>
+<div class="head"><button id="rename" type="button">Rename</button><button id="forget" type="button">Forget</button></div>
+<div id="renamebox" hidden>
+<div class="f"><label for="newname">Name</label><input id="newname" maxlength="20" autocomplete="off"></div>
+<div class="small">Up to 20 letters, digits, spaces and _ . - (not first).</div>
+<div class="buttons"><button id="renamesave" type="button">Save</button>
+<button id="renamecancel" type="button">Cancel</button></div>
+</div>
+<div id="forgetbox" class="now" hidden><span id="forgetstate"></span>
+<button id="forgethere" type="button" hidden>Forget only on Imp Nexus</button></div>
 <table id="readings"></table>
 <p id="nodestate" class="pre"></p>
 <table id="nodeinfo"></table>
@@ -671,7 +680,7 @@ function tile(n) {
 	const w = n.warnings;
 	line(t, w.length > 0 ? "⚠ " + w.slice(0, 2).map(x => x.short + (x.kind === "above" ? " >" : " <")).join(", ") +
 		(w.length > 2 ? " +" + (w.length - 2) : "") : n.contact_s !== null ? "up " + duration(n.contact_s) : "");
-	t.onclick = () => node(n.id);
+	t.onclick = () => { shownNode = 0; node(n.id); }; /* opened anew: no rename or forget left open */
 	return t;
 }
 
@@ -705,6 +714,10 @@ async function node(id) {
 		return start();
 	}
 	if (r.status === 404) {
+		if (forgetting === id) {
+			message("Node forgotten. Its data on the card stays; joining again it is a new node.", true);
+		}
+		forgetting = 0;
 		shownNode = 0; /* forgotten meanwhile */
 		show("home");
 		return home();
@@ -713,9 +726,22 @@ async function node(id) {
 		return;
 	}
 	const n = r.json;
+	if (shownNode !== id) {
+		$("renamebox").hidden = true;
+		forgetting = 0;
+	}
 	shownNode = id;
+	shownActive = n.active;
 	show("node");
 	$("nodename").textContent = n.name;
+	$("newname").dataset.name = n.name;
+	/* Forgetting: sent to the node and waiting for its answer, or no answer (all tries used). */
+	const noAnswer = forgetting === id && !n.command_waiting && n.command_result &&
+		n.command_result.command === "forget" && n.command_result.result.code !== "S0000";
+	$("forgetbox").hidden = forgetting !== id;
+	$("forgetstate").textContent = n.command_waiting === "forget" ? "Waiting for the node to confirm..." :
+		noAnswer ? "⚠ No answer from the node." : "";
+	$("forgethere").hidden = !noAnswer;
 	const rows = (table, list) => {
 		table.textContent = "";
 		for (const [k, v] of list) {
@@ -861,6 +887,60 @@ setInterval(() => {
 		join();
 	}
 }, 2000);
+
+/* Rename and Forget, as on the node's screen (with the login: as the PIN there). */
+let forgetting = 0; /* the node told to forget, until it is removed */
+let shownActive = false;
+
+$("rename").onclick = () => {
+	$("newname").value = $("newname").dataset.name;
+	$("renamebox").hidden = false;
+	$("newname").focus();
+};
+$("renamecancel").onclick = () => { $("renamebox").hidden = true; };
+$("renamesave").onclick = async () => {
+	const name = $("newname").value;
+	if (!/^[A-Za-z0-9 _.-]{1,20}$/.test(name) || name[0] === "-") {
+		return message("The name: up to 20 letters, digits, spaces and _ . - (not first).");
+	}
+	const r = await post("/local/v1/node/name", "id=" + shownNode + "&name=" + encodeURIComponent(name));
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	message(r.status === 200 ? "Saved." : r.status === 400 ? "Not valid, nothing saved: the name." :
+		"Not saved (" + r.status + ").", r.status === 200);
+	if (r.status === 200) {
+		$("renamebox").hidden = true;
+	}
+	node(shownNode);
+};
+
+async function forgetNode(here) {
+	const r = await post("/local/v1/node/forget", "id=" + shownNode + (here ? "&here=yes" : ""));
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	if (r.status !== 200 || !r.json) {
+		return message("Not forgotten (" + r.status + ").");
+	}
+	forgetting = shownNode;
+	node(shownNode); /* removed: back to Home; waiting: the state under the buttons */
+}
+
+$("forget").onclick = () => {
+	const text = shownActive ? "The node is told to forget this Imp Nexus too and asks to join again by itself; " +
+		"Imp Nexus removes it when it confirms." : "The node is silent: it is forgotten only on Imp Nexus. Then hold " +
+		"BOOT on the node for 5 s.";
+	if (confirm(text + " Its data on the card stays; joining again it is a new node.\n\nForget?")) {
+		message("");
+		forgetNode(false);
+	}
+};
+$("forgethere").onclick = () => {
+	if (confirm("Forget the node only on Imp Nexus? Then hold BOOT on the node for 5 s.")) {
+		forgetNode(true);
+	}
+};
 
 /*
  * Every 10 s what is shown is read again, as the screen does it, only while the browser shows the page (not in a

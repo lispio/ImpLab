@@ -22,7 +22,8 @@ of [boards](hardware.en.md#boards); building: [firmware](firmware.en.md#firmware
 | *Info* and *Logs* on the page ([logs](#logs)) | with `web.conf` | ✓ |
 | The nodes on the page: the tiles of *Home* and each node's screen and *Node info*, read only ([local page](#local-page)) | with `web.conf` | ✓ |
 | Adding a node on the page (*Add node*, [joining a node](#joining-a-node)) | with `web.conf` (and on the screen) | ✓ |
-| The other settings of the screen (managing nodes, order, warnings) | on the screen | not yet: only on the screen, which is not there |
+| Renaming and forgetting a node on the page (*Rename*, *Forget* in the node's view) | with `web.conf` (and on the screen) | ✓ |
+| The other settings of the screen (order, report interval, ping, warnings) | on the screen | not yet: only on the screen, which is not there |
 | First setup | on the screen | the setup mode: BOOT 5 s ([first setup](#first-setup)) |
 | Forgotten PIN | only `west flash --erase` (removes all settings) | the setup mode |
 | The page's certificate fingerprint | on the screen and in the log | in the log |
@@ -392,7 +393,8 @@ Measurements and tests on several XIAO ESP32-C6 boards:
     *up* or the short warning; red with an error, orange with a threshold warning, grey when silent. A tile opens its
     node: what the node's screen shows (the readings with names and units, the error, the active warnings, the last
     warning and error that ended, the last data with RSSI, the contact without a break) and its *Node info* (type,
-    firmware, `node_id`, `node_uuid`, sensors, warnings set, link, status, interval), read only. At the top right of the section the button *Add node* ([joining a node](#joining-a-node)). Under the tiles the
+    firmware, `node_id`, `node_uuid`, sensors, warnings set, link, status, interval). At the top right of the node's view the buttons *Rename* (the name with the rules of the screen) and
+    *Forget* ([joining a node](#joining-a-node)), as ✎ and 🗑 on the screen. At the top right of the section the button *Add node* ([joining a node](#joining-a-node)). Under the tiles the
     list of the card's files with their sizes (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, and in
     `DATA/<year>/` the `.CSV` and `.SUM` files) and a download of each file; today's file ends at the last complete
     line as it was when the download began;
@@ -994,9 +996,11 @@ Imp Lab implements ImpTalk version 1 ([specification](imptalk.en.md)); below is 
 - Joining again with the same `node_uuid` keeps the `node_id` and the name. A forgotten node gets a new
   `node_id` when it joins again (numbers are never used again, so the data on the card stays unambiguous). A node can
   be forgotten in two ways:
-  - **on Imp Nexus** (node screen, 🗑, two taps, PIN): a node that sends gets the command `forget`, forgets
+  - **on Imp Nexus** (node screen, 🗑, two taps, PIN; or *Forget* in the node's view on the local page, with a question
+    instead of the second tap and the login instead of the PIN): a node that sends gets the command `forget`, forgets
     Imp Nexus by itself and asks to join again; Imp Nexus removes it when it confirms. A node that is silent or does not
-    answer after 10 tries is forgotten only on Imp Nexus (then BOOT still has to be held on the node),
+    answer after 10 tries is forgotten only on Imp Nexus (then BOOT still has to be held on the node; on the page:
+    *Forget only on Imp Nexus*),
   - **on the node**: holding BOOT for 5 s (at any time while it runs, not during a reset: that starts the ESP32
     download mode), also without Imp Nexus, e.g. before moving the node to another Imp Nexus.
 

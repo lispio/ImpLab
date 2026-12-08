@@ -55,10 +55,14 @@ ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście
   odpowiada) zostaje zapomniany tylko na Imp Nexus; po zalogowaniu, nie w trybie konfiguracji. `GET /local/v1/node`
   podaje też `active`.
 - *Node settings* w widoku węzła na stronie lokalnej: interwał raportów (2–3600 s) i *Ping*, jak na ekranie
-  (`POST /local/v1/node/command`); zakres to jedna para stałych dla obu (`IMPLAB_NODES_INTERVAL_MIN`, `_MAX`).
+  (`POST /local/v1/node/command`); pokazuje zapisany interwał, *Edit* pokazuje pole; zakres to jedna para stałych dla obu (`IMPLAB_NODES_INTERVAL_MIN`, `_MAX`).
 - *Warnings* w widoku węzła na stronie lokalnej, jak *Node settings → Warnings* na ekranie: *No data after*,
-  *Offline* i progi każdej wielkości, zapis naraz (`POST /local/v1/node/warnings`); najdłuższe opóźnienie to jedna
-  stała dla obu (`IMPLAB_WARNING_DELAY_MAX`).
+  *Offline* i progi każdej wielkości, zapis naraz (`POST /local/v1/node/warnings`); pokazuje to, co zapisane, *Edit*
+  pokazuje pola; najdłuższe opóźnienie to jedna stała dla obu (`IMPLAB_WARNING_DELAY_MAX`).
+- Lista *Warnings* na stronie lokalnej, jak na ekranie: *⚠ n* w nagłówku (czerwone przy błędzie) ją otwiera, wiersz
+  otwiera swój węzeł albo *Settings*; *⚠ Set time*, dopóki zegar nie jest ustawiony (`GET /local/v1/warnings`,
+  z logowaniem, nie w trybie konfiguracji). Lista to jeden moduł dla obu (`lib/attention`, `implab_attention_*()`), więc
+  ekran nie trzyma już w RAM własnej kopii całej listy.
 - *◀ Earlier* i *Later ▶* w widoku węzła na stronie lokalnej: kolejność węzłów, jak w *Settings → Nodes* na ekranie
   (`POST /local/v1/node/move`; `GET /local/v1/node` podaje `place` i `of` węzła).
 - Tabela wariantów Imp Nexus: jakie funkcje są z ekranem, a jakie bez niego ([warianty](devices.md#warianty));

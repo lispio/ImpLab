@@ -22,6 +22,7 @@ add_subdirectory_ifdef(CONFIG_IMPLAB_RESET reset)
 add_subdirectory_ifdef(CONFIG_IMPLAB_NODE_EVENTS node_events)
 add_subdirectory_ifdef(CONFIG_IMPLAB_NODE node)
 add_subdirectory_ifdef(CONFIG_IMPLAB_NODES_BLE nodes_ble)
+add_subdirectory_ifdef(CONFIG_IMPLAB_ATTENTION attention)
 
 if(CONFIG_IMPLAB_BOOT_DELAY_MS GREATER 0)
   add_subdirectory(boot_delay)

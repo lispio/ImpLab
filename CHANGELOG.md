@@ -54,10 +54,14 @@ Result codes are given as codes (e.g. `E3103`), as in the [list of codes](doc/co
   one that does not answer) is forgotten only on Imp Nexus; with the login, not in the setup mode. `GET /local/v1/node`
   also gives `active`.
 - *Node settings* in the node's view on the local page: the report interval (2–3600 s) and *Ping*, as on the screen
-  (`POST /local/v1/node/command`); the range is one pair of constants for both (`IMPLAB_NODES_INTERVAL_MIN`, `_MAX`).
+  (`POST /local/v1/node/command`); it shows the saved interval, *Edit* shows the field; the range is one pair of constants for both (`IMPLAB_NODES_INTERVAL_MIN`, `_MAX`).
 - *Warnings* in the node's view on the local page, as *Node settings → Warnings* on the screen: *No data after*,
-  *Offline* and the thresholds of each quantity, saved at once (`POST /local/v1/node/warnings`); the longest delay is
-  one constant for both (`IMPLAB_WARNING_DELAY_MAX`).
+  *Offline* and the thresholds of each quantity, saved at once (`POST /local/v1/node/warnings`); it shows what is
+  saved, *Edit* shows the fields; the longest delay is one constant for both (`IMPLAB_WARNING_DELAY_MAX`).
+- The *Warnings* list on the local page, as on the screen: *⚠ n* in the header (red with an error) opens it, a row
+  opens its node or *Settings*; *⚠ Set time* while the clock is not set (`GET /local/v1/warnings`, with the login, not
+  in the setup mode). The list is one module for both (`lib/attention`, `implab_attention_*()`), so the screen no
+  longer keeps its own copy of the whole list in RAM.
 - *◀ Earlier* and *Later ▶* in the node's view on the local page: the order of the nodes, as in *Settings → Nodes* on
   the screen (`POST /local/v1/node/move`; `GET /local/v1/node` gives the node's `place` and `of`).
 - The table of Imp Nexus variants: which functions there are with a screen and without one

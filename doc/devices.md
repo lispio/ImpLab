@@ -26,7 +26,8 @@ Funkcje zależą od wariantu, nie od płytki. Które warianty da się zbudować 
 | Interwał raportów i ping węzła na stronie (*Node settings* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
 | Ostrzeżenia węzła na stronie (*Warnings* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
 | Kolejność węzłów na stronie (*◀ Earlier*, *Later ▶* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
-| Na razie tylko na ekranie: lista *Warnings*, wykresy i historia węzła, sieć wybrana ze skanu, *New certificate* | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
+| Lista *Warnings* na stronie (*⚠ n* w nagłówku) i *⚠ Set time* | z `web.conf` (i na ekranie) | ✓ |
+| Na razie tylko na ekranie: wykresy i historia węzła, sieć wybrana ze skanu, *New certificate* | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
 | Pierwsza konfiguracja | na ekranie | tryb konfiguracji: BOOT 5 s ([pierwsza konfiguracja](#pierwsza-konfiguracja)) |
 | Zapomniany PIN | tylko `west flash --erase` (usuwa wszystkie ustawienia) | tryb konfiguracji |
 | Odcisk certyfikatu strony | na ekranie i w logu | w logu |
@@ -1068,9 +1069,9 @@ nigdy nie trafiają do tego komunikatu.
 - Imp Nexus poznaje odstęp węzła z odpowiedzi; jeśli go nie zna, raz po starcie sam wysyła ping. Ekran:
   *Node info* (tylko informacje, wynik ostatniego polecenia), *Node settings*: kafelki *Report interval* (odstęp na
   klawiaturze numerycznej z PIN-em), *Ping* i *Warnings* (liczba progów; pomarańczowy, gdy węzeł jest offline), a pod
-  nimi wynik ostatniego polecenia. Na stronie lokalnej widok węzła ma sekcję *Node settings* z *Report interval* (2–3600 s,
-  *Set*) i *Ping*, a pod nimi polecenie czekające albo wynik ostatniego; pod tym sekcja *Warnings*
-  ([ostrzeżenia](#ostrzeżenia)).
+  nimi wynik ostatniego polecenia. Na stronie lokalnej widok węzła ma sekcję *Node settings*: zapisany *Report interval*,
+  *Ping* i *Edit*, które pokazuje pole (2–3600 s, *Set*, *Cancel*); pod nimi polecenie czekające albo wynik
+  ostatniego. Pod tym sekcja *Warnings* ([ostrzeżenia](#ostrzeżenia)), tak samo: to, co zapisane, i *Edit* do pól.
 - Format wiadomości: polecenie 23 B, status 40 B ([ImpTalk](#łącze-z-imp-nexus-imptalk)), oba mieszczą się w ramce
   LoRa.
 
@@ -1100,9 +1101,10 @@ nigdy nie trafiają do tego komunikatu.
 ## Ostrzeżenia
 
 - Ostrzeżenia ustawia użytkownik **osobno dla każdego węzła**: ekran węzła → ⚙ *Node settings* → *Warnings* albo
-  sekcja *Warnings* w widoku węzła na stronie lokalnej: *No data after*, *Offline* i wiersz na każdą wielkość z *min*,
-  *max*, *+/-* i *delay s* (te same zasady i sprawdzenia; zapis naraz przyciskiem *Save warnings*, niepoprawna wartość
-  nie zapisuje niczego, a komunikat ją wskazuje).
+  sekcja *Warnings* w widoku węzła na stronie lokalnej. Strona najpierw pokazuje to, co zapisane (*No data after*,
+  *Offline*, zakres każdej wielkości albo *off*); *Edit* pokazuje pola: *No data after*, *Offline* i wiersz na każdą
+  wielkość z *min*, *max*, *+/-* i *delay s* (te same zasady i sprawdzenia; zapis naraz przyciskiem *Save warnings*,
+  niepoprawna wartość nie zapisuje niczego, a komunikat ją wskazuje; *Cancel* zostawia to, co zapisane).
   Lista powstaje z czujników i wielkości węzła, więc każdy węzeł ma ostrzeżenia tego, co mierzy. Ustawienia są we flash
   Imp Nexus.
 - Rodzaje:
@@ -1121,6 +1123,9 @@ nigdy nie trafiają do tego komunikatu.
   - **pasek stanu**: ikona `⚠ n` z liczbą ostrzeżeń, błędów i węzłów bez danych (pomarańczowa, czerwona przy błędzie
     czujnika); dotknięcie otwiera ekran *Warnings* ze wszystkimi aktywnymi ostrzeżeniami wszystkich węzłów, po 7 na
     stronę,
+  - **nagłówek strony lokalnej**: to samo `⚠ n` (pomarańczowe, czerwone przy błędzie) otwiera listę *Warnings*, te
+    same wpisy w tej samej kolejności; wiersz węzła otwiera węzeł, wpis samego Imp Nexus *Settings*. Obok *⚠ Set time*,
+    dopóki zegar nie jest ustawiony, jak na pasku ekranu: otwiera formularz ustawień. Oba są czytane co 2 s,
   - **ekran węzła**: bieżące ostrzeżenia w pełnym brzmieniu (`Temperature > max 25.0 °C, now 25.31 °C, since 12:30:01`)
     i ostatnie zakończone (*Last warning*),
   - **Node info**: wszystkie ustawione ostrzeżenia z wartościami.

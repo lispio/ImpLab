@@ -26,7 +26,8 @@ of [boards](hardware.en.md#boards); building: [firmware](firmware.en.md#firmware
 | The report interval and ping of a node on the page (*Node settings* in the node's view) | with `web.conf` (and on the screen) | ✓ |
 | A node's warnings on the page (*Warnings* in the node's view) | with `web.conf` (and on the screen) | ✓ |
 | The order of the nodes on the page (*◀ Earlier*, *Later ▶* in the node's view) | with `web.conf` (and on the screen) | ✓ |
-| Only on the screen so far: the *Warnings* list, the charts and the node history, a network chosen from a scan, *New certificate* | on the screen | not yet: only on the screen, which is not there |
+| The *Warnings* list on the page (*⚠ n* in the header) and *⚠ Set time* | with `web.conf` (and on the screen) | ✓ |
+| Only on the screen so far: the charts and the node history, a network chosen from a scan, *New certificate* | on the screen | not yet: only on the screen, which is not there |
 | First setup | on the screen | the setup mode: BOOT 5 s ([first setup](#first-setup)) |
 | Forgotten PIN | only `west flash --erase` (removes all settings) | the setup mode |
 | The page's certificate fingerprint | on the screen and in the log | in the log |
@@ -1078,8 +1079,9 @@ code, e.g. `joining failed: E3201 node firmware not supported, update the node (
   start by itself. Screens: *Node info* (information only, the answer to the last command), *Node settings*: the tiles
   *Report interval* (the interval on the number keypad with the PIN), *Ping* and *Warnings* (the number of thresholds;
   orange when the node is offline), and below them the result of the last command. On the local page the node's view
-  has the section *Node settings* with *Report interval* (2–3600 s, *Set*) and *Ping*, and under them the command
-  waiting or how the last one ended; under it the section *Warnings* ([warnings](#warnings)).
+  has the section *Node settings*: the saved *Report interval*, *Ping*, and *Edit*, which shows the field (2–3600 s,
+  *Set*, *Cancel*); under them the command waiting or how the last one ended. Under it the section *Warnings*
+  ([warnings](#warnings)), the same way: what is saved, and *Edit* for the fields.
 - Message format: a command is 23 B, a status 40 B ([ImpTalk](#link-to-imp-nexus-imptalk)); both fit a LoRa frame.
 
 ### First node
@@ -1108,9 +1110,10 @@ code, e.g. `joining failed: E3201 node firmware not supported, update the node (
 ## Warnings
 
 - The user sets warnings **separately for each node**: node screen → ⚙ *Node settings* → *Warnings*, or the section
-  *Warnings* in the node's view on the local page: *No data after*, *Offline* and a row per quantity with *min*,
-  *max*, *+/-* and *delay s* (the same rules and checks; saved at once with *Save warnings*, a value not valid saves
-  nothing and the message names it). The list
+  *Warnings* in the node's view on the local page. The page first shows what is saved (*No data after*, *Offline*,
+  each quantity's range or *off*); *Edit* shows the fields: *No data after*, *Offline* and a row per quantity with
+  *min*, *max*, *+/-* and *delay s* (the same rules and checks; saved at once with *Save warnings*, a value not valid
+  saves nothing and the message names it; *Cancel* leaves what is saved). The list
   comes from the node's sensors and quantities, so every node gets the warnings of what it measures. The settings are
   in Imp Nexus's flash.
 - Kinds:
@@ -1127,6 +1130,9 @@ code, e.g. `joining failed: E3201 node firmware not supported, update the node (
   - **the tile**: orange with a short text (`⚠ Temp >`, `⚠ Temp >, Hum <`),
   - **the status bar**: the `⚠ n` icon with the number of warnings, errors and nodes without data (orange, red with a
     sensor error); touching it opens the *Warnings* screen with all active warnings of all nodes, 7 per page,
+  - **the local page's header**: the same `⚠ n` (orange, red with an error) opens the *Warnings* list, the same
+    entries in the same order; a node's row opens the node, Imp Nexus's own *Settings*. Next to it *⚠ Set time* while
+    the clock is not set, as on the screen's bar: it opens the settings' form. Both are read again every 2 s,
   - **the node screen**: the current warnings in full (`Temperature > max 25.0 °C, now 25.31 °C, since 12:30:01`) and
     the last one that ended (*Last warning*),
   - **Node info**: every warning set, with its values.

@@ -250,8 +250,8 @@ static void set_text_if_changed(lv_obj_t *label, const char *text)
 /* Warnings in the status bar: hidden without any; the number, orange, red when a sensor error is among them. */
 static void update_warnings(void)
 {
-	struct ui_warning first;
-	size_t n = ui_warnings_collect(0, NULL, 0);
+	struct implab_attention first;
+	size_t n = implab_attention_collect(0, 0, NULL, 0);
 	char text[16];
 
 	if (lv_obj_is_hidden(bar_warnings) != (n == 0)) {
@@ -263,8 +263,7 @@ static void update_warnings(void)
 	snprintf(text, sizeof(text), LV_SYMBOL_WARNING " %u", (unsigned int)n);
 	set_text_if_changed(bar_warnings, text);
 	/* Errors come first in the list. */
-	bool error = ui_warnings_collect(0, &first, 1) == 1 &&
-		     (first.type == UI_WARNING_ERROR || first.type == UI_WARNING_CARD_FAILED);
+	bool error = implab_attention_collect(0, 0, &first, 1) == 1 && implab_attention_is_error(&first);
 	lv_color_t color = lv_palette_main(error ? LV_PALETTE_RED : LV_PALETTE_ORANGE);
 
 	if (!lv_color_eq(lv_obj_get_style_text_color(bar_warnings, 0), color)) {

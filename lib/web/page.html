@@ -7,8 +7,8 @@
   the card's files and their download, Add node), a node (its screen and Node info, from its tile) and Settings (what is set, Info and the logs; Edit opens one form for Wi-Fi, the own
   network, the PIN, the name and the time, saved at once); in the setup mode (BOOT held 5 s) only the form, without a login, and Finish. Names from the card
   and network names are always set as text (textContent), never as HTML. Every change of a setting carries the header X-Implab (lib/web/api.c).
-  Home, a node, Add node and Settings (what is set and the logs) are read again every 2 s, but only while the browser shows the
-  page: a hidden tab asks nothing, so the session can end by itself.
+  Home, a node, Add node, Warnings and Settings (what is set and the logs) are read again every 2 s, and the warnings in the
+  header with them, but only while the browser shows the page: a hidden tab asks nothing, so the session can end by itself.
 -->
 <html lang="en">
 <head>
@@ -47,9 +47,13 @@ input[type=checkbox]{width:auto;margin-top:.2em}
 .pw input{min-width:0}
 .pw button{padding:.25em .6em}
 .small{color:#555;font-size:.9em;margin:.3em 0}
-/* The nodes' tiles, as on the screen: red an error, orange a warning, grey silent or offline. */
 /* A section's own button, at its top right. */
 .head{display:flex;justify-content:flex-end;gap:.5em;margin:0 0 .5em}
+/* The warnings in the header, as the screen's status bar: orange, red when the first is an error. */
+button.alert{background:#fb8c00;color:#000;border:1px solid #e65100;border-radius:.3em}
+button.alert.red{background:#c62828;color:#fff;border-color:#8e0000}
+tr.go{cursor:pointer}
+/* The nodes' tiles, as on the screen: red an error, orange a warning, grey silent or offline. */
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:.6em}
 .tile{border:1px solid #ccc;border-radius:.4em;padding:.5em .6em;cursor:pointer;background:#fafafa}
 .tile div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -65,7 +69,9 @@ input[type=checkbox]{width:auto;margin-top:.2em}
 </head>
 <body>
 <div class="top"><h1>Imp Lab</h1>
-<div><button id="nav" type="button" hidden>Settings</button><button id="out" type="button" hidden>Log out</button></div>
+<div><button id="warnbtn" type="button" class="alert" hidden></button>
+<button id="settime" type="button" class="alert" hidden>⚠ Set time</button>
+<button id="nav" type="button" hidden>Settings</button><button id="out" type="button" hidden>Log out</button></div>
 </div>
 <div id="fw" class="small"></div>
 <div id="open" class="warn" hidden>No PIN on the nexus: anyone in this network can open this page.</div>
@@ -207,6 +213,14 @@ saved.</div>
 <table id="list"></table>
 </fieldset>
 </div>
+<div id="warnings" hidden>
+<fieldset><legend>Warnings</legend>
+<p class="small">What needs attention now, the first the most urgent; a node's row opens the node, Imp Nexus's own
+opens Settings.</p>
+<table id="warnlist"></table>
+<p id="nowarn" class="small" hidden>Nothing needs attention.</p>
+</fieldset>
+</div>
 <div id="join" hidden>
 <fieldset><legend>Add node</legend>
 <p class="small">A node without a key asks to join by itself (its LED blinks); a joined one after BOOT held for 5 s on
@@ -234,14 +248,20 @@ it. Its node_uuid is in the node's log at its start: it tells which node it is (
 <table id="nodeinfo"></table>
 </fieldset>
 <fieldset><legend>Node settings</legend>
-<div class="f"><label for="interval">Report interval</label>
-<div class="pw"><input id="interval" type="number" min="2" max="3600" step="1" inputmode="numeric">
-<button id="intervalset" type="button">Set</button></div></div>
+<div class="head"><button id="nsedit" type="button">Edit</button><button id="ping" type="button">Ping</button></div>
+<div class="f"><span>Report interval</span><span id="intervalnow"></span></div>
+<div id="nsform" hidden>
+<div class="f"><label for="interval">New interval</label>
+<div class="pw"><input id="interval" type="number" min="2" max="3600" step="1" inputmode="numeric"><span>s</span></div></div>
 <div class="small">2 to 3600 s. A command reaches the node after its next message (it listens only then).</div>
-<div class="buttons"><button id="ping" type="button">Ping</button></div>
+<div class="buttons"><button id="intervalset" type="button">Set</button><button id="nscancel" type="button">Cancel</button></div>
+</div>
 <p id="command" class="small"></p>
 </fieldset>
 <fieldset><legend>Warnings</legend>
+<div class="head"><button id="wedit" type="button">Edit</button></div>
+<table id="warnnow"></table>
+<div id="warnform" hidden>
 <div class="f"><label for="nodata">No data after</label>
 <div class="pw"><input id="nodata" type="number" min="1" max="10" step="1" inputmode="numeric"><span>messages</span></div></div>
 <label class="check"><input id="offline" type="checkbox"><span>Offline: switched off on purpose, no warnings at all (sending
@@ -249,7 +269,8 @@ again makes it online by itself)</span></label>
 <table id="rules"></table>
 <div class="small">Only min: a warning below it; only max: above it; both: outside the range; empty: off. +/-: the
 hysteresis, the warning ends this far back from the threshold; delay: the value has to stay beyond it this long.</div>
-<div class="buttons"><button id="warnsave" type="button">Save warnings</button></div>
+<div class="buttons"><button id="warnsave" type="button">Save warnings</button><button id="wcancel" type="button">Cancel</button></div>
+</div>
 </fieldset>
 </div>
 <script>
@@ -261,6 +282,7 @@ let setup = false; /* the setup mode: the open network stays until Finish, chang
 let saved = null; /* the settings as Imp Nexus has them (GET /local/v1/settings) */
 let setupEnd = 0; /* when the setup mode ends (ms, the browser's clock) */
 let editing = false; /* Settings: the form (after Edit) instead of what is set; the setup mode has the form only */
+let inside = false; /* logged in (or no PIN), not in the setup mode: the warnings are read */
 
 async function api(path, options) {
 	const r = await fetch(path, options);
@@ -325,6 +347,7 @@ function show(view) {
 	$("home").hidden = view !== "home";
 	$("node").hidden = view !== "node";
 	$("join").hidden = view !== "join";
+	$("warnings").hidden = view !== "warnings";
 	$("nav").hidden = setup || view === "";
 	$("nav").textContent = view === "home" ? "Settings" : "Home";
 }
@@ -747,14 +770,13 @@ async function node(id) {
 	}
 	const n = r.json;
 	if (shownNode !== id) {
-		$("renamebox").hidden = true;
+		$("renamebox").hidden = true; /* another node: what is saved, no form open */
+		$("nsform").hidden = true;
+		$("warnform").hidden = true;
 		forgetting = 0;
-		$("interval").value = n.interval_s !== null ? n.interval_s : n.silent_s; /* as the screen offers it */
-		warningsForm(n);
-	} else if (refillWarnings) {
-		warningsForm(n);
 	}
-	refillWarnings = false;
+	lastNode = n;
+	settingsNow(n);
 	shownNode = id;
 	shownActive = n.active;
 	show("node");
@@ -943,7 +965,44 @@ $("renamesave").onclick = async () => {
 
 /* The warnings as Imp Nexus has them, in the form (only when the node is opened or saved: not over what is typed). */
 let ruleQuantities = [];
-let refillWarnings = false;
+let lastNode = null; /* the node as last read: the forms start from what is saved */
+
+/* What is saved (Node settings, Warnings), read only: Edit opens the form, as Settings does. */
+function settingsNow(n) {
+	$("intervalnow").textContent = n.command_waiting === "set_interval" ? "waiting for the node" :
+		n.interval_s !== null ? n.interval_s + " s" : "not known yet";
+	$("nsedit").hidden = !$("nsform").hidden;
+	$("wedit").hidden = !$("warnform").hidden;
+	const rows = [["No data after", n.no_data_n + " message" + (n.no_data_n === 1 ? "" : "s")],
+		["Offline", n.offline ? "yes: switched off on purpose, no warnings" : "no"]];
+	for (const q of n.quantities) {
+		const range = q.above !== null && q.below !== null ? q.below + " - " + q.above :
+			q.below !== null ? "min " + q.below : q.above !== null ? "max " + q.above : null;
+		rows.push([q.name, range === null ? "off" : range + unit(q) + " (+/- " + q.hysteresis + ", delay " + q.delay_s +
+			" s)"]);
+	}
+	const t = $("warnnow");
+	t.textContent = "";
+	for (const [k, v] of rows) {
+		const row = t.insertRow();
+		row.insertCell().textContent = k;
+		row.insertCell().textContent = v;
+	}
+}
+
+$("nsedit").onclick = () => {
+	$("interval").value = lastNode.interval_s !== null ? lastNode.interval_s : lastNode.silent_s; /* as the screen */
+	$("nsform").hidden = false;
+	$("nsedit").hidden = true;
+	$("interval").focus();
+};
+$("nscancel").onclick = () => { $("nsform").hidden = true; $("nsedit").hidden = false; };
+$("wedit").onclick = () => {
+	warningsForm(lastNode);
+	$("warnform").hidden = false;
+	$("wedit").hidden = true;
+};
+$("wcancel").onclick = () => { $("warnform").hidden = true; $("wedit").hidden = false; };
 
 function warningsForm(n) {
 	ruleQuantities = n.quantities;
@@ -993,7 +1052,9 @@ $("warnsave").onclick = async () => {
 			"a field") + ".");
 	}
 	message(r.status === 200 ? "Saved." : "Not saved (" + r.status + ").", r.status === 200);
-	refillWarnings = r.status === 200; /* the form shows what is saved */
+	if (r.status === 200) {
+		$("warnform").hidden = true; /* back to what is saved */
+	}
 	node(shownNode);
 };
 
@@ -1018,6 +1079,9 @@ async function command(body) {
 	}
 	message(r.status === 200 ? "" : r.status === 400 ? "Not valid: the interval is 2 to 3600 s." :
 		"Not sent (" + r.status + ").");
+	if (r.status === 200) {
+		$("nsform").hidden = true; /* back to what is saved: the interval waits for the node */
+	}
 	node(shownNode);
 }
 
@@ -1063,9 +1127,81 @@ $("forgethere").onclick = () => {
  * open between them (the server closes it after 10 s without requests), so there is no new TLS handshake each time.
  * Not the form being edited, and not the list of files (it would leave the folder open).
  */
+/*
+ * The warnings (GET /local/v1/warnings), as on the screen: "⚠ N" in the header, red when the first is an error, opens
+ * the list; "⚠ Set time" while the clock is not set, opens the settings' form. A node's row opens the node, Imp
+ * Nexus's own (node null) Settings, where Info shows them.
+ */
+async function warnings() {
+	const r = await api("/local/v1/warnings");
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	if (r.status !== 200 || !r.json) {
+		return;
+	}
+	const j = r.json;
+	$("warnbtn").hidden = j.count === 0;
+	$("warnbtn").textContent = "⚠ " + j.count;
+	$("warnbtn").className = j.error ? "alert red" : "alert";
+	$("settime").hidden = j.time_set;
+	const t = $("warnlist");
+	t.replaceChildren();
+	$("nowarn").hidden = j.warnings.length > 0;
+	for (const w of j.warnings) {
+		const row = t.insertRow();
+		row.className = "go";
+		const what = row.insertCell();
+		what.textContent = w.node === null ? w.text : w.node + ": " + w.text;
+		if (w.type === "error" || w.type === "card_failed") {
+			what.className = "err";
+		}
+		const when = row.insertCell();
+		when.className = "n";
+		if (w.node !== null) {
+			const word = w.type === "no_data" ? "last " : "since ";
+			when.textContent = w.since ? word + at(w.since) : "none since start";
+		}
+		row.onclick = () => {
+			message("");
+			editing = false;
+			if (w.node === null) {
+				show("settings");
+				settings();
+			} else {
+				shownNode = 0; /* opened anew, as from its tile */
+				node(w.node_id);
+			}
+		};
+	}
+}
+
+$("warnbtn").onclick = () => {
+	message("");
+	if (!$("join").hidden) {
+		post("/local/v1/join/close"); /* as Home and Settings: leaving Add node ends the join window */
+	}
+	show("warnings");
+	warnings();
+};
+
+$("settime").onclick = async () => {
+	message("");
+	if (!$("join").hidden) {
+		post("/local/v1/join/close");
+	}
+	editing = true;
+	await settings();
+	show("settings");
+	$("timenow").scrollIntoView();
+};
+
 function refresh() {
 	if (document.visibilityState !== "visible") {
 		return;
+	}
+	if (inside) {
+		warnings();
 	}
 	if (!$("home").hidden) {
 		nodes();
@@ -1100,6 +1236,11 @@ async function start() {
 	$("open").hidden = access !== "open";
 	$("login").hidden = access !== "login";
 	$("out").hidden = access !== "ok";
+	inside = access === "ok" || access === "open";
+	if (!inside) {
+		$("warnbtn").hidden = true;
+		$("settime").hidden = true;
+	}
 	$("fw").textContent = r.json && r.json.firmware ? "Firmware " + r.json.firmware : "";
 	message(access === "busy" ? "The page is in use by another device." :
 		access === "" ? "Imp Nexus does not answer (" + r.status + ")." : "");
@@ -1109,6 +1250,7 @@ async function start() {
 	} else if (access === "ok" || access === "open") {
 		show("home");
 		home();
+		warnings();
 	} else {
 		show("");
 	}

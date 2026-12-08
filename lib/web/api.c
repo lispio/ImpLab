@@ -23,6 +23,7 @@
  *   POST /local/v1/node/command (id, command=ping|set_interval, interval)  as in Node settings
  *   POST /local/v1/node/move (id, dir=-1|1)   one place earlier or later in the screen order
  *   POST /local/v1/node/warnings (id, no_data_n, offline, q<i>_above, _below, _hysteresis, _delay_s)   its warnings
+ *   GET  /local/v1/warnings                what needs attention (the screen's Warnings) and whether the clock is set
  *   GET  /local/v1/join                    the join window of Add node: its state and the nodes asking to join
  *   POST /local/v1/join/open, /join/close, /join/accept (uuid=...)   Add node, as on the screen
  *
@@ -36,7 +37,7 @@
  * parts is static. The PIN, the passwords and the token are never logged, and their buffers are cleared after use.
  *
  * In the setup mode (include/implab/setup.h: BOOT held, an open network) the settings need no session, the files,
- * Info, the logs and the nodes are refused (403 {"error":"setup"}): someone at the device sets Wi-Fi, the PIN and the time, nothing else.
+ * Info, the logs, the nodes and the warnings are refused (403 {"error":"setup"}): someone at the device sets Wi-Fi, the PIN and the time, nothing else.
  */
 
 #include <errno.h>
@@ -54,6 +55,7 @@
 #include <zephyr/net/wifi.h>
 #include <zephyr/sys/util.h>
 
+#include <implab/attention.h>
 #include <implab/clock.h>
 #include <implab/config.h>
 #include <implab/errors.h>
@@ -1917,6 +1919,110 @@ static int node_action_handler(struct http_client_ctx *client, enum http_transac
 	return 0;
 }
 
+#if defined(CONFIG_IMPLAB_ATTENTION)
+/* Entries of GET /local/v1/warnings in one part of the answer (each up to ~180 B, so they fit in chunk). */
+#define ATTENTION_PART 4
+
+static const char *const attention_types[] = {
+	[IMPLAB_ATTENTION_ERROR] = "error",
+	[IMPLAB_ATTENTION_THRESHOLD] = "threshold",
+	[IMPLAB_ATTENTION_NO_DATA] = "no_data",
+	[IMPLAB_ATTENTION_WEB_OPEN] = "web_open",
+	[IMPLAB_ATTENTION_SETTINGS_NEWER] = "settings_newer",
+	[IMPLAB_ATTENTION_CARD_NEWER] = "card_newer",
+	[IMPLAB_ATTENTION_CARD_FAILED] = "card_failed",
+};
+
+/* {"node_id":1,"node":"Cellar","type":"threshold","text":"Temperature > max 25.0 °C","since":moment|null}. */
+static void out_attention(size_t *len, const struct implab_attention *a)
+{
+	struct implab_node node;
+	char text[64];
+
+	out_fmt(len, "{\"node_id\":%u,\"node\":", a->node_id);
+	if (a->node_id != 0 && implab_nodes_get(a->node_id, &node) == 0) {
+		memset(node.key, 0, sizeof(node.key)); /* not needed here */
+		out_text(len, node.name);
+	} else {
+		out_add(len, "null"); /* the nexus's own */
+	}
+	implab_attention_text(a, text, sizeof(text));
+	out_fmt(len, ",\"type\":\"%s\",\"text\":",
+		a->type < ARRAY_SIZE(attention_types) ? attention_types[a->type] : "error");
+	out_text(len, text);
+	out_add(len, ",\"since\":");
+	if (a->since_ms >= 0) {
+		out_moment(len, a->since_ms);
+	} else {
+		out_add(len, "null");
+	}
+	out_add(len, "}");
+}
+#endif
+
+/*
+ * GET /local/v1/warnings: what needs attention now, the list of the screen's Warnings (include/implab/attention.h),
+ * and whether the clock is set (the screen's status bar: Set time): {"time_set":..,"count":N,"error":..,"warnings":
+ * [...]}; error: the first entry is red. ATTENTION_PART entries per part of the answer.
+ */
+static int warnings_handler(struct http_client_ctx *client, enum http_transaction_status status,
+			    const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
+{
+	static size_t next;
+	static size_t count;
+	static bool started;
+	size_t len = 0;
+
+	ARG_UNUSED(user_data);
+	if (status == HTTP_SERVER_TRANSACTION_COMPLETE || status == HTTP_SERVER_TRANSACTION_ABORTED) {
+		started = false;
+		return 0;
+	}
+	if (status != HTTP_SERVER_REQUEST_DATA_FINAL) {
+		return 0;
+	}
+	if (!started) {
+		if (files_refused(client, rq, rsp)) {
+			return 0;
+		}
+		next = 0;
+		count = 0;
+		started = true;
+#if defined(CONFIG_IMPLAB_ATTENTION)
+		struct implab_attention first;
+
+		count = implab_attention_collect(0, 0, NULL, 0);
+		bool error = implab_attention_collect(0, 0, &first, 1) == 1 && implab_attention_is_error(&first);
+
+		out_fmt(&len, "{\"time_set\":%s,\"count\":%u,\"error\":%s,\"warnings\":[",
+			implab_clock_is_set() ? "true" : "false", (unsigned int)count, error ? "true" : "false");
+#else
+		json_add((char *)chunk, sizeof(chunk), &len, implab_clock_is_set() ? "{\"time_set\":true" : "{\"time_set\":false");
+		json_add((char *)chunk, sizeof(chunk), &len, ",\"count\":0,\"error\":false,\"warnings\":[");
+#endif
+	}
+#if defined(CONFIG_IMPLAB_ATTENTION)
+	struct implab_attention part[ATTENTION_PART];
+	size_t n = next < count ? implab_attention_collect(0, next, part, ARRAY_SIZE(part)) : 0;
+
+	for (size_t i = 0; i < n; i++) {
+		out_add(&len, next + i > 0 ? "," : "");
+		out_attention(&len, &part[i]);
+	}
+	next = n < ARRAY_SIZE(part) ? count : next + n; /* fewer than asked: the list ended (it may change meanwhile) */
+#endif
+	bool done = next >= count;
+
+	if (done) {
+		json_add((char *)chunk, sizeof(chunk), &len, "]}");
+	}
+	rsp->status = HTTP_200_OK;
+	rsp->body = chunk;
+	rsp->body_len = len;
+	rsp->final_chunk = done;
+	return 0;
+}
+
 static int setup_end_handler(struct http_client_ctx *client, enum http_transaction_status status,
 			     const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
 {
@@ -1965,6 +2071,7 @@ API_DATA(node_warnings, "/local/v1/node/warnings", BIT(HTTP_POST), "application/
 	 (void *)(uintptr_t)NODE_WARNINGS);
 API_DATA(node_move, "/local/v1/node/move", BIT(HTTP_POST), "application/json", node_action_handler,
 	 (void *)(uintptr_t)NODE_MOVE);
+API(warnings, "/local/v1/warnings", BIT(HTTP_GET), "application/json", warnings_handler);
 API(join, "/local/v1/join", BIT(HTTP_GET), "application/json", join_handler);
 API_DATA(join_open, "/local/v1/join/open", BIT(HTTP_POST), "application/json", join_action_handler,
 	 (void *)(uintptr_t)JOIN_OPEN);

@@ -538,7 +538,7 @@ ZTEST(implab_web, test_device)
 /*
  * The nodes, as on Home and the node's screen: the tiles in the screen order (the first two quantities), one node with
  * what it told, its state and every quantity (names and units as the screen shows them), its sensor error and its
- * threshold warning; renaming, the order, the commands and warnings of Node settings and forgetting a node as on its
+ * threshold warning, the list of warnings; renaming, the order, the commands and warnings of Node settings and forgetting a node as on its
  * screen. The latest values come over BLE, which this test
  * has not: "value":null ("--" on the screen), and every node is silent, so forgetting is only on Imp Nexus; the values
  * and telling a node to forget are checked on the board. With a PIN all of it needs the login.
@@ -608,6 +608,31 @@ ZTEST(implab_web, test_nodes)
 
 	zassert_not_null(tile_b, "%s", answer);
 	zassert_true(tile_a < tile_b, "in the screen order");
+
+	/*
+	 * The warnings, the screen's list: the error first (so red), then the page without a PIN (Imp Nexus's own, no
+	 * node), then the threshold; the offline node has none. Whether a node has "no data" yet depends on the uptime.
+	 */
+	request("GET", "/local/v1/warnings", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	zassert_not_null(strstr(answer, "{\"time_set\":"), "%s", answer);
+	snprintf(text, sizeof(text), ",\"error\":true,\"warnings\":[{\"node_id\":%u,\"node\":\"Cellar\",\"type\":\"error\","
+		 "\"text\":\"E1201 ", a);
+	const char *w_error = strstr(answer, text);
+
+	zassert_not_null(w_error, "%s", answer);
+	const char *w_open = strstr(answer, "{\"node_id\":0,\"node\":null,\"type\":\"web_open\","
+				  "\"text\":\"Web page without PIN: open to the network\",\"since\":null}");
+
+	zassert_not_null(w_open, "%s", answer);
+	snprintf(text, sizeof(text), "{\"node_id\":%u,\"node\":\"Cellar\",\"type\":\"threshold\","
+		 "\"text\":\"Temperature > max 25.00 \xc2\xb0" "C\",\"since\":{", a);
+	const char *w_above = strstr(answer, text);
+
+	zassert_not_null(w_above, "%s", answer);
+	zassert_true(w_error < w_open && w_open < w_above, "in the screen's order: %s", answer);
+	snprintf(text, sizeof(text), "\"node_id\":%u,", b);
+	zassert_is_null(strstr(answer, text), "the offline node has no warnings: %s", answer);
 
 	/* One node: what it told (nothing yet), the link, the state, then every quantity with its rule. */
 	snprintf(text, sizeof(text), "/local/v1/node?id=%u", a);
@@ -782,7 +807,12 @@ ZTEST(implab_web, test_nodes)
 	snprintf(text, sizeof(text), "/local/v1/node?id=%u", a);
 	request("GET", text, "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
+	request("GET", "/local/v1/warnings", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
 	login("pin=2468", token);
+	request("GET", "/local/v1/warnings", "", token, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "\"error\":true"), "%s", answer);
+	zassert_is_null(strstr(answer, "web_open"), "with a PIN the page is not open: %s", answer);
 	request("GET", "/local/v1/nodes", "", token, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "\"name\":\"Cellar\""), "%s", answer);
 
@@ -971,6 +1001,10 @@ ZTEST(implab_web, test_setup_mode)
 	request("GET", "/local/v1/nodes", "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 	request("GET", "/local/v1/node?id=1", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
+	/* Nor the warnings. */
+	request("GET", "/local/v1/warnings", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 403"), "%s", answer);
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 	/* Nor renaming or forgetting a node, nor adding one: the open network without a login is for the settings only. */
 	request("POST", "/local/v1/node/name", "id=1&name=Shed", NULL, answer, sizeof(answer));

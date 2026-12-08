@@ -15,6 +15,7 @@
 
 #include <lvgl.h>
 
+#include <implab/attention.h>
 #include <implab/clock.h>
 #include <implab/storage.h>
 #include <implab/warnings.h>
@@ -101,34 +102,7 @@ extern const struct ui_screen ui_screen_settings_security;
 /** The tab Logs opens with: the log (@p log) or the events (from the tabs of the Security log screen). */
 void ui_logs_view(bool log);
 
-/* What needs attention now (ui/screens/warnings.c), for the status bar, the tiles and the Warnings screen. */
-enum ui_warning_type {
-	UI_WARNING_ERROR,     /**< sensor error of a node (red) */
-	UI_WARNING_THRESHOLD, /**< a value above or below its threshold (orange) */
-	UI_WARNING_NO_DATA,   /**< no messages for N report intervals (grey) */
-	UI_WARNING_WEB_OPEN,  /**< the local page is on without a PIN: open to the network (the nexus's own) */
-	UI_WARNING_SETTINGS_NEWER, /**< settings written by a newer firmware (the nexus's own) */
-	UI_WARNING_CARD_NEWER,     /**< a card of a newer format, not written (the nexus's own) */
-	UI_WARNING_CARD_FAILED,    /**< the card cannot be written, E4101 (the nexus's own, red) */
-};
-
-struct ui_warning {
-	uint16_t node_id;
-	uint8_t type;     /**< enum ui_warning_type */
-	uint8_t quantity; /**< threshold: the place in the node's list */
-	uint8_t kind;     /**< threshold: enum implab_warning_kind */
-	int32_t code;     /**< error: its code */
-	int64_t since_ms; /**< k_uptime_get() when it began (no data: the last message) */
-};
-
-/**
- * The warnings of all nodes (of @p node_id only, if not 0), errors first; offline nodes have none. With
- * @p node_id 0 also the nexus's own after the errors (node_id 0 in it). @p out may be NULL to count them. @return their number (at most @p max when @p out is given).
- */
-size_t ui_warnings_collect(uint16_t node_id, struct ui_warning *out, size_t max);
-
-/** Short text of a warning without the node: "Temperature > max 25.0 \xc2\xb0C", "E1201 read error", "no data". */
-void ui_warning_text(const struct ui_warning *w, char *buf, size_t size);
+/* What needs attention now, for the status bar, the tiles and the Warnings screen: include/implab/attention.h. */
 
 struct implab_node_command_result;
 

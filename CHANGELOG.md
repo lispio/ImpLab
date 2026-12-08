@@ -34,12 +34,18 @@ Result codes are given as codes (e.g. `E3103`), as in the [list of codes](doc/co
   `setup_ended`; the status LED shows the state ([first setup](doc/devices.en.md#first-setup)). The certificate's fingerprint is
   in the log at every start of the page, to compare with the browser without a screen.
 - Settings on the local page: the Wi-Fi mode, the network to join (typed by hand), the own network's password,
-  the PIN, the date and time (this device's time, or typed) and the time zone, in one form saved at once (`POST /local/v1/settings`: every field checked first, Wi-Fi starts again once),
+  the PIN, the date and time (this device's time, or typed), the time zone and the name, in one form saved at once (`POST /local/v1/settings`: every field checked first, Wi-Fi starts again once),
   with the same functions and events as the screen; the views *Home* (the card's files) and *Settings*; passwords
   are only written, never sent back, a *Show* button shows what was typed; *Settings* first shows what is set, with
   *Edit* for the form; in it what is saved is shown as a state with *Change …* buttons (*Password is set.*,
   *PIN is set.*); every change needs the header `X-Implab: 1` against requests from other sites
   ([endpoints](doc/communication.en.md#endpoints)).
+- On the local page, read only, as on the screen: *Info* (without `hw_id`) and *Logs* (the latest events and log lines,
+  the security log in pages) under *Settings*; on *Home* the nodes' tiles in the screen order, and a tile opens its
+  node: what the node's screen and *Node info* show (`GET /local/v1/info`, `/seclog`, `/recent/events`, `/recent/log`,
+  `/nodes`, `/node`; [endpoints](doc/communication.en.md#endpoints)). What is shown is read again every 10 s, only
+  while the browser shows the page. The names, short names and units of the quantities and the `ALM` uptime are one
+  table for the screen and the page (`implab_quantity_*()` in `lib/value`).
 - The table of Imp Nexus variants: which functions there are with a screen and without one
   ([variants](doc/devices.en.md#variants)); the boards table names the variants of each board.
 

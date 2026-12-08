@@ -71,7 +71,9 @@ oraz na płytce: przycisk BOOT (GPIO9) i diodę użytkownika (GPIO15).
 
 Ta sama płytka bez modułu ekranu: moduł czytnika kart SD na SPI i czujnik **AHT10** (I²C, adres **0x38**) wprost na
 Imp Nexus (devicetree: [`app/nexus/headless.overlay`](../app/nexus/headless.overlay), nakładany na ten płytki; build:
-[firmware](firmware.md#dodatki-firmwareu)). Karta jest wymagana, tak jak z ekranem. Jeszcze niesprawdzone na sprzęcie.
+[firmware](firmware.md#dodatki-firmwareu)). Karta jest wymagana, tak jak z ekranem. Na sprzęcie sprawdzona goła płytka (bez
+czytnika i czujnika, 2026-12-08): tryb konfiguracji, dioda, strona lokalna, ustawienia na stronie, czas i odcisk
+certyfikatu w logu; czytnik kart i AHT10 jeszcze niesprawdzone.
 
 | Pin modułu | XIAO | GPIO | Funkcja |
 |---|---|---|---|

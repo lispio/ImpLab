@@ -34,14 +34,28 @@ The answers are in JSON.
 | `POST /local/v1/logout` | ends the session |
 | `GET /local/v1/files[?dir=DATA/2026]` | the file list (JSON): `[{"path":…,"size":…}, {"path":"DATA/2026","dir":true}]` |
 | `GET /local/v1/file?path=…` | download of a file of the list |
-| `GET /local/v1/settings` | `{"wifi":"off"\|"client"\|"ap","network":…\|null,"ap":…,"ap_name":"implab-xxxx","ap_password":…,"pin":…,"screen":…,"time":"2026-12-08T16:05:12+01:00"\|null,"utc_offset_min":60,"dst":"none"\|"eu"\|"us"}`: the Wi-Fi mode, the name of the network to join, whether this firmware has the own network, its name, whether its password and a PIN are set, whether Imp Nexus has a screen, the local time with its offset as in the files (`null` while the clock is not set), the time zone; never a password |
+| `GET /local/v1/settings` | `{"wifi":"off"\|"client"\|"ap","network":…\|null,"ap":…,"ap_name":"implab-xxxx","ap_password":…,"pin":…,"screen":…,"time":"2026-12-08T16:05:12+01:00"\|null,"utc_offset_min":60,"dst":"none"\|"eu"\|"us","name":…}`: the Wi-Fi mode, the name of the network to join, whether this firmware has the own network, its name, whether its password and a PIN are set, whether Imp Nexus has a screen, the local time with its offset as in the files (`null` while the clock is not set), the time zone, Imp Nexus's name; never a password |
 | `POST /local/v1/settings` | the whole form at once (the fields below); `{"saved":true,"login":…}`, `login` true when the PIN changed and a login is needed; one field not valid: nothing is saved, 400 `{"error":"invalid","field":…}` |
 | `POST /local/v1/setup/end` | *Finish*: the setup mode ends, Wi-Fi as saved; 404 `not_setup` outside it |
+| `GET /local/v1/info` | what *Info* on the screen shows: `{"firmware":…,"uptime_s":…,"card":"ok"\|"absent"\|"no_fat"\|"error"\|"newer"\|"none","queued":…,"lost":…,"settings_newer":…}`, with the card `ok` also `card_mb`, `free_kb`, `data_bytes`, `limit_bytes`, `level` (`ok`, `warning`, `critical`) and `next_seq`; no `hw_id` (the board's id from its MAC) |
+| `GET /local/v1/seclog[?before=N]` | the security log from the flash, 5 entries from the newest (or below number N): `{"first":…,"next":…,"newer":…,"entries":[{"seq":…,"time":…,"uncertain":…,"event":…,"code":…,"detail":…}]}` |
+| `GET /local/v1/recent/events`, `/recent/log` | the latest events or log lines in RAM, newest first, as text (`text/plain`); the whole files: the card's file list |
+| `GET /local/v1/nodes` | the nodes' tiles of *Home*, in the screen order: `[{"id":…,"name":…,"offline":…,"active":…,"interval_s":…\|null,"last":moment\|null,"contact_s":…\|null,"error":{"code":"E1201","text":…}\|null,"warnings":[{"quantity":0,"short":"Temp","kind":"above"\|"below"}],"quantities":[quantity, quantity]}]`: `active` not silent, `contact_s` the contact without a break, `quantities` the first two |
+| `GET /local/v1/node?id=N` | one node, what its screen and *Node info* show: `{"id","name","uuid","info":{"type","description","firmware","build","board","link","power"}\|null,"last","rssi","received","counter","contact_s","report":{"up","down","sent","unacked","at"}\|null,"status":{"firmware","uptime_s","interval_s","power","rssi","at"}\|null,"command_waiting","command_result":{"command","result":{"code","text"}}\|null,"interval_s","silent_s","no_data_n","offline","error":{"code","text","since"}\|null,"past_error":{…,"since","end"}\|null,"past_warning":{"quantity","kind","limit","since","end"}\|null,"quantities":[…]}`; 400 a bad `id`, 404 a node not known |
 
+- The nodes' answers:
+  - a moment is `{"time":"2026-12-08T16:05:12+01:00"|null,"ago_s":5}`: the local time of Imp Nexus (`null` while its
+    clock is not set) and how long ago;
+  - a quantity is `{"quantity":"relative_humidity","name":"Humidity","short":"Hum","unit":"%RH","value":"46.8"|null}`:
+    its name in the node's list, the names and the unit as the screen shows them, the latest value as text with its
+    decimals (`uptime` as `3d 04:12:09 ALM`); `null` without data (`--` on the screen). In `/node` also `sensor`,
+    `model`, `decimals`, the warning rule `above`, `below` (`null`: not set), `hysteresis`, `delay_s`, and
+    `warning`: `{"kind","since"}` or `null`;
+  - the latest values come with the nodes' messages over BLE; the node's key never leaves Imp Nexus.
 - The settings and the files need the session: 401 without one, 409 while another device has it. Without a PIN
   the page is open and needs none.
 - In the setup mode (Imp Nexus without a screen, BOOT 5 s, [first setup](devices.en.md#first-setup)) the settings
-  need no session, and the files get 403 `{"error":"setup"}`.
+  need no session, and the files, *Info*, the logs and the nodes get 403 `{"error":"setup"}`.
 - **Every `POST` of the settings must carry the header `X-Implab: 1`** (403 without it). A page of another site
   cannot add it without asking Imp Nexus first (CORS), which Imp Nexus never allows. So such a page cannot change the
   settings through the browser of someone in Imp Nexus's network, also when there is no PIN.
@@ -59,9 +73,10 @@ The answers are in JSON.
   | `time` | or the local time typed by the user, `YYYY-MM-DDTHH:MM:SS`, in the time zone saved with it (not together with `utc`) |
   | `utc_offset_min` | the time zone: minutes from UTC, −720 to 840 in steps of 15; empty: the one set stays |
   | `dst` | the daylight saving rule: `none`, `eu`, `us`; empty: the one set stays |
+  | `name` | Imp Nexus's name, the rules of the screen (up to 20 letters, digits, spaces and `_ . -`, not starting with `-`); empty: the one set stays |
 
 - Every field is checked first, then saved in this order: the time zone, the time (event `time_set by=web ip=…
-  uptime=N`, the clock's source: the user), the network, the own network's password, the PIN, the mode. Wi-Fi starts again once, after the answer, and only if what it uses changed (the mode, the network in the
+  uptime=N`, the clock's source: the user), the name, the network, the own network's password, the PIN, the mode. Wi-Fi starts again once, after the answer, and only if what it uses changed (the mode, the network in the
   mode `client`, the password in the mode `ap`). A flash write that failed gives 500 (`{"error":"not_saved"}`);
   what was saved before stays.
 - Passwords are only written, never sent back. The own network's password is typed by the user: the page has no

@@ -166,7 +166,7 @@ static void local_text(int64_t local_s, char *buf, size_t size)
 static void value_text(const char *q, int32_t value, uint8_t decimals, char *buf, size_t size)
 {
 	implab_value_format(value, decimals, buf, size);
-	strncat(buf, ui_unit_of(q), size - strlen(buf) - 1);
+	strncat(buf, implab_quantity_unit(q), size - strlen(buf) - 1);
 }
 
 static void show(void)
@@ -360,7 +360,7 @@ static void create(lv_obj_t *scr)
 	chartable_n = 0;
 	for (uint8_t q = 0; known && q < node.count; q++) {
 		if (ui_chart_has_chart(node.quantities[q].name)) {
-			ui_quantity_short(node.quantities[q].name, short_names[chartable_n], SHORT_MAX);
+			implab_quantity_short(node.quantities[q].name, short_names[chartable_n], SHORT_MAX);
 			quantity_map[chartable_n] = short_names[chartable_n];
 			chartable[chartable_n++] = q;
 		}
@@ -380,7 +380,7 @@ static void create(lv_obj_t *scr)
 	if (quantity != UINT8_MAX) {
 		char name[IMPLAB_RECORD_NAME_MAX + 1];
 
-		ui_quantity_name(node.quantities[quantity].name, name, sizeof(name));
+		implab_quantity_name(node.quantities[quantity].name, name, sizeof(name));
 		snprintf(title, sizeof(title), "%s: %s", node.name, name);
 	}
 	ui_status_bar(scr, title, UI_SCREEN_NODE);

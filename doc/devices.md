@@ -18,8 +18,10 @@ Funkcje zależą od wariantu, nie od płytki. Które warianty da się zbudować 
 |---|---|---|
 | Ekran dotykowy | ✓ | — |
 | Strona lokalna i własna sieć Wi-Fi | dodatek `web.conf`; strona włączana na ekranie ([strona lokalna](#strona-lokalna)) | ✓, strona zawsze włączona |
-| Ustawienia na stronie: Wi-Fi, PIN, data, czas i strefa | z `web.conf` | ✓ |
-| Pozostałe ustawienia ekranu (nazwa, węzły, kolejność, ostrzeżenia) | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
+| Ustawienia na stronie: Wi-Fi, PIN, data, czas, strefa, nazwa | z `web.conf` | ✓ |
+| *Info* i *Logs* na stronie ([logi](#logi)) | z `web.conf` | ✓ |
+| Węzły na stronie: kafelki *Home* oraz ekran i *Node info* każdego węzła, tylko do odczytu ([strona lokalna](#strona-lokalna)) | z `web.conf` | ✓ |
+| Pozostałe ustawienia ekranu (dodawanie węzłów i zarządzanie nimi, kolejność, ostrzeżenia) | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
 | Pierwsza konfiguracja | na ekranie | tryb konfiguracji: BOOT 5 s ([pierwsza konfiguracja](#pierwsza-konfiguracja)) |
 | Zapomniany PIN | tylko `west flash --erase` (usuwa wszystkie ustawienia) | tryb konfiguracji |
 | Odcisk certyfikatu strony | na ekranie i w logu | w logu |
@@ -252,6 +254,15 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
   - *Logs* jest tylko do odczytu i nie wymaga PIN-u.
 - *Settings → Info* pokazuje stan karty: pojemność, wolne miejsce, dane wobec limitu, następny `seq` oraz
   wartości czekające w kolejce i utracone.
+- Na stronie lokalnej (*Settings*, pod podsumowaniem; z PIN-em po zalogowaniu, w trybie konfiguracji nie ma):
+  - *Info* jak na ekranie: nazwa, firmware, czas pracy, karta (pojemność, wolne miejsce, dane wobec limitu, następny
+    `seq`), kolejka i utracone wartości; **bez `hw_id`**: to identyfikator płytki z jej adresu MAC, a strona bez
+    PIN-u pokazuje wszystko każdemu w sieci;
+  - *Logs*: *Events* i *Log* to ostatnie wpisy z RAM, od najnowszych, z linkiem do całego pliku na karcie
+    (`EVENTS.CSV`, `LOG/LOG0.LOG`); *Security* to dziennik bezpieczeństwa z flasha po 5 wpisów, *Older* i *Newest*
+    jak `<` i `>` na ekranie;
+  - czytane ponownie co 10 s, tylko gdy przeglądarka pokazuje stronę (w ukrytej karcie nie ma żadnych żądań, więc sesja
+    strony w tle kończy się sama), i przyciskiem *Refresh*.
 
 #### Ustawienia i PIN
 
@@ -374,14 +385,21 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
   - przyciski *End session* (wylogowuje urządzenie, które używa strony) i *New certificate* (dwa dotknięcia).
 - Strona jest domyślnie wyłączona; w Imp Nexus bez ekranu zawsze włączona
   ([firmware](firmware.md#dodatki-firmwareu)). Gdy Wi-Fi jest wyłączone, nie da się jej otworzyć.
-- Na stronie dwa widoki, jak na ekranie; przycisk w nagłówku (*Settings* / *Home*) przełącza między nimi. Po
-  zalogowaniu (albo bez PIN-u) otwiera się *Home*, w trybie konfiguracji jest tylko *Settings*:
-  - **Home**: lista plików karty z rozmiarami (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, a w `DATA/<rok>/` pliki
+- Na stronie widoki ekranu; przycisk w nagłówku (*Settings* / *Home*) przełącza między *Home* a *Settings*. Po
+  zalogowaniu (albo bez PIN-u) otwiera się *Home*, w trybie konfiguracji jest tylko *Settings*. *Home*, węzeł i to, co
+  pokazuje *Settings*, są czytane ponownie co 10 s, tylko gdy przeglądarka pokazuje stronę:
+  - **Home**: kafelki węzłów jak na ekranie ([ekran główny](#ekran-główny)), w kolejności ekranu, każdy węzeł (wyłączony
+    szary z *offline*): nazwa i jak dawno przyszły dane, dwie pierwsze wielkości, *LMT* oraz *up* albo krótkie
+    ostrzeżenie; czerwony z błędem, pomarańczowy z ostrzeżeniem progowym, szary, gdy milczy. Kafelek otwiera swój węzeł:
+    to, co pokazuje ekran węzła (odczyty z nazwami i jednostkami, błąd, aktywne ostrzeżenia, ostatnie zakończone
+    ostrzeżenie i błąd, ostatnie dane z RSSI, kontakt bez przerwy) i jego *Node info* (typ, firmware, `node_id`,
+    `node_uuid`, czujniki, ustawione ostrzeżenia, łącze, status, interwał), tylko do odczytu. Pod kafelkami lista plików karty z rozmiarami (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, a w `DATA/<rok>/` pliki
     `.CSV` i `.SUM`) i pobieranie każdego pliku; dzisiejszy plik kończy się na ostatniej pełnej linii z chwili
     rozpoczęcia pobierania;
-  - **Settings**: najpierw tylko to, co ustawione (*Wi-Fi*: tryb i sieć, *PIN*: *Set* albo *None* z ostrzeżeniem, *Time*: zegar Imp
-    Nexus ze strefą albo *⚠ Not set*), i
-    przycisk *Edit*. *Edit* otwiera jeden formularz z sekcjami *Wi-Fi*, *PIN* i *Time* i przyciskami *Save* i *Cancel* na dole;
+  - **Settings**: najpierw tylko to, co ustawione (*Wi-Fi*: tryb i sieć, *PIN*: *Set* albo *None* z ostrzeżeniem,
+    *Time*: zegar Imp Nexus ze strefą albo *⚠ Not set*, *Name*), i przycisk *Edit*; pod tym *Info* i *Logs*, tylko do
+    odczytu ([logi](#logi)). *Edit* otwiera jeden formularz z sekcjami *Wi-Fi*, *PIN*, *Device* (nazwa) i *Time* i
+    przyciskami *Save* i *Cancel* na dole;
     *Save* zapisuje wszystko naraz, jedno niepoprawne pole i nic nie jest zapisane (komunikat mówi które). Po *Save*
     albo *Cancel* strona wraca do tego, co ustawione. W trybie konfiguracji formularz jest od razu, zamiast *Cancel*
     jest *Finish*;

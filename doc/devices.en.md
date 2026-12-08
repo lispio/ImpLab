@@ -18,8 +18,10 @@ of [boards](hardware.en.md#boards); building: [firmware](firmware.en.md#firmware
 |---|---|---|
 | Touch screen | ✓ | — |
 | Local page and own Wi-Fi network | add-on `web.conf`; the page turned on on the screen ([local page](#local-page)) | ✓, the page always on |
-| Settings on the page: Wi-Fi, PIN, date, time and time zone | with `web.conf` | ✓ |
-| The other settings of the screen (name, nodes, order, warnings) | on the screen | not yet: only on the screen, which is not there |
+| Settings on the page: Wi-Fi, PIN, date, time, time zone, name | with `web.conf` | ✓ |
+| *Info* and *Logs* on the page ([logs](#logs)) | with `web.conf` | ✓ |
+| The nodes on the page: the tiles of *Home* and each node's screen and *Node info*, read only ([local page](#local-page)) | with `web.conf` | ✓ |
+| The other settings of the screen (adding and managing nodes, order, warnings) | on the screen | not yet: only on the screen, which is not there |
 | First setup | on the screen | the setup mode: BOOT 5 s ([first setup](#first-setup)) |
 | Forgotten PIN | only `west flash --erase` (removes all settings) | the setup mode |
 | The page's certificate fingerprint | on the screen and in the log | in the log |
@@ -251,6 +253,15 @@ Measurements and tests on several XIAO ESP32-C6 boards:
   - *Logs* is read only and needs no PIN.
 - *Settings → Info* shows the card state: capacity, free space, data against the limit, the next `seq`, and the
   values waiting in the queue and lost.
+- On the local page (*Settings*, under the summary; with a PIN after the login, not in the setup mode):
+  - *Info* as on the screen: the name, the firmware, the uptime, the card (capacity, free space, data against the
+    limit, the next `seq`), the queue and the lost values; **without `hw_id`**: it is the board's id from its MAC
+    address, and a page without a PIN shows everything to anyone in the network;
+  - *Logs*: *Events* and *Log* are the latest entries in RAM, newest first, with a link to the whole file on the card
+    (`EVENTS.CSV`, `LOG/LOG0.LOG`); *Security* is the security log from the flash, 5 entries at a time, *Older* and
+    *Newest* as `<` and `>` on the screen;
+  - read again every 10 s, only while the browser shows the page (in a hidden tab nothing is asked, so the session
+    of a page in the background ends by itself), and with the button *Refresh*.
 
 #### Settings and PIN
 
@@ -372,15 +383,22 @@ Measurements and tests on several XIAO ESP32-C6 boards:
   - the buttons *End session* (logs out the device that uses the page) and *New certificate* (two taps).
 - The page is off by default; in Imp Nexus without a screen always on
   ([firmware](firmware.en.md#firmware-add-ons)). With Wi-Fi off it cannot be reached.
-- The page has two views, as on the screen; a button in the header (*Settings* / *Home*) switches between them.
-  After the login (or without a PIN) *Home* opens, in the setup mode there is *Settings* only:
-  - **Home**: the list of the card's files with their sizes (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, and in
+- The page has the views of the screen; a button in the header (*Settings* / *Home*) switches between *Home* and
+  *Settings*. After the login (or without a PIN) *Home* opens, in the setup mode there is *Settings* only. *Home*, a
+  node and what *Settings* shows are read again every 10 s, only while the browser shows the page:
+  - **Home**: the nodes' tiles as on the screen ([Home screen](#home-screen)), in the screen order, every node (an
+    offline one in grey with *offline*): the name and how long ago its data came, the first two quantities, *LMT*, and
+    *up* or the short warning; red with an error, orange with a threshold warning, grey when silent. A tile opens its
+    node: what the node's screen shows (the readings with names and units, the error, the active warnings, the last
+    warning and error that ended, the last data with RSSI, the contact without a break) and its *Node info* (type,
+    firmware, `node_id`, `node_uuid`, sensors, warnings set, link, status, interval), read only. Under the tiles the
+    list of the card's files with their sizes (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, and in
     `DATA/<year>/` the `.CSV` and `.SUM` files) and a download of each file; today's file ends at the last complete
     line as it was when the download began;
   - **Settings**: first only what is set (*Wi-Fi*: the mode and the network, *PIN*: *Set*, or *None* with a warning,
-    *Time*: Imp Nexus's clock with its time zone, or *⚠ Not set*)
-    and the button *Edit*. *Edit* opens one form with the sections *Wi-Fi*, *PIN* and *Time* and the buttons *Save* and
-    *Cancel* at the bottom; *Save* saves everything at once, one field not valid and nothing is saved (the message
+    *Time*: Imp Nexus's clock with its time zone, or *⚠ Not set*, *Name*) and the button *Edit*; under it *Info* and
+    *Logs*, read only ([logs](#logs)). *Edit* opens one form with the sections *Wi-Fi*, *PIN*, *Device* (the name) and
+    *Time* and the buttons *Save* and *Cancel* at the bottom; *Save* saves everything at once, one field not valid and nothing is saved (the message
     tells which). After *Save* or *Cancel* the page goes back to what is set. In the setup mode the form is there at
     once, with *Finish* instead of *Cancel*;
     - what is saved already the page shows as a state with buttons, and the fields to type in only after *Change …*;

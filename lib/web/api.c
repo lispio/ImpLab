@@ -14,6 +14,11 @@
  *                                          the time zone; no password
  *   POST /local/v1/settings                all the settings at once (save_settings()): {"saved":true,"login":...}
  *   POST /local/v1/setup/end               Finish: the setup mode ends (404 when it is off)
+ *   GET  /local/v1/info                    what the screen's Info shows (the firmware, the uptime, the card), no hw_id
+ *   GET  /local/v1/seclog[?before=N]       the security log in flash, SECLOG_PAGE entries from the newest (or before N)
+ *   GET  /local/v1/recent/events, /recent/log   the latest events and log lines in RAM, as text (the files: on the card)
+ *   GET  /local/v1/nodes                   the nodes' tiles of Home, in the screen order (one node per part)
+ *   GET  /local/v1/node?id=N               one node: its screen and Node info (in parts)
  *
  * Files and settings need the session (include/implab/websession.h): 401 without one, 409 while another device
  * has it. A request that changes a setting must also carry the header "X-Implab: 1" (403 without it): a page of
@@ -24,11 +29,12 @@
  * which only a screen could show). One connection at a time, so the state of a request or a reply in
  * parts is static. The PIN, the passwords and the token are never logged, and their buffers are cleared after use.
  *
- * In the setup mode (include/implab/setup.h: BOOT held, an open network) the settings need no session, the files
- * are refused (403 {"error":"setup"}): someone at the device sets Wi-Fi, the PIN and the time, nothing else.
+ * In the setup mode (include/implab/setup.h: BOOT held, an open network) the settings need no session, the files,
+ * Info, the logs and the nodes are refused (403 {"error":"setup"}): someone at the device sets Wi-Fi, the PIN and the time, nothing else.
  */
 
 #include <errno.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -44,9 +50,16 @@
 
 #include <implab/clock.h>
 #include <implab/config.h>
+#include <implab/errors.h>
 #include <implab/events.h>
+#include <implab/nodes.h>
+#include <implab/nodes_ble.h>
 #include <implab/pin.h>
+#include <implab/record.h>
+#include <implab/seclog.h>
 #include <implab/setup.h>
+#include <implab/storage.h>
+#include <implab/value.h>
 #include <implab/web.h>
 #include <implab/webfiles.h>
 #include <implab/websession.h>
@@ -60,9 +73,9 @@ LOG_MODULE_REGISTER(implab_web_api, LOG_LEVEL_INF);
 /* The settings form with every field at its longest, every byte of the values as %XX. */
 #define FORM_MAX                                                                                             \
 	(sizeof("mode=client&ssid=&password=&forget=yes&ap_password=&pin=&pin_remove=yes&utc=&time="            \
-		"&utc_offset_min=&dst=none") +                                                                  \
+		"&utc_offset_min=&dst=none&name=") +                                                            \
 	 3 * (IMPLAB_WIFI_SSID_MAX + 2 * IMPLAB_WIFI_PASSWORD_MAX + IMPLAB_PIN_MAX + UTC_MAX + TIME_LEN +       \
-	      OFFSET_MAX))
+	      OFFSET_MAX + IMPLAB_NODE_NAME_MAX))
 /* The longest values of the time fields: seconds since 1970 (12 digits), "YYYY-MM-DDTHH:MM:SS", "-720". */
 #define UTC_MAX    12
 #define TIME_LEN   (sizeof("YYYY-MM-DDTHH:MM:SS") - 1)
@@ -664,10 +677,11 @@ static struct {
  *   time=2026-12-08T16:05:00   or the local time typed by the user, in the time zone saved with it
  *   utc_offset_min=60    the time zone: minutes from UTC (steps of 15); empty: the one set stays
  *   dst=none|eu|us       its daylight saving rule; empty: the one set stays
+ *   name=Lab             the nexus's name (as on the screen: implab_node_name_is_valid); empty: the one set stays
  *
  * Every field is checked first: one not valid and nothing is saved (400 {"error":"invalid","field":"..."}). Then
  * saved in this order with the functions of the screen (the same events): the time zone, the time (event time_set
- * by=web), the network, the own network's password, the PIN, the mode; Wi-Fi starts again once, after the answer,
+ * by=web), the name, the network, the own network's password, the PIN, the mode; Wi-Fi starts again once, after the answer,
  * and only if what it uses changed.
  */
 static int save_settings(struct http_client_ctx *client, enum http_transaction_status status,
@@ -683,6 +697,7 @@ static int save_settings(struct http_client_ctx *client, enum http_transaction_s
 	int64_t utc = -1;
 	int offset_min;
 	enum implab_dst dst;
+	char name[IMPLAB_NODE_NAME_MAX + 2] = "";
 
 	if (!form_ready(client, status, rq, rsp)) {
 		memset(&in, 0, sizeof(in));
@@ -711,6 +726,8 @@ static int save_settings(struct http_client_ctx *client, enum http_transaction_s
 		bad = "utc_offset_min";
 	} else if (!dst_field(&dst)) {
 		bad = "dst";
+	} else if (!field("name", name, sizeof(name)) || (name[0] != '\0' && !implab_node_name_is_valid(name))) {
+		bad = "name";
 	} else if (!ok || (in.ssid[0] == '\0' && in.pw[0] != '\0') ||
 	    !implab_config_wifi_password_is_valid(in.pw, in.pw[0] == '\0')) {
 		bad = in.ssid[0] == '\0' || strlen(in.ssid) > IMPLAB_WIFI_SSID_MAX ? "ssid" : "password";
@@ -760,6 +777,9 @@ static int save_settings(struct http_client_ctx *client, enum http_transaction_s
 				     (unsigned int)(k_uptime_get() / 1000));
 		}
 	}
+	if (err == 0 && name[0] != '\0') {
+		err = implab_config_set_name(name); /* unchanged: nothing written */
+	}
 	if (err == 0 && in.ssid[0] != '\0') {
 		/* Typed by hand, so its kind is not known: with a password WPA2 (mixed WPA2/WPA3 networks too). */
 		err = implab_config_set_wifi_network(
@@ -797,7 +817,9 @@ static int save_settings(struct http_client_ctx *client, enum http_transaction_s
 static int settings_handler(struct http_client_ctx *client, enum http_transaction_status status,
 			    const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
 {
-	static char text[192 + 6 * IMPLAB_WIFI_SSID_MAX + IMPLAB_CONFIG_DEVICE_NAME_MAX + IMPLAB_DATETIME_TEXT_MAX];
+	static char text[208 + 6 * IMPLAB_WIFI_SSID_MAX + IMPLAB_CONFIG_DEVICE_NAME_MAX + IMPLAB_DATETIME_TEXT_MAX +
+			 IMPLAB_NODE_NAME_MAX];
+	char nexus[IMPLAB_NODE_NAME_MAX + 1];
 	char now[IMPLAB_DATETIME_TEXT_MAX + 1];
 	struct implab_datetime dt;
 	int offset_min;
@@ -853,8 +875,636 @@ static int settings_handler(struct http_client_ctx *client, enum http_transactio
 	json_add(text, sizeof(text), &len, now);
 	json_add(text, sizeof(text), &len, ",\"dst\":");
 	json_text(text, sizeof(text), &len, dst < ARRAY_SIZE(dst_names) ? dst_names[dst] : "none");
+	implab_config_name(nexus, sizeof(nexus));
+	json_add(text, sizeof(text), &len, ",\"name\":");
+	json_text(text, sizeof(text), &len, nexus);
 	json_add(text, sizeof(text), &len, "}");
 	reply(rsp, HTTP_200_OK, text);
+	return 0;
+}
+
+/*
+ * GET /local/v1/info: what the screen's Info shows, without hw_id (an id of the board, from its MAC: an open page shows
+ * it to anyone in the network). The answer in chunk: one connection at a time, and a file in parts is done by then.
+ */
+static int info_handler(struct http_client_ctx *client, enum http_transaction_status status,
+			const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
+{
+	char *out = (char *)chunk;
+	size_t len = 0;
+
+	ARG_UNUSED(user_data);
+	if (status != HTTP_SERVER_REQUEST_DATA_FINAL || files_refused(client, rq, rsp)) {
+		return 0;
+	}
+	json_add(out, sizeof(chunk), &len, "{\"firmware\":");
+	json_text(out, sizeof(chunk), &len, implab_web_firmware());
+	len += snprintf(&out[len], sizeof(chunk) - len, ",\"uptime_s\":%lld", (long long)(k_uptime_get() / 1000));
+#if defined(CONFIG_IMPLAB_STORAGE_CARD)
+	static const char *const card[] = {
+		[IMPLAB_CARD_NONE] = "none",     [IMPLAB_CARD_ABSENT] = "absent", [IMPLAB_CARD_OK] = "ok",
+		[IMPLAB_CARD_NO_FAT] = "no_fat", [IMPLAB_CARD_ERROR] = "error",   [IMPLAB_CARD_NEWER] = "newer",
+	};
+	static const char *const level[] = {
+		[IMPLAB_STORAGE_OK] = "ok", [IMPLAB_STORAGE_WARNING] = "warning", [IMPLAB_STORAGE_CRITICAL] = "critical",
+	};
+	struct implab_storage_status st;
+
+	implab_storage_status(&st);
+	len += snprintf(&out[len], sizeof(chunk) - len, ",\"card\":\"%s\",\"queued\":%u,\"lost\":%u",
+			st.card < ARRAY_SIZE(card) ? card[st.card] : "error", st.queued_values, st.lost_values);
+	if (st.card == IMPLAB_CARD_OK) {
+		len += snprintf(&out[len], sizeof(chunk) - len,
+				",\"card_mb\":%u,\"free_kb\":%u,\"data_bytes\":%llu,\"limit_bytes\":%llu,\"level\":\"%s\","
+				"\"next_seq\":%u",
+				st.card_mb, st.free_kb, (unsigned long long)st.usage.used_bytes,
+				(unsigned long long)st.usage.limit_bytes,
+				st.usage.level < ARRAY_SIZE(level) ? level[st.usage.level] : "critical", st.next_seq);
+	}
+#else
+	json_add(out, sizeof(chunk), &len, ",\"card\":\"none\"");
+#endif
+	json_add(out, sizeof(chunk), &len, implab_config_format_newer() ? ",\"settings_newer\":true}"
+									 : ",\"settings_newer\":false}");
+	reply(rsp, HTTP_200_OK, out);
+	return 0;
+}
+
+#if defined(CONFIG_IMPLAB_SECLOG)
+/* Entries of the security log in one answer (the screen shows 10, but this answer has to fit in chunk). */
+#define SECLOG_PAGE 5
+#endif
+
+/*
+ * GET /local/v1/seclog[?before=N]: {"first":F,"next":N,"newer":false,"entries":[{"seq":..,"time":..,"uncertain":..,
+ * "event":..,"code":..,"detail":..}, ...]}, the newest first, SECLOG_PAGE of them below N (default: the newest).
+ * The entries are those of the screen's Logs -> Security: audit events and security codes, never a secret.
+ */
+static int seclog_handler(struct http_client_ctx *client, enum http_transaction_status status,
+			  const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
+{
+	ARG_UNUSED(user_data);
+	if (status != HTTP_SERVER_REQUEST_DATA_FINAL || files_refused(client, rq, rsp)) {
+		return 0;
+	}
+#if defined(CONFIG_IMPLAB_SECLOG)
+	char *out = (char *)chunk;
+	char before[12];
+	char when[IMPLAB_DATETIME_TEXT_MAX + 1];
+	char code[8];
+	struct implab_seclog_entry e;
+	uint32_t next = implab_seclog_next_seq();
+	uint32_t first = next > CONFIG_IMPLAB_SECLOG_ENTRIES ? next - CONFIG_IMPLAB_SECLOG_ENTRIES : 1;
+	uint32_t from = next;
+	size_t len = 0;
+	int shown = 0;
+
+	param(rq->data, rq->data_len, "before", before, sizeof(before));
+	if (before[0] != '\0') {
+		char *end;
+		unsigned long n = strtoul(before, &end, 10);
+
+		if (*end != '\0' || n == 0) {
+			reply(rsp, HTTP_400_BAD_REQUEST, "{\"error\":\"invalid\",\"field\":\"before\"}");
+			return 0;
+		}
+		from = MIN((uint32_t)MIN(n, UINT32_MAX), next);
+	}
+	len += snprintf(out, sizeof(chunk), "{\"first\":%u,\"next\":%u,\"newer\":%s,\"entries\":[", first, next,
+			implab_seclog_format_newer() ? "true" : "false");
+	for (uint32_t seq = from - 1; seq >= first && seq > 0 && shown < SECLOG_PAGE; seq--) {
+		if (implab_seclog_get(seq, &e) != 0) {
+			continue; /* never written, or removed (e.g. the flash erased) */
+		}
+		if (implab_datetime_format(&e.ev.time, when, sizeof(when)) < 0) {
+			when[0] = '\0';
+		}
+		snprintf(code, sizeof(code), IMPLAB_CODE_FMT, IMPLAB_CODE_ARG(e.ev.result));
+		len += snprintf(&out[len], sizeof(chunk) - len, "%s{\"seq\":%u,\"time\":\"%s\",\"uncertain\":%s,\"event\":\"%s\","
+				"\"code\":\"%s\",\"detail\":", shown > 0 ? "," : "", (unsigned int)e.seq, when,
+				e.ev.time_uncertain ? "true" : "false", implab_event_name(e.ev.code), code);
+		len = MIN(len, sizeof(chunk) - 1);
+		json_text(out, sizeof(chunk), &len, e.ev.detail); /* letters, digits and a few signs only */
+		json_add(out, sizeof(chunk), &len, "}");
+		shown++;
+	}
+	json_add(out, sizeof(chunk), &len, "]}");
+	reply(rsp, HTTP_200_OK, out);
+#else
+	reply(rsp, HTTP_404_NOT_FOUND, "{\"error\":\"not_found\"}");
+#endif
+	return 0;
+}
+
+/* GET /local/v1/recent/events and /recent/log: the latest in RAM, newest first (whole files: the card's list). */
+static int recent_handler(struct http_client_ctx *client, enum http_transaction_status status,
+			  const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
+{
+	if (status != HTTP_SERVER_REQUEST_DATA_FINAL || files_refused(client, rq, rsp)) {
+		return 0;
+	}
+	if (user_data == (void *)1) { /* /recent/log */
+		implab_log_recent((char *)chunk, sizeof(chunk));
+	} else {
+		implab_events_recent((char *)chunk, sizeof(chunk));
+	}
+	reply(rsp, HTTP_200_OK, (const char *)chunk);
+	return 0;
+}
+
+#if defined(CONFIG_IMPLAB_NODES)
+/* ---- nodes: the answers built in chunk, at *len (cut short, never past its end) ---- */
+
+static void out_add(size_t *len, const char *text)
+{
+	json_add((char *)chunk, sizeof(chunk), len, text);
+}
+
+static void out_text(size_t *len, const char *text)
+{
+	json_text((char *)chunk, sizeof(chunk), len, text);
+}
+
+static void out_fmt(size_t *len, const char *fmt, ...)
+{
+	va_list ap;
+
+	va_start(ap, fmt);
+	*len += (size_t)vsnprintf((char *)&chunk[*len], sizeof(chunk) - *len, fmt, ap);
+	va_end(ap);
+	*len = MIN(*len, sizeof(chunk) - 1);
+}
+
+/* A moment as the nexus's uptime: {"time":"2026-12-08T16:05:12+01:00","ago_s":5}; time null while the clock is unset. */
+static void out_moment(size_t *len, int64_t uptime_ms)
+{
+	struct implab_datetime dt;
+	char when[IMPLAB_DATETIME_TEXT_MAX + 1];
+
+	out_add(len, "{\"time\":");
+	if (implab_clock_at_uptime(uptime_ms, &dt, NULL) && implab_datetime_format(&dt, when, sizeof(when)) > 0) {
+		out_text(len, when);
+	} else {
+		out_add(len, "null");
+	}
+	out_fmt(len, ",\"ago_s\":%lld}", (long long)MAX((k_uptime_get() - uptime_ms) / 1000, 0LL));
+}
+
+/* An error code with its text: {"code":"E1201","text":"read error"}, the rest of the object left open. */
+static void out_code(size_t *len, int32_t code)
+{
+	out_fmt(len, "{\"code\":\"" IMPLAB_CODE_FMT "\",\"text\":", IMPLAB_CODE_ARG(code));
+	out_text(len, implab_error_text(code));
+}
+
+/* The node's report interval: ,"interval_s":10, or null while it is not known yet. */
+static void out_interval(size_t *len, uint16_t id)
+{
+	uint16_t interval = implab_nodes_interval(id);
+
+	if (interval != 0) {
+		out_fmt(len, ",\"interval_s\":%u", interval);
+	} else {
+		out_add(len, ",\"interval_s\":null");
+	}
+}
+
+static const char *kind_name(uint8_t kind)
+{
+	return kind == IMPLAB_WARNING_ABOVE ? "above" : "below";
+}
+
+/*
+ * One quantity of a node, the object left open: its name in the list, its readable and short names and its unit as
+ * the screen shows them (include/implab/value.h), and the latest value as text (null: "--" on the screen).
+ */
+static void out_quantity(size_t *len, const struct implab_node_quantity *q, const struct implab_node_last *last,
+			 bool have)
+{
+	char text[IMPLAB_RECORD_NAME_MAX + 1];
+	const char *unit = implab_quantity_unit(q->name);
+
+	out_add(len, "{\"quantity\":");
+	out_text(len, q->name);
+	implab_quantity_name(q->name, text, sizeof(text));
+	out_add(len, ",\"name\":");
+	out_text(len, text);
+	implab_quantity_short(q->name, text, sizeof(text));
+	out_add(len, ",\"short\":");
+	out_text(len, text);
+	out_add(len, ",\"unit\":");
+	out_text(len, unit[0] == ' ' ? &unit[1] : unit);
+	out_add(len, ",\"value\":");
+	for (uint8_t r = 0; have && r < last->readings.count; r++) {
+		const struct implab_imptalk_value *v = &last->readings.values[r];
+
+		if (v->sensor == q->sensor && v->quantity == q->quantity) {
+			char value[24];
+
+			implab_quantity_format(q->name, v->value, q->decimals, value, sizeof(value));
+			out_text(len, value);
+			return;
+		}
+	}
+	out_add(len, "null");
+}
+
+/*
+ * A node's tile (ui/screens/home.c): its name, offline (switched off on purpose), active (not silent), its last
+ * message, the contact without a break (s, while active), its error, its active threshold warnings and its first two
+ * quantities. @return -ENOENT if the node is not known (any more).
+ */
+static int out_tile(size_t *len, uint16_t id)
+{
+	struct implab_node node;
+	struct implab_node_last last = {0};
+	struct implab_node_warnings cfg = {0};
+	struct implab_node_error err = {0};
+	struct implab_node_warning_active act[2 * IMPLAB_IMPTALK_MAX_VALUES];
+
+	if (implab_nodes_get(id, &node) != 0) {
+		return -ENOENT;
+	}
+	memset(node.key, 0, sizeof(node.key)); /* not needed here */
+	bool have = implab_nodes_ble_last(id, &last) == 0;
+	bool active = have && implab_nodes_ble_is_active(id);
+	size_t warnings = implab_nodes_warnings_active(id, act, ARRAY_SIZE(act));
+
+	implab_nodes_warnings_get(id, &cfg);
+	implab_nodes_error_get(id, &err);
+	out_fmt(len, "{\"id\":%u,\"name\":", id);
+	out_text(len, node.name);
+	out_fmt(len, ",\"offline\":%s,\"active\":%s", cfg.offline ? "true" : "false", active ? "true" : "false");
+	out_interval(len, id);
+	out_add(len, ",\"last\":");
+	if (have) {
+		out_moment(len, last.uptime_ms);
+	} else {
+		out_add(len, "null");
+	}
+	if (active) {
+		out_fmt(len, ",\"contact_s\":%lld", (long long)((k_uptime_get() - last.contact_since_ms) / 1000));
+	} else {
+		out_add(len, ",\"contact_s\":null");
+	}
+	out_add(len, ",\"error\":");
+	if (err.code != 0) {
+		out_code(len, err.code);
+		out_add(len, "}");
+	} else {
+		out_add(len, "null");
+	}
+	out_add(len, ",\"warnings\":[");
+	for (size_t i = 0; i < warnings; i++) {
+		char name[8] = "";
+
+		if (act[i].quantity < node.count) {
+			implab_quantity_short(node.quantities[act[i].quantity].name, name, sizeof(name));
+		}
+		out_fmt(len, "%s{\"quantity\":%u,\"short\":", i > 0 ? "," : "", act[i].quantity);
+		out_text(len, name);
+		out_fmt(len, ",\"kind\":\"%s\"}", kind_name(act[i].kind));
+	}
+	out_add(len, "],\"quantities\":[");
+	for (uint8_t q = 0; q < MIN(node.count, 2); q++) {
+		out_add(len, q > 0 ? "," : "");
+		out_quantity(len, &node.quantities[q], &last, have);
+		out_add(len, "}");
+	}
+	out_add(len, "]}");
+	return 0;
+}
+#endif
+
+/*
+ * GET /local/v1/nodes: [tile, ...], every known node in the screen order (implab_nodes_list()), one node per part of
+ * the answer, so chunk is enough for any number of nodes.
+ */
+static int nodes_handler(struct http_client_ctx *client, enum http_transaction_status status,
+			 const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
+{
+	ARG_UNUSED(user_data);
+#if defined(CONFIG_IMPLAB_NODES)
+	static uint16_t ids[CONFIG_IMPLAB_NODES_MAX];
+	static size_t count;
+	static size_t next;
+	static size_t sent;
+	static bool started;
+	size_t len = 0;
+
+	if (status == HTTP_SERVER_TRANSACTION_COMPLETE || status == HTTP_SERVER_TRANSACTION_ABORTED) {
+		started = false;
+		return 0;
+	}
+	if (status != HTTP_SERVER_REQUEST_DATA_FINAL) {
+		return 0;
+	}
+	if (!started) {
+		if (files_refused(client, rq, rsp)) {
+			return 0;
+		}
+		count = implab_nodes_list(ids, ARRAY_SIZE(ids));
+		next = 0;
+		sent = 0;
+		started = true;
+		out_add(&len, "[");
+	}
+	while (next < count) {
+		size_t at = len;
+
+		out_add(&len, sent > 0 ? "," : "");
+		if (out_tile(&len, ids[next++]) == 0) {
+			sent++;
+			break;
+		}
+		len = at; /* removed meanwhile */
+	}
+	if (next >= count) {
+		out_add(&len, "]");
+	}
+	rsp->status = HTTP_200_OK;
+	rsp->body = chunk;
+	rsp->body_len = len;
+	rsp->final_chunk = next >= count;
+#else
+	if (status == HTTP_SERVER_REQUEST_DATA_FINAL && !files_refused(client, rq, rsp)) {
+		reply(rsp, HTTP_200_OK, "[]");
+	}
+#endif
+	return 0;
+}
+
+#if defined(CONFIG_IMPLAB_NODES)
+/* The node of GET /local/v1/node, read once when the answer starts (without its key), so its parts fit together. */
+static struct implab_node shown;
+
+/* Part 0: what the node told about itself (Node info: Type, Firmware, the identifiers). */
+static void node_about(size_t *len)
+{
+	struct implab_imptalk_node_info info;
+	const uint8_t *u = shown.uuid;
+
+	out_fmt(len, "{\"id\":%u,\"name\":", shown.id);
+	out_text(len, shown.name);
+	out_fmt(len, ",\"uuid\":\"%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x\",\"info\":", u[0],
+		u[1], u[2], u[3], u[4], u[5], u[6], u[7], u[8], u[9], u[10], u[11], u[12], u[13], u[14], u[15]);
+	if (implab_nodes_info_get(shown.id, &info) != 0) {
+		out_add(len, "null"); /* the node tells it after its next start */
+		return;
+	}
+	out_add(len, "{\"type\":");
+	out_text(len, info.type);
+	out_add(len, ",\"description\":");
+	out_text(len, info.description);
+	out_fmt(len, ",\"firmware\":\"%u.%u.%u\",\"build\":", info.firmware[0], info.firmware[1], info.firmware[2]);
+	out_text(len, info.build);
+	out_add(len, ",\"board\":");
+	out_text(len, info.board);
+	out_add(len, ",\"link\":");
+	out_text(len, info.link);
+	out_fmt(len, ",\"power\":\"%s\"}", info.power == IMPLAB_IMPTALK_POWER_BATTERY ? "battery" : "mains");
+}
+
+/* Part 1: the link (the last data, the messages, the node's link report), its status and the last command. */
+static void node_link(size_t *len)
+{
+	struct implab_node_last last = {0};
+	struct implab_node_link_report report;
+	struct implab_imptalk_status st;
+	struct implab_node_command_result r;
+	int64_t at;
+	uint8_t code;
+	bool have = implab_nodes_ble_last(shown.id, &last) == 0;
+
+	out_add(len, ",\"last\":");
+	if (have) {
+		out_moment(len, last.uptime_ms);
+		out_fmt(len, ",\"rssi\":%d,\"received\":%u,\"counter\":%u", last.rssi, (unsigned int)last.received,
+			(unsigned int)last.readings.counter);
+	} else {
+		out_add(len, "null,\"rssi\":null,\"received\":0,\"counter\":null");
+	}
+	if (have && implab_nodes_ble_is_active(shown.id)) {
+		out_fmt(len, ",\"contact_s\":%lld", (long long)((k_uptime_get() - last.contact_since_ms) / 1000));
+	} else {
+		out_add(len, ",\"contact_s\":null");
+	}
+	out_add(len, ",\"report\":");
+	if (implab_nodes_link_report(shown.id, &report) == 0) {
+		out_fmt(len, "{\"up\":%d,\"down\":%d,\"sent\":%u,\"unacked\":%u,\"at\":", report.up, report.down, report.sent,
+			report.unacked);
+		out_moment(len, report.at_ms);
+		out_add(len, "}");
+	} else {
+		out_add(len, "null");
+	}
+	out_add(len, ",\"status\":");
+	if (implab_nodes_status_get(shown.id, &st, &at) == 0) {
+		out_fmt(len, "{\"firmware\":\"%u.%u.%u\",\"uptime_s\":%u,\"interval_s\":%u,\"power\":\"%s\",\"rssi\":%d,\"at\":",
+			st.firmware[0], st.firmware[1], st.firmware[2], (unsigned int)st.uptime_s, st.interval_s,
+			st.power == IMPLAB_IMPTALK_POWER_BATTERY ? "battery" : "mains", st.rssi);
+		out_moment(len, at);
+		out_add(len, "}");
+	} else {
+		out_add(len, "null"); /* not asked since start */
+	}
+	out_add(len, ",\"command_waiting\":");
+	if (implab_nodes_command_waiting(shown.id, &code)) {
+		out_text(len, implab_imptalk_command_name(code));
+	} else {
+		out_add(len, "null");
+	}
+	out_add(len, ",\"command_result\":");
+	if (implab_nodes_command_result(shown.id, &r) == 0) {
+		out_add(len, "{\"command\":");
+		out_text(len, implab_imptalk_command_name(r.code));
+		out_add(len, ",\"result\":");
+		out_code(len, r.result);
+		out_add(len, "}}");
+	} else {
+		out_add(len, "null");
+	}
+}
+
+/* Part 2: the interval, the warning settings, the error now and the last error and warning that ended. */
+static void node_state(size_t *len)
+{
+	struct implab_node_warnings cfg = {0};
+	struct implab_node_error e = {0};
+	struct implab_node_warning_past past[IMPLAB_NODES_WARNING_HISTORY];
+	size_t n_past = implab_nodes_warnings_past(shown.id, past, ARRAY_SIZE(past));
+
+	implab_nodes_warnings_get(shown.id, &cfg);
+	implab_nodes_error_get(shown.id, &e);
+	out_interval(len, shown.id);
+	out_fmt(len, ",\"silent_s\":%u,\"no_data_n\":%u,\"offline\":%s,\"error\":",
+		(unsigned int)(implab_nodes_silent_ms(shown.id) / 1000), cfg.no_data_n, cfg.offline ? "true" : "false");
+	if (e.code != 0) {
+		out_code(len, e.code);
+		out_add(len, ",\"since\":");
+		out_moment(len, e.since_ms);
+		out_add(len, "}");
+	} else {
+		out_add(len, "null");
+	}
+	out_add(len, ",\"past_error\":");
+	if (e.past[0].code != 0) {
+		out_code(len, e.past[0].code);
+		out_add(len, ",\"since\":");
+		out_moment(len, e.past[0].since_ms);
+		out_add(len, ",\"end\":");
+		out_moment(len, e.past[0].end_ms);
+		out_add(len, "}");
+	} else {
+		out_add(len, "null");
+	}
+	out_add(len, ",\"past_warning\":");
+	if (n_past > 0 && past[0].quantity < shown.count) {
+		char limit[16];
+
+		implab_value_format(past[0].limit, shown.quantities[past[0].quantity].decimals, limit, sizeof(limit));
+		out_fmt(len, "{\"quantity\":%u,\"kind\":\"%s\",\"limit\":\"%s\",\"since\":", past[0].quantity,
+			kind_name(past[0].kind), limit);
+		out_moment(len, past[0].since_ms);
+		out_add(len, ",\"end\":");
+		out_moment(len, past[0].end_ms);
+		out_add(len, "}");
+	} else {
+		out_add(len, "null");
+	}
+	out_add(len, ",\"quantities\":[");
+}
+
+/*
+ * A part per quantity: as in the tile, with its sensor (and the sensor's type), its decimals, its warning rule
+ * (limits as text with the decimals; null: not set) and its active warning.
+ */
+static void node_quantity(size_t *len, uint8_t q)
+{
+	const struct implab_node_quantity *nq = &shown.quantities[q];
+	struct implab_node_last last = {0};
+	struct implab_node_warnings cfg = {0};
+	struct implab_node_warning_active act[2 * IMPLAB_IMPTALK_MAX_VALUES];
+	size_t warnings = implab_nodes_warnings_active(shown.id, act, ARRAY_SIZE(act));
+	char model[IMPLAB_NODES_MODEL_MAX + 1] = "";
+	char v[16];
+
+	implab_nodes_warnings_get(shown.id, &cfg);
+	implab_nodes_sensor_model(shown.id, nq->sensor, model, sizeof(model));
+	out_add(len, q > 0 ? "," : "");
+	out_quantity(len, nq, &last, implab_nodes_ble_last(shown.id, &last) == 0);
+	out_add(len, ",\"sensor\":");
+	out_text(len, nq->sensor_name);
+	out_add(len, ",\"model\":");
+	out_text(len, model);
+	out_fmt(len, ",\"decimals\":%u", nq->decimals);
+
+	const struct implab_warning_rule *r = &cfg.rules[q];
+
+	out_add(len, ",\"above\":");
+	if (r->above_on) {
+		implab_value_format(r->above, nq->decimals, v, sizeof(v));
+		out_text(len, v);
+	} else {
+		out_add(len, "null");
+	}
+	out_add(len, ",\"below\":");
+	if (r->below_on) {
+		implab_value_format(r->below, nq->decimals, v, sizeof(v));
+		out_text(len, v);
+	} else {
+		out_add(len, "null");
+	}
+	implab_value_format(r->hysteresis, nq->decimals, v, sizeof(v));
+	out_add(len, ",\"hysteresis\":");
+	out_text(len, v);
+	out_fmt(len, ",\"delay_s\":%u,\"warning\":", r->delay_s);
+	for (size_t i = 0; i < warnings; i++) {
+		if (act[i].quantity == q) {
+			out_fmt(len, "{\"kind\":\"%s\",\"since\":", kind_name(act[i].kind));
+			out_moment(len, act[i].since_ms);
+			out_add(len, "}}");
+			return;
+		}
+	}
+	out_add(len, "null}");
+}
+#endif
+
+/*
+ * GET /local/v1/node?id=N: what the node's screen and its Node info show, as one object in parts (the answer would not
+ * fit in chunk at once): what the node told about itself, the link, the state, then one part per quantity.
+ * 400 for a bad id, 404 for a node that is not known.
+ */
+static int node_handler(struct http_client_ctx *client, enum http_transaction_status status,
+			const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
+{
+	ARG_UNUSED(user_data);
+#if defined(CONFIG_IMPLAB_NODES)
+	static unsigned int step;
+	static bool started;
+	size_t len = 0;
+
+	if (status == HTTP_SERVER_TRANSACTION_COMPLETE || status == HTTP_SERVER_TRANSACTION_ABORTED) {
+		started = false;
+		return 0;
+	}
+	if (status != HTTP_SERVER_REQUEST_DATA_FINAL) {
+		return 0;
+	}
+	if (!started) {
+		char id[8];
+		char *end;
+
+		if (files_refused(client, rq, rsp)) {
+			return 0;
+		}
+		param(rq->data, rq->data_len, "id", id, sizeof(id));
+		unsigned long n = strtoul(id, &end, 10);
+
+		if (id[0] == '\0' || *end != '\0' || n == 0 || n > UINT16_MAX) {
+			reply(rsp, HTTP_400_BAD_REQUEST, "{\"error\":\"invalid\",\"field\":\"id\"}");
+			return 0;
+		}
+		if (implab_nodes_get((uint16_t)n, &shown) != 0) {
+			reply(rsp, HTTP_404_NOT_FOUND, "{\"error\":\"not_found\"}");
+			return 0;
+		}
+		memset(shown.key, 0, sizeof(shown.key)); /* never needed here */
+		step = 0;
+		started = true;
+	}
+	switch (step) {
+	case 0:
+		node_about(&len);
+		break;
+	case 1:
+		node_link(&len);
+		break;
+	case 2:
+		node_state(&len);
+		break;
+	default:
+		if (step - 3 < shown.count) {
+			node_quantity(&len, (uint8_t)(step - 3));
+		}
+		break;
+	}
+	step++;
+	bool done = step >= 3 + (unsigned int)shown.count;
+
+	if (done) {
+		out_add(&len, "]}");
+	}
+	rsp->status = HTTP_200_OK;
+	rsp->body = chunk;
+	rsp->body_len = len;
+	rsp->final_chunk = done;
+#else
+	if (status == HTTP_SERVER_REQUEST_DATA_FINAL && !files_refused(client, rq, rsp)) {
+		reply(rsp, HTTP_404_NOT_FOUND, "{\"error\":\"not_found\"}");
+	}
+#endif
 	return 0;
 }
 
@@ -874,14 +1524,16 @@ static int setup_end_handler(struct http_client_ctx *client, enum http_transacti
 	return 0;
 }
 
-#define API(_name, _path, _methods, _type, _cb)                                                              \
+#define API_DATA(_name, _path, _methods, _type, _cb, _data)                                                  \
 	static struct http_resource_detail_dynamic _name##_detail = {                                       \
 		.common = {.type = HTTP_RESOURCE_TYPE_DYNAMIC,                                              \
 			   .bitmask_of_supported_http_methods = (_methods),                                 \
 			   .content_type = (_type)},                                                        \
 		.cb = (_cb),                                                                                \
+		.user_data = (_data),                                                                       \
 	};                                                                                                  \
 	HTTP_RESOURCE_DEFINE(implab_web_res_##_name, implab_web_service, _path, &_name##_detail)
+#define API(_name, _path, _methods, _type, _cb) API_DATA(_name, _path, _methods, _type, _cb, NULL)
 
 API(session, "/local/v1/session", BIT(HTTP_GET), "application/json", session_handler);
 API(login, "/local/v1/login", BIT(HTTP_POST), "application/json", login_handler);
@@ -890,3 +1542,9 @@ API(files, "/local/v1/files", BIT(HTTP_GET), "application/json", files_handler);
 API(file, "/local/v1/file", BIT(HTTP_GET), NULL, file_handler);
 API(settings, "/local/v1/settings", BIT(HTTP_GET) | BIT(HTTP_POST), "application/json", settings_handler);
 API(setup_end, "/local/v1/setup/end", BIT(HTTP_POST), "application/json", setup_end_handler);
+API(info, "/local/v1/info", BIT(HTTP_GET), "application/json", info_handler);
+API(seclog, "/local/v1/seclog", BIT(HTTP_GET), "application/json", seclog_handler);
+API(nodes, "/local/v1/nodes", BIT(HTTP_GET), "application/json", nodes_handler);
+API(node, "/local/v1/node", BIT(HTTP_GET), "application/json", node_handler);
+API_DATA(recent_events, "/local/v1/recent/events", BIT(HTTP_GET), "text/plain; charset=utf-8", recent_handler, NULL);
+API_DATA(recent_log, "/local/v1/recent/log", BIT(HTTP_GET), "text/plain; charset=utf-8", recent_handler, (void *)1);

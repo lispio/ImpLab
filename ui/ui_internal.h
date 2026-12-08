@@ -287,24 +287,7 @@ lv_obj_t *ui_row(lv_obj_t *parent);
 /** The same as a column: the children one below the other, UI_GAP apart. */
 lv_obj_t *ui_column(lv_obj_t *parent);
 
-/**
- * Write the value of a quantity for the screen: with its decimals ("24.81"), and the quantity "uptime"
- * (seconds) as days and time with "ALM" (at last message: the value the node sent, "3d 04:12:09 ALM").
- * Files keep the raw value.
- */
-void ui_format_quantity(const char *quantity, int32_t value, uint8_t decimals, char *buf, size_t size);
-
-/**
- * Unit of a quantity for the screen, from its name for now (" \xc2\xb0C" for temperatures, " %RH" for
- * humidity, "" otherwise); the units of each sensor come with SENSORS.CSV (stage 5).
- */
-const char *ui_unit_of(const char *quantity);
-
-/** Readable name of a quantity: "relative_humidity" -> "Humidity", other names "a_b" -> "A b". */
-void ui_quantity_name(const char *quantity, char *buf, size_t size);
-
-/** Short name of a quantity for a tile: "Temp", "Hum", "MCU", "Up", else its first 4 letters ("Pres"). */
-void ui_quantity_short(const char *quantity, char *buf, size_t size);
+/* Names, units and values of quantities: implab_quantity_*() (include/implab/value.h), shared with the page. */
 
 /**
  * Shared styles: large reading values (implab_value_36), grey text for a tile without fresh data, a red

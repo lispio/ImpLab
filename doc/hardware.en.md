@@ -72,8 +72,10 @@ The assignment is checked on hardware (as in the [display module](#display-modul
 
 The same board without the display module: an SD card reader module on SPI and the **AHT10** sensor (I²C, address
 **0x38**) directly on Imp Nexus (devicetree: [`app/nexus/headless.overlay`](../app/nexus/headless.overlay), over the
-board one; build: [firmware](firmware.en.md#firmware-add-ons)). The card is required, as with the screen. Not yet checked
-on hardware.
+board one; build: [firmware](firmware.en.md#firmware-add-ons)). The card is required, as with the screen. Checked on
+hardware: the bare board (without the reader and the sensor, 2026-12-08): the setup mode, the LED, the local page,
+the settings on the page, the time and the certificate's fingerprint in the log; the card reader and the AHT10 not
+checked yet.
 
 | Module pin | XIAO | GPIO | Function |
 |---|---|---|---|

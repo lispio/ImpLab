@@ -4,7 +4,7 @@
  * Key and certificate of the local page (include/implab/webcert.h): made on empty flash, a valid
  * self-signed certificate that matches the key, the same after a restart, a new one on request.
  * With server.conf also the page itself (include/implab/web.h): fetched over TLS on loopback, gone when
- * the setting is off; its API: the login, the files, the settings and the setup mode.
+ * the setting is off; its API: the login, the files, the settings, the nodes and the setup mode.
  */
 
 #include <string.h>
@@ -151,8 +151,11 @@ ZTEST_SUITE(implab_webcert, NULL, test_web_start, NULL, NULL, NULL);
 #include <implab/web.h>
 
 #include <implab/clock.h>
+#include <implab/errors.h>
 #include <implab/events.h>
+#include <implab/nodes.h>
 #include <implab/pin.h>
+#include <implab/record.h>
 #include <implab/setup.h>
 #include <implab/websession.h>
 
@@ -218,7 +221,8 @@ static void page_off(void)
 
 ZTEST(implab_web, test_page_over_https)
 {
-	static char answer[1024];
+	/* The beginning of the page with its title (after the comment at the top of page.html). */
+	static char answer[4096];
 
 	page_on();
 	zassert_true(get_page(answer, sizeof(answer)) > 0);
@@ -455,6 +459,199 @@ ZTEST(implab_web, test_settings)
 	page_off();
 }
 
+/*
+ * The device, as the screen's Device group: the name in the same save as the rest (the rules of the screen), Info
+ * without hw_id, the latest events and log lines as text, the security log in pages, newest first. With a PIN all of
+ * it needs the login.
+ */
+ZTEST(implab_web, test_device)
+{
+	static char answer[2048];
+	char token[IMPLAB_WEB_TOKEN_TEXT];
+	char name[IMPLAB_NODE_NAME_MAX + 1];
+
+	if (implab_pin_is_set()) {
+		zassert_ok(implab_pin_remove());
+	}
+	zassert_ok(implab_config_set_wifi_mode(IMPLAB_WIFI_MODE_OFF));
+	page_on();
+
+	/* The name: checked first like the rest, empty keeps it. */
+	request("POST", SAVE, "mode=off&name=-Lab", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "name"); /* a spreadsheet would read it as a formula */
+	request("POST", SAVE, "mode=off&name=123456789012345678901", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "name"); /* 21 characters, not cut to 20 */
+	request("POST", SAVE, "mode=off&name=Lab+%3Cb%3E", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "name");
+	request("POST", SAVE, "mode=off&name=Lab+1", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"saved\":true,\"login\":false}"), "%s", answer);
+	implab_config_name(name, sizeof(name));
+	zassert_str_equal(name, "Lab 1");
+	request("POST", SAVE, "mode=off&name=", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	implab_config_name(name, sizeof(name));
+	zassert_str_equal(name, "Lab 1", "empty: the name stays");
+	request("GET", "/local/v1/settings", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, ",\"name\":\"Lab 1\"}"), "%s", answer);
+
+	/* Info: the firmware, the uptime, the card (none in this test); never the board's id. */
+	request("GET", "/local/v1/info", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	zassert_not_null(strstr(answer, "{\"firmware\":"), "%s", answer);
+	zassert_not_null(strstr(answer, ",\"uptime_s\":"), "%s", answer);
+	zassert_not_null(strstr(answer, ",\"card\":\"none\",\"settings_newer\":false}"), "%s", answer);
+	zassert_is_null(strstr(answer, "hw_id"), "%s", answer);
+
+	/* The latest events and log lines, newest first, as text. */
+	request("GET", "/local/v1/recent/events", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "Content-Type: text/plain"), "%s", answer);
+	zassert_not_null(strstr(answer, "setting_changed S0000 setting=name"), "%s", answer);
+	request("GET", "/local/v1/recent/log", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+
+	/* The security log: a wrong PIN is in it; with a PIN it needs the login like the rest. */
+	zassert_ok(implab_pin_set("2468"));
+	request("POST", "/local/v1/login", "pin=1111", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
+	request("GET", "/local/v1/seclog", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
+	request("GET", "/local/v1/info", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
+	login("pin=2468", token);
+	request("GET", "/local/v1/seclog", "", token, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	zassert_not_null(strstr(answer, "\"newer\":false,\"entries\":[{\"seq\":"), "%s", answer);
+	zassert_not_null(strstr(answer, "\"event\":\"pin_wrong\",\"code\":\"E6901\",\"detail\":\"attempt="), "%s",
+			 answer);
+	zassert_not_null(strstr(answer, " by=web ip="), "%s", answer);
+	zassert_is_null(strstr(answer, "1111"), "never the PIN: %s", answer);
+	request("GET", "/local/v1/seclog?before=1", "", token, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "\"entries\":[]}"), "nothing below the first: %s", answer);
+	request("GET", "/local/v1/seclog?before=x1", "", token, answer, sizeof(answer));
+	zassert_bad_field(answer, "before");
+
+	zassert_ok(implab_pin_remove());
+	page_off();
+}
+
+/*
+ * The nodes, as on Home and the node's screen: the tiles in the screen order (the first two quantities), one node with
+ * what it told, its state and every quantity (names and units as the screen shows them), its sensor error and its
+ * threshold warning. The latest values come over BLE, which this test has not: "value":null ("--" on the screen), the
+ * values themselves are checked on the board. With a PIN all of it needs the login.
+ */
+ZTEST(implab_web, test_nodes)
+{
+	static char answer[4096];
+	static const struct implab_node_quantity list[] = {
+		{.sensor = 0, .quantity = 0, .decimals = 2, .sensor_name = "i2c0-38", .name = "temperature"},
+		{.sensor = 0, .quantity = 1, .decimals = 1, .sensor_name = "i2c0-38", .name = "relative_humidity"},
+		{.sensor = 1, .quantity = 0, .decimals = 0, .sensor_name = "sys", .name = "uptime"},
+	};
+	uint8_t uuid[IMPLAB_IMPTALK_UUID_LEN] = {0x41, 0xe0};
+	uint8_t key[IMPLAB_IMPTALK_KEY_LEN] = {1};
+	struct implab_node_warnings w;
+	char token[IMPLAB_WEB_TOKEN_TEXT];
+	char text[200];
+	uint16_t a;
+	uint16_t b;
+
+	if (implab_pin_is_set()) {
+		zassert_ok(implab_pin_remove());
+	}
+	zassert_ok(implab_config_set_wifi_mode(IMPLAB_WIFI_MODE_OFF));
+	page_on();
+	request("GET", "/local/v1/nodes", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	zassert_not_null(strstr(answer, "[]"), "no nodes yet: %s", answer);
+
+	zassert_ok(implab_nodes_add(uuid, key, list, ARRAY_SIZE(list), &a));
+	uuid[0] = 0x42;
+	zassert_ok(implab_nodes_add(uuid, key, list, 1, &b));
+	zassert_ok(implab_nodes_set_name(a, "Cellar"));
+	/* A threshold warning (no delay: at once) and a sensor error, as from the node's readings. */
+	zassert_ok(implab_nodes_warnings_get(a, &w));
+	w.rules[0] = (struct implab_warning_rule){.above_on = true, .above = 2500, .hysteresis = 50};
+	zassert_ok(implab_nodes_warnings_set(a, &w));
+	struct implab_imptalk_readings r = {
+		.node_id = a,
+		.counter = 1,
+		.count = 2,
+		.values = {{.sensor = 0, .quantity = 0, .value = 2600},
+			   {.sensor = 1, .quantity = IMPLAB_IMPTALK_ERROR_QUANTITY, .value = IMPLAB_ERROR_SENSOR_READ}}};
+
+	implab_nodes_warnings_readings(a, &r, k_uptime_get());
+	zassert_ok(implab_nodes_error_update(a, &r, k_uptime_get()));
+	zassert_ok(implab_nodes_warnings_get(b, &w));
+	w.offline = true;
+	zassert_ok(implab_nodes_warnings_set(b, &w));
+
+	/* The tiles: in the screen order, the offline node too (marked: the page shows every node). */
+	request("GET", "/local/v1/nodes", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	snprintf(text, sizeof(text), "{\"id\":%u,\"name\":\"Cellar\",\"offline\":false,\"active\":false,\"interval_s\":null,"
+		 "\"last\":null,\"contact_s\":null,\"error\":{\"code\":\"E1201\",\"text\":\"", a);
+	const char *tile_a = strstr(answer, text);
+
+	zassert_not_null(tile_a, "%s", answer);
+	zassert_not_null(strstr(answer, "\"warnings\":[{\"quantity\":0,\"short\":\"Temp\",\"kind\":\"above\"}],"
+				"\"quantities\":[{\"quantity\":\"temperature\",\"name\":\"Temperature\",\"short\":\"Temp\","
+				"\"unit\":\"\xc2\xb0" "C\",\"value\":null},{\"quantity\":\"relative_humidity\",\"name\":"
+				"\"Humidity\",\"short\":\"Hum\",\"unit\":\"%RH\",\"value\":null}]}"),
+			 "%s", answer);
+	zassert_is_null(strstr(answer, "uptime"), "the tile has the first two quantities: %s", answer);
+	snprintf(text, sizeof(text), "{\"id\":%u,\"name\":\"node-%u\",\"offline\":true,", b, b);
+	const char *tile_b = strstr(answer, text);
+
+	zassert_not_null(tile_b, "%s", answer);
+	zassert_true(tile_a < tile_b, "in the screen order");
+
+	/* One node: what it told (nothing yet), the link, the state, then every quantity with its rule. */
+	snprintf(text, sizeof(text), "/local/v1/node?id=%u", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	snprintf(text, sizeof(text), "{\"id\":%u,\"name\":\"Cellar\",\"uuid\":\"41e00000-0000-0000-0000-000000000000\","
+		 "\"info\":null", a);
+	zassert_not_null(strstr(answer, text), "%s", answer);
+	zassert_not_null(strstr(answer, ",\"last\":null,\"rssi\":null,\"received\":0,\"counter\":null,\"contact_s\":null,"
+				"\"report\":null,\"status\":null,\"command_waiting\":null,\"command_result\":null"),
+			 "%s", answer);
+	snprintf(text, sizeof(text), ",\"interval_s\":null,\"silent_s\":%u,\"no_data_n\":2,\"offline\":false,"
+		 "\"error\":{\"code\":\"E1201\",\"text\":\"", CONFIG_IMPLAB_NODES_ACTIVE_S);
+	zassert_not_null(strstr(answer, text), "%s", answer);
+	zassert_not_null(strstr(answer, ",\"past_error\":null,\"past_warning\":null,\"quantities\":["), "%s", answer);
+	zassert_not_null(strstr(answer, "{\"quantity\":\"temperature\",\"name\":\"Temperature\",\"short\":\"Temp\","
+				"\"unit\":\"\xc2\xb0" "C\",\"value\":null,\"sensor\":\"i2c0-38\",\"model\":\"\","
+				"\"decimals\":2,\"above\":\"25.00\",\"below\":null,\"hysteresis\":\"0.50\",\"delay_s\":0,"
+				"\"warning\":{\"kind\":\"above\",\"since\":{\"time\":"),
+			 "%s", answer);
+	zassert_not_null(strstr(answer, ",{\"quantity\":\"uptime\",\"name\":\"Uptime\",\"short\":\"Up\",\"unit\":\"\","
+				"\"value\":null,\"sensor\":\"sys\",\"model\":\"\",\"decimals\":0,\"above\":null,"
+				"\"below\":null,\"hysteresis\":\"0\",\"delay_s\":0,\"warning\":null}]}"),
+			 "%s", answer);
+	zassert_is_null(strstr(answer, "\"key\""), "never the node's key: %s", answer);
+	request("GET", "/local/v1/node?id=0", "", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "id");
+	request("GET", "/local/v1/node?id=1x", "", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "id");
+	request("GET", "/local/v1/node?id=999", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 404"), "%s", answer);
+
+	/* With a PIN: the login first. */
+	zassert_ok(implab_pin_set("2468"));
+	request("GET", "/local/v1/nodes", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
+	snprintf(text, sizeof(text), "/local/v1/node?id=%u", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
+	login("pin=2468", token);
+	request("GET", "/local/v1/nodes", "", token, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "\"name\":\"Cellar\""), "%s", answer);
+
+	zassert_ok(implab_pin_remove());
+	page_off();
+}
+
 /* Seconds since 1970 UTC of a time without an offset (counted as UTC). */
 static int64_t utc_of(int y, int mo, int d, int h, int mi)
 {
@@ -483,7 +680,7 @@ ZTEST(implab_web, test_time)
 	page_on();
 
 	request("GET", "/local/v1/settings", "", NULL, answer, sizeof(answer));
-	zassert_not_null(strstr(answer, "\"utc_offset_min\":0,\"dst\":\"none\"}"), "%s", answer);
+	zassert_not_null(strstr(answer, "\"utc_offset_min\":0,\"dst\":\"none\",\"name\":"), "%s", answer);
 	if (implab_clock_source() == IMPLAB_CLOCK_UNSET) {
 		zassert_not_null(strstr(answer, "\"time\":null,"), "not set yet: %s", answer);
 	}
@@ -522,7 +719,7 @@ ZTEST(implab_web, test_time)
 	zassert_true(implab_clock_utc() - utc_of(2026, 7, 1, 10, 0) < 3, "%lld", (long long)implab_clock_utc());
 	request("GET", "/local/v1/settings", "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "\"time\":\"2026-07-01T12:00:0"), "%s", answer);
-	zassert_not_null(strstr(answer, "+02:00\",\"utc_offset_min\":60,\"dst\":\"eu\"}"), "%s", answer);
+	zassert_not_null(strstr(answer, "+02:00\",\"utc_offset_min\":60,\"dst\":\"eu\",\"name\":"), "%s", answer);
 	implab_events_recent(recent, sizeof(recent));
 	zassert_not_null(strstr(recent, "time_set"), "%s", recent);
 
@@ -533,7 +730,7 @@ ZTEST(implab_web, test_time)
 	zassert_equal(implab_clock_source(), IMPLAB_CLOCK_USER);
 	request("GET", "/local/v1/settings", "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "\"time\":\"2026-01-01T01:00:0"), "%s", answer);
-	zassert_not_null(strstr(answer, "+01:00\",\"utc_offset_min\":60,\"dst\":\"eu\"}"), "%s", answer);
+	zassert_not_null(strstr(answer, "+01:00\",\"utc_offset_min\":60,\"dst\":\"eu\",\"name\":"), "%s", answer);
 
 	zassert_ok(implab_config_set_zone(0, IMPLAB_DST_NONE));
 	page_off();
@@ -571,6 +768,18 @@ ZTEST(implab_web, test_setup_mode)
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 	request("GET", "/local/v1/file?path=EVENTS.CSV", "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "HTTP/1.1 403"), "%s", answer);
+	/* Nor Info and the logs. */
+	request("GET", "/local/v1/info", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
+	request("GET", "/local/v1/seclog", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
+	request("GET", "/local/v1/recent/events", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
+	/* Nor the nodes. */
+	request("GET", "/local/v1/nodes", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
+	request("GET", "/local/v1/node?id=1", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 
 	/* Finish: with the header, like every change. */
 	write_header = "";

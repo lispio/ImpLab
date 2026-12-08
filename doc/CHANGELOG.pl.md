@@ -34,13 +34,19 @@ ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście
   i `setup_ended`; dioda stanu pokazuje stan ([pierwsza konfiguracja](devices.md#pierwsza-konfiguracja)). Odcisk
   certyfikatu jest w logu przy każdym starcie strony, do porównania z przeglądarką bez ekranu.
 - Ustawienia na stronie lokalnej: tryb Wi-Fi, sieć do połączenia (wpisana ręcznie), hasło własnej sieci, PIN, data i
-  czas (czas tego urządzenia albo wpisany) i strefa czasowa, w jednym
+  czas (czas tego urządzenia albo wpisany), strefa czasowa i nazwa, w jednym
   formularzu zapisywanym naraz (`POST /local/v1/settings`: najpierw sprawdzenie wszystkich pól, Wi-Fi startuje od
   nowa raz), tymi samymi funkcjami i zdarzeniami co ekran; widoki *Home* (pliki karty) i *Settings*; hasła tylko
   zapisywane, nigdy odsyłane, przycisk *Show* pokazuje wpisany tekst; *Settings* najpierw pokazuje, co ustawione, a *Edit*
   otwiera formularz; w nim to, co zapisane, widać jako stan z przyciskami *Change …* (*Password is set.*,
   *PIN is set.*); każda zmiana wymaga nagłówka `X-Implab: 1` przeciw żądaniom z innych witryn
   ([endpointy](communication.md#endpointy)).
+- Na stronie lokalnej, tylko do odczytu, jak na ekranie: *Info* (bez `hw_id`) i *Logs* (ostatnie zdarzenia i wiersze
+  logu, dziennik bezpieczeństwa stronami) pod *Settings*; na *Home* kafelki węzłów w kolejności ekranu, a kafelek
+  otwiera swój węzeł: to, co pokazują ekran węzła i *Node info* (`GET /local/v1/info`, `/seclog`, `/recent/events`,
+  `/recent/log`, `/nodes`, `/node`; [endpointy](communication.md#endpointy)). To, co widać, jest czytane ponownie co
+  10 s, tylko gdy przeglądarka pokazuje stronę. Nazwy, krótkie nazwy i jednostki wielkości oraz czas pracy `ALM` to
+  jedna tabela dla ekranu i strony (`implab_quantity_*()` w `lib/value`).
 - Tabela wariantów Imp Nexus: jakie funkcje są z ekranem, a jakie bez niego ([warianty](devices.md#warianty));
   tabela płytek podaje warianty każdej płytki.
 

@@ -27,6 +27,7 @@
 #include <implab/events.h>
 #include <implab/nodes.h>
 #include <implab/storage.h>
+#include <implab/value.h>
 
 #include "../ui_internal.h"
 
@@ -154,7 +155,7 @@ static void period_text(const struct implab_period *p, char *buf, size_t size)
 	case IMPLAB_PERIOD_WARNING:
 		field(p->detail, "q", q, sizeof(q));
 		field(p->detail, "value", v, sizeof(v));
-		ui_quantity_name(q, name, sizeof(name));
+		implab_quantity_name(q, name, sizeof(name));
 		snprintf(what, sizeof(what), "%s %s, value %s", name, strstr(p->detail, " max") != NULL ? "> max" : "< min",
 			 v);
 		break;

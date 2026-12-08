@@ -34,14 +34,28 @@ Odpowiedzi są w JSON.
 | `POST /local/v1/logout` | koniec sesji |
 | `GET /local/v1/files[?dir=DATA/2026]` | lista plików (JSON): `[{"path":…,"size":…}, {"path":"DATA/2026","dir":true}]` |
 | `GET /local/v1/file?path=…` | pobranie pliku z listy |
-| `GET /local/v1/settings` | `{"wifi":"off"\|"client"\|"ap","network":…\|null,"ap":…,"ap_name":"implab-xxxx","ap_password":…,"pin":…,"screen":…,"time":"2026-12-08T16:05:12+01:00"\|null,"utc_offset_min":60,"dst":"none"\|"eu"\|"us"}`: tryb Wi-Fi, nazwa sieci, do której Imp Nexus się łączy, czy ten firmware ma własną sieć, jej nazwa, czy jej hasło i PIN są ustawione, czy Imp Nexus ma ekran, czas lokalny z przesunięciem jak w plikach (`null`, gdy zegar nie jest ustawiony), strefa czasowa; nigdy hasło |
+| `GET /local/v1/settings` | `{"wifi":"off"\|"client"\|"ap","network":…\|null,"ap":…,"ap_name":"implab-xxxx","ap_password":…,"pin":…,"screen":…,"time":"2026-12-08T16:05:12+01:00"\|null,"utc_offset_min":60,"dst":"none"\|"eu"\|"us","name":…}`: tryb Wi-Fi, nazwa sieci, do której Imp Nexus się łączy, czy ten firmware ma własną sieć, jej nazwa, czy jej hasło i PIN są ustawione, czy Imp Nexus ma ekran, czas lokalny z przesunięciem jak w plikach (`null`, gdy zegar nie jest ustawiony), strefa czasowa, nazwa Imp Nexus; nigdy hasło |
 | `POST /local/v1/settings` | cały formularz naraz (pola niżej); `{"saved":true,"login":…}`, `login` true, gdy po zmianie PIN-u trzeba się zalogować; jedno pole niepoprawne: nic nie jest zapisane, 400 `{"error":"invalid","field":…}` |
 | `POST /local/v1/setup/end` | *Finish*: koniec trybu konfiguracji, Wi-Fi według ustawień; 404 `not_setup` poza nim |
+| `GET /local/v1/info` | to, co *Info* na ekranie: `{"firmware":…,"uptime_s":…,"card":"ok"\|"absent"\|"no_fat"\|"error"\|"newer"\|"none","queued":…,"lost":…,"settings_newer":…}`, z kartą `ok` też `card_mb`, `free_kb`, `data_bytes`, `limit_bytes`, `level` (`ok`, `warning`, `critical`) i `next_seq`; bez `hw_id` (identyfikator płytki z MAC) |
+| `GET /local/v1/seclog[?before=N]` | dziennik bezpieczeństwa z flasha, 5 wpisów od najnowszego (albo poniżej numeru N): `{"first":…,"next":…,"newer":…,"entries":[{"seq":…,"time":…,"uncertain":…,"event":…,"code":…,"detail":…}]}` |
+| `GET /local/v1/recent/events`, `/recent/log` | ostatnie zdarzenia albo wiersze logu z RAM, od najnowszych, jako tekst (`text/plain`); całe pliki: lista plików karty |
+| `GET /local/v1/nodes` | kafelki węzłów z *Home*, w kolejności ekranu: `[{"id":…,"name":…,"offline":…,"active":…,"interval_s":…\|null,"last":moment\|null,"contact_s":…\|null,"error":{"code":"E1201","text":…}\|null,"warnings":[{"quantity":0,"short":"Temp","kind":"above"\|"below"}],"quantities":[wielkość, wielkość]}]`: `active` nie milczy, `contact_s` kontakt bez przerwy, `quantities` dwie pierwsze |
+| `GET /local/v1/node?id=N` | jeden węzeł, to, co pokazują jego ekran i *Node info*: `{"id","name","uuid","info":{"type","description","firmware","build","board","link","power"}\|null,"last","rssi","received","counter","contact_s","report":{"up","down","sent","unacked","at"}\|null,"status":{"firmware","uptime_s","interval_s","power","rssi","at"}\|null,"command_waiting","command_result":{"command","result":{"code","text"}}\|null,"interval_s","silent_s","no_data_n","offline","error":{"code","text","since"}\|null,"past_error":{…,"since","end"}\|null,"past_warning":{"quantity","kind","limit","since","end"}\|null,"quantities":[…]}`; 400 zły `id`, 404 nieznany węzeł |
 
+- Odpowiedzi o węzłach:
+  - chwila to `{"time":"2026-12-08T16:05:12+01:00"|null,"ago_s":5}`: czas lokalny Imp Nexus (`null`, gdy zegar nie
+    jest ustawiony) i jak dawno;
+  - wielkość to `{"quantity":"relative_humidity","name":"Humidity","short":"Hum","unit":"%RH","value":"46.8"|null}`:
+    jej nazwa z listy węzła, nazwy i jednostka jak na ekranie, ostatnia wartość jako tekst z jej miejscami po
+    przecinku (`uptime` jako `3d 04:12:09 ALM`); `null` bez danych (`--` na ekranie). W `/node` także `sensor`,
+    `model`, `decimals`, reguła ostrzeżenia `above`, `below` (`null`: nie ustawiona), `hysteresis`, `delay_s` oraz
+    `warning`: `{"kind","since"}` albo `null`;
+  - ostatnie wartości przychodzą z wiadomościami węzłów przez BLE; klucz węzła nigdy nie opuszcza Imp Nexus.
 - Ustawienia i pliki wymagają sesji: 401 bez niej, 409, gdy ma ją inne urządzenie. Bez PIN-u strona jest otwarta i
   sesji nie potrzeba.
 - W trybie konfiguracji (Imp Nexus bez ekranu, BOOT 5 s, [pierwsza konfiguracja](devices.md#pierwsza-konfiguracja))
-  ustawienia nie wymagają sesji, a pliki dostają 403 `{"error":"setup"}`.
+  ustawienia nie wymagają sesji, a pliki, *Info*, dzienniki i węzły dostają 403 `{"error":"setup"}`.
 - **Każdy `POST` ustawień musi mieć nagłówek `X-Implab: 1`** (bez niego 403). Strona innej witryny nie może go dodać
   bez zgody Imp Nexus (CORS), a Imp Nexus takiej zgody nigdy nie daje. Dlatego taka strona nie zmieni ustawień przez
   przeglądarkę kogoś w sieci Imp Nexus, także gdy PIN-u nie ma.
@@ -59,9 +73,10 @@ Odpowiedzi są w JSON.
   | `time` | albo czas lokalny wpisany przez użytkownika, `YYYY-MM-DDTHH:MM:SS`, w strefie zapisanej razem z nim (nie razem z `utc`) |
   | `utc_offset_min` | strefa: minuty od UTC, od −720 do 840 co 15; puste: ustawiona zostaje |
   | `dst` | reguła czasu letniego: `none`, `eu`, `us`; puste: ustawiona zostaje |
+  | `name` | nazwa Imp Nexus, zasady jak na ekranie (do 20 liter, cyfr, spacji i `_ . -`, nie od `-`); puste: ustawiona zostaje |
 
 - Najpierw sprawdzane są wszystkie pola, potem zapis w kolejności: strefa, czas (zdarzenie `time_set by=web ip=…
-  uptime=N`, źródło zegara: użytkownik), sieć, hasło własnej sieci, PIN, tryb. Wi-Fi
+  uptime=N`, źródło zegara: użytkownik), nazwa, sieć, hasło własnej sieci, PIN, tryb. Wi-Fi
   startuje od nowa raz, po odpowiedzi, i tylko gdy zmieniło się to, czego używa (tryb, sieć w trybie `client`,
   hasło w trybie `ap`). Nieudany zapis we flashu daje 500 (`{"error":"not_saved"}`); to, co zapisało się
   wcześniej, zostaje.

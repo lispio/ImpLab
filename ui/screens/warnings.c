@@ -166,10 +166,10 @@ void ui_warning_text(const struct ui_warning *w, char *buf, size_t size)
 	char name[IMPLAB_RECORD_NAME_MAX + 1];
 	char limit[16];
 
-	ui_quantity_name(q->name, name, sizeof(name));
+	implab_quantity_name(q->name, name, sizeof(name));
 	implab_value_format(w->kind == IMPLAB_WARNING_ABOVE ? r->above : r->below, q->decimals, limit, sizeof(limit));
 	snprintf(buf, size, "%s %s %s%s", name, w->kind == IMPLAB_WARNING_ABOVE ? "> max" : "< min", limit,
-		 ui_unit_of(q->name));
+		 implab_quantity_unit(q->name));
 }
 
 /* ---- the screen ---- */

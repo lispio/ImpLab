@@ -29,10 +29,14 @@ ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście
   lokalna, czytnik kart SD na SPI i AHT10 na I²C; jego pozycja Build, scenariusz Twister `implab.nexus.headless`,
   wariant familiar `nexus-headless` i rola ([warianty builda](firmware.md#warianty-builda),
   [podłączenie](hardware.md#imp-nexus-bez-ekranu)). Bez ekranu strona lokalna jest zawsze włączona
-  (`CONFIG_IMPLAB_WEB_ALWAYS_ON`), a przed wyłączeniem Wi-Fi ostrzega, że nic jej nie otworzy aż do wymazania
-  ustawień.
-- Ustawienia na stronie lokalnej: tryb Wi-Fi, sieć do połączenia (wpisana ręcznie), hasło własnej sieci i PIN, tymi
-  samymi funkcjami i zdarzeniami co ekran; hasła tylko zapisywane, nigdy odsyłane; każda zmiana wymaga nagłówka
+  (`CONFIG_IMPLAB_WEB_ALWAYS_ON`); BOOT przytrzymany przez 5 s włącza tryb konfiguracji (`lib/setup`): otwarta sieć
+  z osobną nazwą (`implab-xxxx-setup`) i ustawienia bez logowania przez 10 minut, koniec po *Finish* albo po czasie, zdarzenia `setup_started`
+  i `setup_ended`; dioda stanu pokazuje stan ([pierwsza konfiguracja](devices.md#pierwsza-konfiguracja)).
+- Ustawienia na stronie lokalnej: tryb Wi-Fi, sieć do połączenia (wpisana ręcznie), hasło własnej sieci i PIN, w jednym
+  formularzu zapisywanym naraz (`POST /local/v1/settings`: najpierw sprawdzenie wszystkich pól, Wi-Fi startuje od
+  nowa raz), tymi samymi funkcjami i zdarzeniami co ekran; widoki *Home* (pliki karty) i *Settings*; hasła tylko
+  zapisywane, nigdy odsyłane, przycisk *Show* pokazuje wpisany tekst; *Settings* najpierw pokazuje, co ustawione, a *Edit*
+  otwiera formularz; w nim to, co zapisane, widać jako stan z przyciskami *Change …* (*Password is set.*, *PIN is set.*); każda zmiana wymaga nagłówka
   `X-Implab: 1` przeciw żądaniom z innych witryn ([endpointy](communication.md#endpointy)).
 
 ### Zmienione

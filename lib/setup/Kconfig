@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_SETUP
+	bool "Setup mode: BOOT held 5 s opens the page in an open network"
+	depends on IMPLAB_EVENTS && IMPLAB_CONFIG && !IMPLAB_UI
+	help
+	  For Imp Nexus without a screen (app/nexus/headless.conf): BOOT held
+	  for 5 s starts the setup mode, the own network without a password
+	  and the settings of the local page without a login, for
+	  CONFIG_IMPLAB_SETUP_MINUTES. Also the status LED (its patterns) and
+	  the button. See include/implab/setup.h.
+
+config IMPLAB_SETUP_MINUTES
+	int "The setup mode ends after this long (min)"
+	depends on IMPLAB_SETUP
+	default 10
+	range 1 60

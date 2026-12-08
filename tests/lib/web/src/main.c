@@ -4,7 +4,7 @@
  * Key and certificate of the local page (include/implab/webcert.h): made on empty flash, a valid
  * self-signed certificate that matches the key, the same after a restart, a new one on request.
  * With server.conf also the page itself (include/implab/web.h): fetched over TLS on loopback, gone when
- * the setting is off; its API: the login, the files and the settings.
+ * the setting is off; its API: the login, the files, the settings and the setup mode.
  */
 
 #include <string.h>
@@ -151,6 +151,7 @@ ZTEST_SUITE(implab_webcert, NULL, test_web_start, NULL, NULL, NULL);
 #include <implab/web.h>
 
 #include <implab/pin.h>
+#include <implab/setup.h>
 #include <implab/websession.h>
 
 /* Sent with every request, as the page does with a change of a setting; "" to see the refusal without it. */
@@ -309,11 +310,21 @@ static void login(const char *pin, char token[IMPLAB_WEB_TOKEN_TEXT])
 	token[IMPLAB_WEB_TOKEN_TEXT - 1] = '\0';
 }
 
+/* A save of the settings: the whole form at once (lib/web/api.c, save_settings()). */
+#define SAVE "/local/v1/settings"
+
+/* @p answer is a 400 for the field @p name. */
+#define zassert_bad_field(answer, name)                                                                     \
+	do {                                                                                                \
+		zassert_not_null(strstr(answer, "HTTP/1.1 400"), "%s", answer);                             \
+		zassert_not_null(strstr(answer, "{\"error\":\"invalid\",\"field\":\"" name "\"}"), "%s", answer); \
+	} while (0)
+
 /*
- * The settings through the API: saved with the functions of the screen (read back from lib/config), refused
- * without the header, network names as JSON text, the PIN set (the session ends) and removed only on a clear yes.
- * No Wi-Fi on native_sim: no own network here (no "ap" mode, no own network's password). No password is ever
- * sent back.
+ * The settings through the API: one save for the whole form, every field checked first (one not valid and nothing is
+ * saved), saved with the functions of the screen (read back from lib/config), refused without the header, network
+ * names as JSON text, the PIN set (the session ends) and removed only on a clear yes. No Wi-Fi on native_sim: no own
+ * network here (no "ap" mode, no own network's password). No password is ever sent back.
  */
 ZTEST(implab_web, test_settings)
 {
@@ -337,27 +348,30 @@ ZTEST(implab_web, test_settings)
 
 	/* Without the header nothing changes, even on an open page. */
 	write_header = "";
-	request("POST", "/local/v1/wifi", "mode=client", NULL, answer, sizeof(answer));
+	request("POST", SAVE, "mode=client&ssid=Home&password=", NULL, answer, sizeof(answer));
 	write_header = "X-Implab: 1\r\n";
 	zassert_not_null(strstr(answer, "HTTP/1.1 403"), "%s", answer);
 	zassert_equal(implab_config_wifi_mode(), IMPLAB_WIFI_MODE_OFF);
 
-	/* The Wi-Fi mode. */
-	request("POST", "/local/v1/wifi", "mode=client", NULL, answer, sizeof(answer));
-	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
-	zassert_equal(implab_config_wifi_mode(), IMPLAB_WIFI_MODE_CLIENT);
-	request("POST", "/local/v1/wifi", "mode=ap", NULL, answer, sizeof(answer));
-	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "no own network in this build: %s", answer);
-	request("POST", "/local/v1/wifi", "mode=fast", NULL, answer, sizeof(answer));
-	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "%s", answer);
-	zassert_equal(implab_config_wifi_mode(), IMPLAB_WIFI_MODE_CLIENT);
-	request("POST", "/local/v1/wifi/ap-password", "password=12345678", NULL, answer, sizeof(answer));
-	zassert_not_null(strstr(answer, "HTTP/1.1 404"), "%s", answer);
+	/* The mode: required, one of the three; the own network not in this build; a client needs a network. */
+	request("POST", SAVE, "", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "mode");
+	request("POST", SAVE, "mode=fast", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "mode");
+	request("POST", SAVE, "mode=ap", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "mode");
+	request("POST", SAVE, "mode=off&ap_password=12345678", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "ap_password");
+	request("POST", SAVE, "mode=client", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "ssid");
+	zassert_equal(implab_config_wifi_mode(), IMPLAB_WIFI_MODE_OFF);
 
-	/* A network typed by hand: with a password WPA2, the name as JSON text. */
-	request("POST", "/local/v1/wifi/network", "ssid=Caf%C3%A9+%22x%22%01&password=secret%2612", NULL, answer,
+	/* A network typed by hand and the mode at once: with a password WPA2, the name as JSON text. */
+	request("POST", SAVE, "mode=client&ssid=Caf%C3%A9+%22x%22%01&password=secret%2612", NULL, answer,
 		sizeof(answer));
 	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	zassert_not_null(strstr(answer, "{\"saved\":true,\"login\":false}"), "%s", answer);
+	zassert_equal(implab_config_wifi_mode(), IMPLAB_WIFI_MODE_CLIENT);
 	zassert_true(implab_config_wifi_network(ssid, sizeof(ssid), &security));
 	zassert_str_equal(ssid, "Caf\xc3\xa9 \"x\"\x01");
 	zassert_equal(security, WIFI_SECURITY_TYPE_PSK);
@@ -367,60 +381,134 @@ ZTEST(implab_web, test_settings)
 	zassert_not_null(strstr(answer, "\"network\":\"Caf\xc3\xa9 \\\"x\\\"\\u0001\""), "%s", answer);
 	zassert_is_null(strstr(answer, "secret"), "the network's password is never sent back: %s", answer);
 
-	/* Not valid: nothing changes. */
-	request("POST", "/local/v1/wifi/network", "ssid=Home&password=short", NULL, answer, sizeof(answer));
-	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "%s", answer);
-	request("POST", "/local/v1/wifi/network", "ssid=123456789012345678901234567890123&password=", NULL, answer,
+	/* Not valid: nothing at all changes, also the fields that were valid. */
+	request("POST", SAVE, "mode=off&ssid=Home&password=short", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "password");
+	request("POST", SAVE, "mode=off&ssid=123456789012345678901234567890123&password=", NULL, answer,
 		sizeof(answer));
-	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "a name of 33 bytes, not cut to 32: %s", answer);
-	request("POST", "/local/v1/wifi/network", "ssid=&password=", NULL, answer, sizeof(answer));
-	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "%s", answer);
+	zassert_bad_field(answer, "ssid"); /* 33 bytes, not cut to 32 */
+	request("POST", SAVE, "mode=off&ssid=&password=x1234567", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "ssid");
+	request("POST", SAVE, "mode=off&forget=maybe", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "forget");
+	request("POST", SAVE, "mode=off&ssid=Open&password=&forget=yes", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "forget");
+	request("POST", SAVE, "mode=client&forget=yes", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "ssid"); /* a client without a network */
+	request("POST", SAVE, "mode=off&ssid=Open&password=&pin=12ab", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "pin");
+	zassert_equal(implab_config_wifi_mode(), IMPLAB_WIFI_MODE_CLIENT);
 	implab_config_wifi_network(ssid, sizeof(ssid), NULL);
 	zassert_str_equal(ssid, "Caf\xc3\xa9 \"x\"\x01");
+	zassert_false(implab_pin_is_set());
 
-	/* An open network, then forgotten. */
-	request("POST", "/local/v1/wifi/network", "ssid=Open&password=", NULL, answer, sizeof(answer));
+	/* Empty fields keep what is saved: the mode alone. */
+	request("POST", SAVE, "mode=client&ssid=&password=&ap_password=&pin=", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	zassert_true(implab_config_wifi_network(ssid, sizeof(ssid), NULL));
+
+	/* An open network, then forgotten with Wi-Fi off. */
+	request("POST", SAVE, "mode=client&ssid=Open&password=", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
 	zassert_true(implab_config_wifi_network(ssid, sizeof(ssid), &security));
 	zassert_equal(security, WIFI_SECURITY_TYPE_NONE);
-	request("POST", "/local/v1/wifi/forget", "", NULL, answer, sizeof(answer));
+	request("POST", SAVE, "mode=off&forget=yes", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
 	zassert_false(implab_config_wifi_network(ssid, sizeof(ssid), NULL));
+	zassert_equal(implab_config_wifi_mode(), IMPLAB_WIFI_MODE_OFF);
 
-	/* The PIN: set from the open page, then the settings need the login. */
-	request("POST", "/local/v1/pin", "pin=12ab", NULL, answer, sizeof(answer));
-	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "%s", answer);
-	request("POST", "/local/v1/pin", "pin=123456789", NULL, answer, sizeof(answer));
-	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "9 digits, not cut to 8: %s", answer);
+	/* The PIN: set from the open page (the answer says: log in), then the settings need the login. */
+	request("POST", SAVE, "mode=off&pin=123456789", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "pin"); /* 9 digits, not cut to 8 */
 	zassert_false(implab_pin_is_set());
-	request("POST", "/local/v1/pin", "pin=4829", NULL, answer, sizeof(answer));
-	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	request("POST", SAVE, "mode=off&pin=4829", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"saved\":true,\"login\":true}"), "%s", answer);
 	zassert_true(implab_pin_is_set());
 	request("GET", "/local/v1/settings", "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
-	request("POST", "/local/v1/wifi", "mode=off", NULL, answer, sizeof(answer));
+	request("POST", SAVE, "mode=off", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
 
 	/* A change of the PIN ends the session. */
 	login("pin=4829", token);
 	request("GET", "/local/v1/settings", "", token, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "\"pin\":true,"), "%s", answer);
-	request("POST", "/local/v1/pin", "pin=5930", token, answer, sizeof(answer));
-	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	request("POST", SAVE, "mode=off&pin=5930", token, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"saved\":true,\"login\":true}"), "%s", answer);
 	request("GET", "/local/v1/settings", "", token, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "the session of the old PIN: %s", answer);
 
-	/* Removed only on a clear yes. */
+	/* Removed only on a clear yes, never together with a new PIN. */
 	login("pin=5930", token);
-	request("POST", "/local/v1/pin/remove", "", token, answer, sizeof(answer));
-	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "%s", answer);
-	request("POST", "/local/v1/pin/remove", "confirm=no", token, answer, sizeof(answer));
-	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "%s", answer);
+	request("POST", SAVE, "mode=off&pin_remove=no", token, answer, sizeof(answer));
+	zassert_bad_field(answer, "pin_remove");
+	request("POST", SAVE, "mode=off&pin=1234&pin_remove=yes", token, answer, sizeof(answer));
+	zassert_bad_field(answer, "pin_remove");
 	zassert_true(implab_pin_is_set());
-	request("POST", "/local/v1/pin/remove", "confirm=yes", token, answer, sizeof(answer));
-	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	request("POST", SAVE, "mode=off&pin_remove=yes", token, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"saved\":true,\"login\":false}"), "%s", answer);
 	zassert_false(implab_pin_is_set());
 
+	zassert_ok(implab_config_set_wifi_mode(IMPLAB_WIFI_MODE_OFF));
+	page_off();
+}
+
+/* The setup mode: the settings without a login, no files, Finish (include/implab/setup.h). */
+ZTEST(implab_web, test_setup_mode)
+{
+	static char answer[2048];
+	char token[IMPLAB_WEB_TOKEN_TEXT];
+	int64_t now = k_uptime_get();
+
+	zassert_ok(implab_pin_set("4829"));
+	zassert_ok(implab_config_set_wifi_mode(IMPLAB_WIFI_MODE_OFF));
+	page_on();
+
+	/* BOOT held for 5 s. */
+	implab_setup_tick(true, now);
+	implab_setup_tick(true, now + IMPLAB_SETUP_HOLD_MS);
+	zassert_true(implab_setup_active());
+
+	request("GET", "/local/v1/session", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"access\":\"setup\",\"setup_s\":"), "%s", answer);
+	request("GET", "/local/v1/settings", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "no login: %s", answer);
+	zassert_not_null(strstr(answer, "\"pin\":true,"), "%s", answer);
+	/* A new PIN in the setup mode: no session to end, so no login. */
+	request("POST", SAVE, "mode=client&ssid=Home&password=&pin=1357", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"saved\":true,\"login\":false}"), "%s", answer);
+	zassert_equal(implab_config_wifi_mode(), IMPLAB_WIFI_MODE_CLIENT);
+
+	/* Only the settings: not the card's files. */
+	request("GET", "/local/v1/files", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 403"), "%s", answer);
+	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
+	request("GET", "/local/v1/file?path=EVENTS.CSV", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 403"), "%s", answer);
+
+	/* Finish: with the header, like every change. */
+	write_header = "";
+	request("POST", "/local/v1/setup/end", "", NULL, answer, sizeof(answer));
+	write_header = "X-Implab: 1\r\n";
+	zassert_not_null(strstr(answer, "HTTP/1.1 403"), "%s", answer);
+	zassert_true(implab_setup_active());
+	request("POST", "/local/v1/setup/end", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	zassert_false(implab_setup_active());
+
+	/* Over: the login again, and Finish is gone. */
+	request("GET", "/local/v1/session", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"access\":\"login\"}"), "%s", answer);
+	request("GET", "/local/v1/settings", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
+	request("POST", "/local/v1/setup/end", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
+	login("pin=1357", token);
+	request("POST", "/local/v1/setup/end", "", token, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 404"), "%s", answer);
+	zassert_not_null(strstr(answer, "{\"error\":\"not_setup\"}"), "%s", answer);
+
+	zassert_ok(implab_pin_remove());
 	zassert_ok(implab_config_set_wifi_mode(IMPLAB_WIFI_MODE_OFF));
 	page_off();
 }

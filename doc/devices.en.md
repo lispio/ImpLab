@@ -345,18 +345,36 @@ Measurements and tests on several XIAO ESP32-C6 boards:
   - the buttons *End session* (logs out the device that uses the page) and *New certificate* (two taps).
 - The page is off by default; in Imp Nexus without a screen always on
   ([firmware](firmware.en.md#firmware-add-ons)). With Wi-Fi off it cannot be reached.
-- On the page:
-  - **Settings**: the Wi-Fi mode (*Off*, *Joins a network*, *Own network*), the network to join typed by hand (name
-    and password, *Forget*), the own network's password (typed by the user, 8–63 characters), the PIN (set, change,
-    remove). A change of the Wi-Fi mode or of the network asks first, because the page may lose its connection;
-    switching Wi-Fi off warns that the page then cannot be opened, and without a screen that nothing can open it until
-    the settings are erased. Removing the PIN needs a ticked box next to what it
-    means. Passwords are never shown: write the own network's password down. *Own network* can be chosen only once
-    its password is set. After a PIN change, log in with the new PIN.
-  - the list of the card's files with their sizes: `EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, and in
-    `DATA/<year>/` the `.CSV` and `.SUM` files;
-  - a download of each file; today's file ends at the last complete line as it was when the download began;
-  - the firmware version, shown only after the login.
+- The page has two views, as on the screen; a button in the header (*Settings* / *Home*) switches between them.
+  After the login (or without a PIN) *Home* opens, in the setup mode there is *Settings* only:
+  - **Home**: the list of the card's files with their sizes (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, and in
+    `DATA/<year>/` the `.CSV` and `.SUM` files) and a download of each file; today's file ends at the last complete
+    line as it was when the download began;
+  - **Settings**: first only what is set (*Wi-Fi*: the mode and the network, *PIN*: *Set*, or *None* with a warning)
+    and the button *Edit*. *Edit* opens one form with the sections *Wi-Fi* and *PIN* and the buttons *Save* and
+    *Cancel* at the bottom; *Save* saves everything at once, one field not valid and nothing is saved (the message
+    tells which). After *Save* or *Cancel* the page goes back to what is set. In the setup mode the form is there at
+    once, with *Finish* instead of *Cancel*;
+    - what is saved already the page shows as a state with buttons, and the fields to type in only after *Change …*;
+      *Cancel* goes back to what is saved and clears the fields typed in. With nothing saved the fields are shown at
+      once (without *Cancel*);
+    - *Wi-Fi*: the mode (*Off*, *Joins a network*, *Own network*), and under it the part of the mode chosen, shown as
+      soon as it is chosen:
+      - *Joins a network*: *Network: …* with the buttons *Change network* (the network's name and password typed by
+        hand) and *Forget the network* (the network goes at the save);
+      - *Own network*: the own network's name and *Password is set.* with the button *Change password* (the password
+        typed by the user, 8–63 characters). *Own network* needs its password set;
+    - *PIN*: *PIN is set.* with the buttons *Change PIN* (the new PIN twice) and *Remove PIN* (the box *Remove the PIN*
+      next to what it means, which has to be ticked). Without a PIN the section warns and shows *No PIN.* with the
+      button *Set PIN*; in the setup mode instead the fields of a new PIN at once and the box *I keep Imp Nexus without
+      a PIN on purpose* (it saves nothing, it is the decision needed before *Finish*). After a PIN change, log in with
+      the new PIN;
+    - before the save one question with every effect: the page may lose its connection (a change of the Wi-Fi mode or
+      of the network), without Wi-Fi the page cannot be opened (without a screen: only the setup mode opens it,
+      [first setup](#first-setup)), after a PIN change a login is needed;
+    - next to every password and PIN field a *Show* button shows what was typed (*Hide* hides it). Imp Nexus never
+      sends passwords back: write the own network's password down;
+  - the firmware version under the title, shown only after the login.
 - The login is Imp Nexus's PIN, with the same lock after wrong attempts as on the screen.
 - One session at a time:
   - another device gets *The page is in use by another device*;
@@ -381,6 +399,28 @@ Measurements and tests on several XIAO ESP32-C6 boards:
 
 On the screen: time zone and time (or Wi-Fi with SNTP), PIN, Imp Nexus's name. The local page (an add-on) is
 logged into with Imp Nexus's PIN.
+
+Without a screen ([the version without a screen](firmware.en.md#firmware-add-ons)) the **setup mode** does it:
+
+- Hold BOOT for 5 s at any time after the start. Not during a reset: then the ESP32 goes into the firmware
+  download mode. While BOOT is pressed the LED is on; in the log `BOOT pressed: hold it 5 s for the setup mode`,
+  and when released too early `BOOT released, nothing changed`.
+- Imp Nexus starts the open network `implab-xxxx-setup` (no password) and the page `https://192.168.4.1/` for 10
+  minutes (`CONFIG_IMPLAB_SETUP_MINUTES`). The saved Wi-Fi settings stay until you save something. The name differs
+  from the own network's (`implab-xxxx`, with its password), so PCs and phones remember them apart and do not mix the
+  open network up with the one with a password.
+- The page needs no login and shows only the settings: the Wi-Fi mode, the network to join, the own network's
+  password and the PIN (set or remove). This is also how to get back into Imp Nexus after a forgotten PIN. The
+  card's files are not there in this mode.
+- Saving does not interrupt the open network, so the page keeps its connection. After *Save* the page reminds of
+  *Finish* (under *Save*). *Finish* ends the mode: the open
+  network goes, Wi-Fi starts as saved (the page says where to find it now), and the own network has to be joined
+  anew, with its password; it needs a decision about the PIN: a PIN set, or *I keep Imp Nexus without a PIN on purpose*
+  ticked. After 10 minutes the mode ends by itself; a restart ends it too (the mode is not kept).
+- The LED: in the setup mode two short flashes and a pause every second; at normal work 1 s on, 1 s off.
+- When Wi-Fi is off at the start, the log hints `Wi-Fi off: hold BOOT 5 s for the setup mode`.
+- Events `setup_started by=boot` and `setup_ended reason=saved` or `reason=timeout`, also in the security log
+  ([security](security.en.md)).
 
 ### Data storage on the SD card
 

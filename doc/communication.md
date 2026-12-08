@@ -29,26 +29,37 @@ Odpowiedzi są w JSON.
 | Endpoint | Opis |
 |---|---|
 | `GET /` | lokalna strona |
-| `GET /local/v1/session` | `{"access":"open"\|"ok"\|"login"\|"busy"}`, wersja firmware dopiero po zalogowaniu |
+| `GET /local/v1/session` | `{"access":"open"\|"ok"\|"login"\|"busy"\|"setup"}`, wersja firmware dopiero po zalogowaniu; w trybie konfiguracji też `setup_s`, sekundy do końca |
 | `POST /local/v1/login` (`pin=…`) | 200 i ciasteczko; 401 zły PIN; 429 czekaj (`wait_s`); 409 zajęte |
 | `POST /local/v1/logout` | koniec sesji |
 | `GET /local/v1/files[?dir=DATA/2026]` | lista plików (JSON): `[{"path":…,"size":…}, {"path":"DATA/2026","dir":true}]` |
 | `GET /local/v1/file?path=…` | pobranie pliku z listy |
 | `GET /local/v1/settings` | `{"wifi":"off"\|"client"\|"ap","network":…\|null,"ap":…,"ap_name":"implab-xxxx","ap_password":…,"pin":…,"screen":…}`: tryb Wi-Fi, nazwa sieci, do której Imp Nexus się łączy, czy ten firmware ma własną sieć, jej nazwa, czy jej hasło i PIN są ustawione, czy Imp Nexus ma ekran; nigdy hasło |
-| `POST /local/v1/wifi` (`mode=off\|client\|ap`) | tryb Wi-Fi; `ap` dopiero po ustawieniu hasła własnej sieci (400 `ap_password`) |
-| `POST /local/v1/wifi/network` (`ssid=…&password=…`) | sieć do połączenia, wpisana ręcznie: bez hasła sieć otwarta, z hasłem WPA2 (także sieci mieszane WPA2/WPA3; samego WPA3 tak się nie ustawi) |
-| `POST /local/v1/wifi/forget` | zapomina sieć do połączenia |
-| `POST /local/v1/wifi/ap-password` (`password=…`) | hasło własnej sieci, 8–63 znaki, wpisane przez użytkownika |
-| `POST /local/v1/pin` (`pin=…`) | ustawia albo zmienia PIN (4–8 cyfr); sesja się kończy |
-| `POST /local/v1/pin/remove` (`confirm=yes`) | usuwa PIN, tylko z `confirm=yes` |
+| `POST /local/v1/settings` | cały formularz naraz (pola niżej); `{"saved":true,"login":…}`, `login` true, gdy po zmianie PIN-u trzeba się zalogować; jedno pole niepoprawne: nic nie jest zapisane, 400 `{"error":"invalid","field":…}` |
+| `POST /local/v1/setup/end` | *Finish*: koniec trybu konfiguracji, Wi-Fi według ustawień; 404 `not_setup` poza nim |
 
 - Ustawienia i pliki wymagają sesji: 401 bez niej, 409, gdy ma ją inne urządzenie. Bez PIN-u strona jest otwarta i
   sesji nie potrzeba.
+- W trybie konfiguracji (Imp Nexus bez ekranu, BOOT 5 s, [pierwsza konfiguracja](devices.md#pierwsza-konfiguracja))
+  ustawienia nie wymagają sesji, a pliki dostają 403 `{"error":"setup"}`.
 - **Każdy `POST` ustawień musi mieć nagłówek `X-Implab: 1`** (bez niego 403). Strona innej witryny nie może go dodać
   bez zgody Imp Nexus (CORS), a Imp Nexus takiej zgody nigdy nie daje. Dlatego taka strona nie zmieni ustawień przez
   przeglądarkę kogoś w sieci Imp Nexus, także gdy PIN-u nie ma.
-- Zapis odpowiada `{"saved":true}`, niepoprawna wartość 400 (`{"error":"invalid"}`), nieudany zapis 500
-  (`{"error":"not_saved"}`).
+- Pola `POST /local/v1/settings` (formularz `application/x-www-form-urlencoded`):
+
+  | Pole | Znaczenie |
+  |---|---|
+  | `mode` | wymagane: `off`, `client` albo `ap` (`ap` tylko z własną siecią w firmware i z jej hasłem); `client` wymaga sieci (zapisanej albo podanej) |
+  | `ssid`, `password` | nowa sieć do połączenia, wpisana ręcznie: bez hasła sieć otwarta, z hasłem WPA2 (także sieci mieszane WPA2/WPA3; samego WPA3 tak się nie ustawi); puste: zapisana sieć zostaje |
+  | `forget=yes` | zapomina sieć do połączenia (nie razem z `ssid`) |
+  | `ap_password` | nowe hasło własnej sieci, 8–63 znaki, wpisane przez użytkownika; puste: ustawione zostaje |
+  | `pin` | nowy PIN (4–8 cyfr); sesja się kończy |
+  | `pin_remove=yes` | usuwa PIN (nie razem z `pin`) |
+
+- Najpierw sprawdzane są wszystkie pola, potem zapis w kolejności: sieć, hasło własnej sieci, PIN, tryb. Wi-Fi
+  startuje od nowa raz, po odpowiedzi, i tylko gdy zmieniło się to, czego używa (tryb, sieć w trybie `client`,
+  hasło w trybie `ap`). Nieudany zapis we flashu daje 500 (`{"error":"not_saved"}`); to, co zapisało się
+  wcześniej, zostaje.
 - Hasła są tylko zapisywane, nigdy odsyłane. Hasło własnej sieci wpisuje użytkownik: strona nie ma losowego, bo
   pokazać je mógłby tylko ekran.
 - Ustawienia zapisują te same funkcje co ekran, więc zdarzenia są te same (`setting_changed setting=…`, `pin_set`,

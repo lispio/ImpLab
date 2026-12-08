@@ -347,18 +347,34 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
   - przyciski *End session* (wylogowuje urządzenie, które używa strony) i *New certificate* (dwa dotknięcia).
 - Strona jest domyślnie wyłączona; w Imp Nexus bez ekranu zawsze włączona
   ([firmware](firmware.md#dodatki-firmwareu)). Gdy Wi-Fi jest wyłączone, nie da się jej otworzyć.
-- Na stronie:
-  - **Settings**: tryb Wi-Fi (*Off*, *Joins a network*, *Own network*), sieć do połączenia wpisana ręcznie (nazwa
-    i hasło, *Forget*), hasło własnej sieci (wpisane przez użytkownika, 8–63 znaki), PIN (ustawienie, zmiana,
-    usunięcie). Zmiana trybu Wi-Fi albo sieci wymaga potwierdzenia, bo strona może stracić połączenie; wyłączenie
-    Wi-Fi ostrzega, że strony nie będzie można otworzyć, a bez ekranu, że nic jej nie otworzy aż do wymazania
-    ustawień. Usunięcie PIN-u wymaga zaznaczenia pola przy opisie skutków.
-    Hasła nigdy nie są pokazywane: hasło własnej sieci trzeba zapisać. *Own network* da się wybrać dopiero po
-    ustawieniu jej hasła. Po zmianie PIN-u loguje się nowym PIN-em.
-  - lista plików karty z rozmiarami: `EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, a w `DATA/<rok>/` pliki `.CSV`
-    i `.SUM`;
-  - pobieranie każdego pliku; dzisiejszy plik kończy się na ostatniej pełnej linii z chwili rozpoczęcia pobierania;
-  - wersja firmware, widoczna dopiero po zalogowaniu.
+- Na stronie dwa widoki, jak na ekranie; przycisk w nagłówku (*Settings* / *Home*) przełącza między nimi. Po
+  zalogowaniu (albo bez PIN-u) otwiera się *Home*, w trybie konfiguracji jest tylko *Settings*:
+  - **Home**: lista plików karty z rozmiarami (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, a w `DATA/<rok>/` pliki
+    `.CSV` i `.SUM`) i pobieranie każdego pliku; dzisiejszy plik kończy się na ostatniej pełnej linii z chwili
+    rozpoczęcia pobierania;
+  - **Settings**: najpierw tylko to, co ustawione (*Wi-Fi*: tryb i sieć, *PIN*: *Set* albo *None* z ostrzeżeniem), i
+    przycisk *Edit*. *Edit* otwiera jeden formularz z sekcjami *Wi-Fi* i *PIN* i przyciskami *Save* i *Cancel* na dole;
+    *Save* zapisuje wszystko naraz, jedno niepoprawne pole i nic nie jest zapisane (komunikat mówi które). Po *Save*
+    albo *Cancel* strona wraca do tego, co ustawione. W trybie konfiguracji formularz jest od razu, zamiast *Cancel*
+    jest *Finish*;
+    - to, co już zapisane, strona pokazuje jako stan z przyciskami, a pola do wpisania dopiero po *Change …*; *Cancel*
+      wraca do zapisanego i czyści wpisane pola. Gdy nic nie jest zapisane, pola są widoczne od razu (bez *Cancel*);
+    - *Wi-Fi*: tryb (*Off*, *Joins a network*, *Own network*), a pod nim część wybranego trybu, widoczna od razu po
+      wyborze:
+      - *Joins a network*: *Network: …* z przyciskami *Change network* (nazwa i hasło sieci wpisane ręcznie) i
+        *Forget the network* (sieć znika przy zapisie);
+      - *Own network*: nazwa własnej sieci i *Password is set.* z przyciskiem *Change password* (hasło wpisane przez
+        użytkownika, 8–63 znaki). *Own network* wymaga ustawionego hasła;
+    - *PIN*: *PIN is set.* z przyciskami *Change PIN* (nowy PIN dwa razy) i *Remove PIN* (pole *Remove the PIN* przy
+      opisie skutków, które trzeba zaznaczyć). Bez PIN-u sekcja ostrzega i pokazuje *No PIN.* z przyciskiem *Set PIN*;
+      w trybie konfiguracji zamiast tego od razu pola nowego PIN-u i pole *I keep Imp Nexus without a PIN on purpose*
+      (niczego nie zapisuje, to decyzja wymagana przed *Finish*). Po zmianie PIN-u loguje się nowym PIN-em;
+    - przed zapisem jedno pytanie ze wszystkimi skutkami: strona może stracić połączenie (zmiana trybu Wi-Fi albo sieci),
+      bez Wi-Fi strony nie da się otworzyć (bez ekranu: otworzy ją tylko tryb konfiguracji,
+      [pierwsza konfiguracja](#pierwsza-konfiguracja)), po zmianie PIN-u trzeba się zalogować;
+    - przy każdym polu hasła i PIN-u przycisk *Show* pokazuje wpisany tekst (*Hide* chowa). Imp Nexus nigdy nie odsyła
+      haseł: hasło własnej sieci trzeba zapisać;
+  - wersja firmware pod tytułem, widoczna dopiero po zalogowaniu.
 - Logowanie PIN-em Imp Nexus, z tą samą blokadą po błędnych próbach co na ekranie.
 - Jedna sesja naraz:
   - inne urządzenie dostaje *The page is in use by another device*;
@@ -383,6 +399,28 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
 
 Na ekranie: strefa czasowa i czas (albo Wi-Fi z SNTP), PIN, nazwa Imp Nexus. Do lokalnej strony (dodatek) loguje
 się PIN-em Imp Nexus.
+
+Bez ekranu ([wersja bez ekranu](firmware.md#dodatki-firmwareu)) służy do tego **tryb konfiguracji**:
+
+- Przytrzymaj BOOT przez 5 s w dowolnej chwili po starcie. Nie podczas resetu: wtedy ESP32 przechodzi w tryb
+  wgrywania firmware'u. Póki BOOT jest wciśnięty, dioda świeci; w logu `BOOT pressed: hold it 5 s for the setup
+  mode`, a po puszczeniu przed czasem `BOOT released, nothing changed`.
+- Imp Nexus uruchamia otwartą sieć `implab-xxxx-setup` (bez hasła) i stronę `https://192.168.4.1/` na 10 minut
+  (`CONFIG_IMPLAB_SETUP_MINUTES`). Zapisane ustawienia Wi-Fi zostają, dopóki czegoś nie zapiszesz. Nazwa jest inna niż
+  własnej sieci (`implab-xxxx`, z hasłem), więc PC i telefon zapamiętują je osobno i nie mylą sieci otwartej z
+  siecią z hasłem.
+- Strona działa bez logowania i pokazuje tylko ustawienia: tryb Wi-Fi, sieć do połączenia, hasło własnej sieci
+  i PIN (ustawienie albo usunięcie). Tak wraca się też do Imp Nexus po zapomnianym PIN-ie. Plików karty w tym trybie
+  nie ma.
+- Zapisy nie przerywają otwartej sieci, więc strona nie traci połączenia. Po *Save* strona przypomina o *Finish*
+  (pod *Save*). *Finish* kończy tryb: otwarta sieć
+  znika, Wi-Fi startuje według ustawień (strona podaje, gdzie jej teraz szukać), a do własnej sieci trzeba dołączyć
+  na nowo, z hasłem; wymaga decyzji o PIN-ie: ustawionego PIN-u albo zaznaczonego *I keep Imp Nexus without a PIN on
+  purpose*. Po 10 minutach tryb kończy się sam; restart też go kończy (tryb nie jest zapisywany).
+- Dioda: w trybie konfiguracji dwa krótkie błyski i przerwa co sekundę; w zwykłej pracy 1 s świeci, 1 s nie.
+- Gdy przy starcie Wi-Fi jest wyłączone, log podpowiada `Wi-Fi off: hold BOOT 5 s for the setup mode`.
+- Zdarzenia `setup_started by=boot` i `setup_ended reason=saved` albo `reason=timeout`, także w dzienniku
+  bezpieczeństwa ([bezpieczeństwo](security.md)).
 
 ### Przechowywanie danych na karcie SD
 

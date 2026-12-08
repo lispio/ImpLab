@@ -16,7 +16,7 @@
  *   VCC (both)        3V3    -     power
  *   GND (both)        GND    -     ground
  *
- * D0-D3 and D6 stay free.
+ * D0-D3 and D6 stay free. BOOT (GPIO9, on the board) held for 5 s starts the setup mode (lib/setup).
  */
 
 #include <freq.h>
@@ -28,6 +28,21 @@
 	};
 
 	/delete-node/ lcd_mipi_dbi;
+
+	aliases {
+		/* Held for 5 s at any time after the start: the setup mode (lib/setup). */
+		implab-setup-button = &boot_button;
+	};
+
+	buttons {
+		compatible = "gpio-keys";
+
+		/* BOOT (GPIO9): a strapping pin, read only after start (held during reset = download mode). */
+		boot_button: boot_button {
+			gpios = <&gpio0 9 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+			label = "BOOT";
+		};
+	};
 };
 
 /delete-node/ &ft6336;

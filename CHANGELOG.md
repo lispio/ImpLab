@@ -29,11 +29,15 @@ Result codes are given as codes (e.g. `E3103`), as in the [list of codes](doc/co
   `headless.overlay`): the local page, an SD card reader on SPI and the AHT10 on I²C; its Build entry, Twister scenario
   `implab.nexus.headless`, familiar variant `nexus-headless` and role ([build variants](doc/firmware.en.md#build-variants),
   [wiring](doc/hardware.en.md#imp-nexus-without-a-screen)). Without a screen the local page is always on
-  (`CONFIG_IMPLAB_WEB_ALWAYS_ON`), and before Wi-Fi goes off it warns that nothing can open it until the settings are
-  erased.
+  (`CONFIG_IMPLAB_WEB_ALWAYS_ON`); BOOT held for 5 s starts the setup mode (`lib/setup`): an open network with its own name
+  (`implab-xxxx-setup`) and the settings without a login for 10 minutes, ended with *Finish* or after its time, events `setup_started` and
+  `setup_ended`; the status LED shows the state ([first setup](doc/devices.en.md#first-setup)).
 - Settings on the local page: the Wi-Fi mode, the network to join (typed by hand), the own network's password and
-  the PIN, with the same functions and events as the screen; passwords are only written, never sent back; every
-  change needs the header `X-Implab: 1` against requests from other sites
+  the PIN, in one form saved at once (`POST /local/v1/settings`: every field checked first, Wi-Fi starts again once),
+  with the same functions and events as the screen; the views *Home* (the card's files) and *Settings*; passwords
+  are only written, never sent back, a *Show* button shows what was typed; *Settings* first shows what is set, with
+  *Edit* for the form; in it what is saved is shown as a state with *Change …* buttons (*Password is set.*, *PIN is set.*); every change needs the header `X-Implab: 1` against requests
+  from other sites
   ([endpoints](doc/communication.en.md#endpoints)).
 
 ### Changed

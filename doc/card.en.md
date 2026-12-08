@@ -229,6 +229,8 @@ They apply to the `.CSV` and `.SUM` files; `CURRENT.TXT` has its checksum the sa
 | `web_logout` | `S0000` | `by=` (`user`, `screen`, `timeout`, `pin`, `replaced`) | ✓ |
 | `web_busy` | `E6903` | `ip=` | ✓ |
 | `web_download` | `S0000` | `file=` path relative to `IMPLAB/`, e.g. `EVENTS.CSV`, `DATA/2026/20261123.CSV` | ✓ |
+| `setup_started` | `S0000` | `by=boot` (BOOT held for 5 s, Imp Nexus without a screen) | ✓ |
+| `setup_ended` | `S0000` | `reason=saved` (*Finish* on the page) or `reason=timeout` | ✓ |
 
 The fields of `node_event` by the code: `S0201`, `E2501`–`E2503` `reason=` (as `reset=` of `boot`); `S0301` `up=
 down=` (RSSI in dBm) `sent= unacked=`; `E3103` `repeats=`; `E2504` `temp=` (°C); `E2202` `free=` (B); another code

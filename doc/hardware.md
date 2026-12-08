@@ -60,7 +60,7 @@ oraz na płytce: przycisk BOOT (GPIO9) i diodę użytkownika (GPIO15).
 | D9 | 20 | SPI MISO | MISO: karta SD |
 | D10 | 18 | SPI MOSI | MOSI: ekran + karta SD |
 | — | 15 | dioda użytkownika | dioda stanu |
-| — | 9 | przycisk BOOT | nieużywany jako przycisk aplikacji |
+| — | 9 | przycisk BOOT | z ekranem nieużywany; bez ekranu tryb konfiguracji |
 
 - Podświetlenie bez osobnego pinu (do 3,3 V).
 - **GPIO9 (BOOT) jest pinem rozruchowym**: przytrzymany podczas resetu przełącza układ w tryb wgrywania firmware.
@@ -82,7 +82,9 @@ Imp Nexus (devicetree: [`app/nexus/headless.overlay`](../app/nexus/headless.over
 | VCC (oba) | 3V3 | — | zasilanie (moduł na logikę 3,3 V) |
 | GND (oba) | GND | — | masa |
 
-D0–D3 i D6 zostają wolne. Dioda stanu i przycisk BOOT są takie same jak w [przydziale pinów](#przydział-pinów-na-xiao-esp32-c6).
+D0–D3 i D6 zostają wolne. Dioda stanu (GPIO15) i przycisk BOOT (GPIO9) są takie same jak w
+[przydziale pinów](#przydział-pinów-na-xiao-esp32-c6). BOOT przytrzymany przez 5 s w czasie pracy włącza tryb
+konfiguracji, a dioda pokazuje stan ([pierwsza konfiguracja](devices.md#pierwsza-konfiguracja)).
 
 ## Węzeł IL-TH1
 

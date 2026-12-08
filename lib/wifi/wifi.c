@@ -15,6 +15,9 @@
  * Own network (CONFIG_IMPLAB_WIFI_AP): the same interface turned into an access point (no station at the
  * same time), with a fixed address and Zephyr's DHCP server. Leaving it: DHCP server, address and access
  * point off, then the station connects as usual (the driver sets the station mode again).
+ *
+ * Setup mode (implab_wifi_setup(), lib/setup): the own network without a password, whatever the settings say;
+ * the settings are only applied again when it ends. Changes saved meanwhile keep the open network up.
  */
 
 #include <stdio.h>
@@ -69,6 +72,7 @@ static K_MUTEX_DEFINE(lock);
 static struct implab_wifi_status status;
 static bool requested;         /* a connection was requested and not ended since */
 static bool leaving;           /* a disconnect we asked for: not a lost connection */
+static atomic_t setup_on;      /* the setup mode: the own network open, whatever the settings say */
 static uint32_t retry_s = FIRST_RETRY_S;
 static enum implab_wifi_problem reported; /* last problem in the events, so retries do not repeat it */
 
@@ -188,7 +192,8 @@ static void connect(void)
 }
 
 #if defined(CONFIG_IMPLAB_WIFI_AP)
-static bool ap_on; /* the own network is up */
+static bool ap_on;   /* the own network is up */
+static bool ap_open; /* ... without a password (the setup mode) */
 
 /* Letters and digits without the ones easy to confuse (0 O o, 1 l I): 56 characters. */
 static const char ap_alphabet[] = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -220,7 +225,8 @@ static int new_ap_password(char pw[IMPLAB_WIFI_AP_PASSWORD_LEN + 1])
 	return 0;
 }
 
-static void ap_address(bool add)
+/* @return false: the address could not be added (no room: the interface has one IPv4 address in the builds). */
+static bool ap_address(bool add)
 {
 	struct net_in_addr addr;
 	struct net_in_addr mask;
@@ -228,11 +234,14 @@ static void ap_address(bool add)
 	net_addr_pton(NET_AF_INET, IMPLAB_WIFI_AP_ADDRESS, &addr);
 	net_addr_pton(NET_AF_INET, AP_NETMASK, &mask);
 	if (add) {
-		net_if_ipv4_addr_add(iface, &addr, NET_ADDR_MANUAL, 0);
+		if (net_if_ipv4_addr_add(iface, &addr, NET_ADDR_MANUAL, 0) == NULL) {
+			return false;
+		}
 		net_if_ipv4_set_netmask_by_addr(iface, &addr, &mask);
 	} else {
 		net_if_ipv4_addr_rm(iface, &addr);
 	}
+	return true;
 }
 
 /* As many as the ESP32 driver lets join (.max_connection in drivers/wifi/esp32, doc/devices.en.md). */
@@ -375,14 +384,15 @@ static void ap_station_event(bool joined, const struct wifi_ap_sta_info *sta)
 	k_work_submit_to_queue(&net_queue, &ap_work);
 }
 
-static void ap_start(void)
+/* The own network; @p open: without a password, for the setup mode. */
+static void ap_start(bool open)
 {
-	char name[IMPLAB_CONFIG_DEVICE_NAME_MAX];
-	char pw[IMPLAB_WIFI_PASSWORD_MAX + 1];
+	char name[IMPLAB_CONFIG_DEVICE_NAME_MAX + sizeof(IMPLAB_WIFI_SETUP_SUFFIX) - 1];
+	char pw[IMPLAB_WIFI_PASSWORD_MAX + 1] = "";
 	struct net_in_addr base;
 	int err;
 
-	if (!implab_config_ap_password(pw, sizeof(pw))) {
+	if (!open && !implab_config_ap_password(pw, sizeof(pw))) {
 		/* The first time: a new password, kept in the settings (never logged). */
 		err = new_ap_password(pw);
 		if (err == 0) {
@@ -395,15 +405,18 @@ static void ap_start(void)
 			return;
 		}
 	}
-	implab_config_device_name(name, sizeof(name));
+	implab_config_device_name(name, IMPLAB_CONFIG_DEVICE_NAME_MAX);
+	if (open) {
+		strcat(name, IMPLAB_WIFI_SETUP_SUFFIX); /* fits: the buffer has room for it */
+	}
 
 	struct wifi_connect_req_params params = {
 		.ssid = (const uint8_t *)name,
 		.ssid_length = strlen(name),
-		.psk = (const uint8_t *)pw,
-		.psk_length = strlen(pw),
+		.psk = open ? NULL : (const uint8_t *)pw,
+		.psk_length = open ? 0 : strlen(pw),
 		/* WPA2: WPA3 in the ESP32 driver needs its mbedTLS crypto, too much RAM for now. */
-		.security = WIFI_SECURITY_TYPE_PSK,
+		.security = open ? WIFI_SECURITY_TYPE_NONE : WIFI_SECURITY_TYPE_PSK,
 		.band = WIFI_FREQ_BAND_2_4_GHZ,
 		.channel = CONFIG_IMPLAB_WIFI_AP_CHANNEL,
 		.mfp = WIFI_MFP_OPTIONAL,
@@ -412,7 +425,12 @@ static void ap_start(void)
 #if defined(CONFIG_NET_DHCPV4)
 	net_dhcpv4_stop(iface); /* no client: the nexus gives the addresses now */
 #endif
-	ap_address(true);
+	if (!ap_address(true)) {
+		LOG_ERR("own network: its address not added");
+		memset(pw, 0, sizeof(pw));
+		problem(IMPLAB_WIFI_FAILED);
+		return;
+	}
 	ap_forget_all(); /* before the network is up: a device may join at once */
 	err = net_mgmt(NET_REQUEST_WIFI_AP_ENABLE, iface, &params, sizeof(params));
 	memset(pw, 0, sizeof(pw));
@@ -433,13 +451,14 @@ static void ap_start(void)
 		return;
 	}
 	ap_on = true;
+	ap_open = open;
 	k_mutex_lock(&lock, K_FOREVER);
 	status.state = IMPLAB_WIFI_AP;
 	status.problem = IMPLAB_WIFI_OK;
 	strcpy(status.address, IMPLAB_WIFI_AP_ADDRESS);
 	k_mutex_unlock(&lock);
-	LOG_INF("own network %s on channel %d, address %s", name, CONFIG_IMPLAB_WIFI_AP_CHANNEL,
-		IMPLAB_WIFI_AP_ADDRESS);
+	LOG_INF("own network %s%s on channel %d, address %s", name, open ? " open (setup mode)" : "",
+		CONFIG_IMPLAB_WIFI_AP_CHANNEL, IMPLAB_WIFI_AP_ADDRESS);
 	implab_event(IMPLAB_EVENT_WIFI_AP_STARTED, NULL);
 }
 
@@ -452,13 +471,15 @@ static void ap_stop(void)
 	ap_address(false);
 	net_mgmt(NET_REQUEST_WIFI_AP_DISABLE, iface, NULL, 0);
 	ap_on = false;
+	ap_open = false;
 	ap_forget_all();
 	LOG_INF("own network off");
 }
 #else
 /* The mode kept in the settings by a firmware with the own network (an add-on): off in this one. */
-static void ap_start(void)
+static void ap_start(bool open)
 {
+	ARG_UNUSED(open);
 	LOG_WRN("own network not in this firmware: Wi-Fi off");
 	set_state(IMPLAB_WIFI_OFF, IMPLAB_WIFI_OK);
 }
@@ -471,17 +492,26 @@ static void ap_stop(void)
 static void apply(struct k_work *w)
 {
 	ARG_UNUSED(w);
+#if defined(CONFIG_IMPLAB_WIFI_AP)
+	if (atomic_get(&setup_on) && ap_on && ap_open) {
+		return; /* a setting saved in the setup mode: the open network stays, the devices keep the page */
+	}
+#endif
 	k_work_cancel_delayable(&retry_work);
 	disconnect();
 	ap_stop();
 	retry_s = FIRST_RETRY_S;
 	reported = IMPLAB_WIFI_OK;
+	if (atomic_get(&setup_on)) {
+		ap_start(true);
+		return;
+	}
 	switch (implab_config_wifi_mode()) {
 	case IMPLAB_WIFI_MODE_CLIENT:
 		connect();
 		break;
 	case IMPLAB_WIFI_MODE_AP:
-		ap_start();
+		ap_start(false);
 		break;
 	default:
 		set_state(IMPLAB_WIFI_OFF, IMPLAB_WIFI_OK);
@@ -733,6 +763,13 @@ void implab_wifi_apply(void)
 {
 	if (iface != NULL) {
 		k_work_submit_to_queue(&net_queue, &apply_work);
+	}
+}
+
+void implab_wifi_setup(bool on)
+{
+	if (atomic_set(&setup_on, on ? 1 : 0) != (on ? 1 : 0)) {
+		implab_wifi_apply();
 	}
 }
 

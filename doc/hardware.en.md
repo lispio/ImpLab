@@ -61,7 +61,7 @@ The assignment is checked on hardware (as in the [display module](#display-modul
 | D9 | 20 | SPI MISO | MISO: SD card |
 | D10 | 18 | SPI MOSI | MOSI: screen + SD card |
 | — | 15 | user LED | status LED |
-| — | 9 | BOOT button | not used as an application button |
+| — | 9 | BOOT button | not used with the screen; without one the setup mode |
 
 - Backlight without a separate pin (to 3.3 V).
 - **GPIO9 (BOOT) is a strapping pin**: held during reset, it switches the chip into firmware download mode.
@@ -84,7 +84,9 @@ on hardware.
 | VCC (both) | 3V3 | — | power (a module for 3.3 V logic) |
 | GND (both) | GND | — | ground |
 
-D0–D3 and D6 stay free. The status LED and the BOOT button are the same as in the [pin assignment](#pin-assignment-on-the-xiao-esp32-c6).
+D0–D3 and D6 stay free. The status LED (GPIO15) and the BOOT button (GPIO9) are the same as in the
+[pin assignment](#pin-assignment-on-the-xiao-esp32-c6). BOOT held for 5 s at work starts the setup mode, and the LED
+shows the state ([first setup](devices.en.md#first-setup)).
 
 ## Node IL-TH1
 

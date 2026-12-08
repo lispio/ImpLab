@@ -5,8 +5,8 @@
  *
  * Logs the firmware version and hw_id, starts the clock (optional RTC), the SD card thread (lib/storage)
  * and the device state readings (lib/sysmon), shows the screens (ui/; not in the build without a screen,
- * headless.conf) and blinks the status LED. Board features come from devicetree, not from board names in the code
- * (doc/firmware.en.md, "Portability across boards").
+ * headless.conf) and blinks the status LED (without a screen lib/setup does, with the setup mode). Board features
+ * come from devicetree, not from board names in the code (doc/firmware.en.md, "Portability across boards").
  */
 
 #include <stdint.h>
@@ -27,6 +27,7 @@
 #include <implab/errors.h>
 #include <implab/events.h>
 #include <implab/reset.h>
+#include <implab/setup.h>
 #include <implab/nodes_ble.h>
 #include <implab/storage.h>
 #include <implab/sysmon.h>
@@ -109,7 +110,8 @@ int main(void)
 	LOG_INF("Imp Nexus %s (build %s)", APP_VERSION_STRING, IMPLAB_BUILD_ID);
 	LOG_INF("hw_id: %s", hw_id);
 
-	bool led = (status_led_init() == 0);
+	/* With the setup mode the LED belongs to its thread (its patterns, include/implab/setup.h). */
+	bool led = !IS_ENABLED(CONFIG_IMPLAB_SETUP) && status_led_init() == 0;
 
 	/* Memory budget probe: only in the build-only scenario, never runs (budget_probe.c). */
 	budget_probe();
@@ -143,6 +145,10 @@ int main(void)
 #if defined(CONFIG_IMPLAB_NODES_BLE)
 	/* Listening for nodes (needs the settings: the known nodes and their keys). */
 	implab_nodes_ble_start();
+#endif
+#if defined(CONFIG_IMPLAB_SETUP)
+	/* Without a screen: BOOT held 5 s opens the setup mode; the LED. Before Wi-Fi, which it may override. */
+	implab_setup_start();
 #endif
 #if defined(CONFIG_IMPLAB_WIFI)
 	/* After the screen: connecting takes seconds and is shown in the status bar. */

@@ -1,0 +1,10 @@
+tests:
+  implab.lib.setup:
+    # The logic only, with the time given: the button and the LED are on the board (manual test).
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    tags:
+      - implab
+      - setup

@@ -3,9 +3,10 @@
   SPDX-License-Identifier: GPL-3.0-or-later
 
   The local page of the nexus (lib/web), built into the firmware as it is. It only calls the API
-  (/local/v1/..., lib/web/api.c): the login with the PIN, the settings (Wi-Fi, the own network, the PIN), the
-  list of the card's files and their download. Names from the card and network names are always set as text
-  (textContent), never as HTML. Every change of a setting carries the header X-Implab (lib/web/api.c).
+  (/local/v1/..., lib/web/api.c): the login with the PIN; two views, as on the screen: Home (the list of the card's
+  files and their download) and Settings (what is set; Edit opens one form for Wi-Fi, the own network and the PIN,
+  saved at once); in the setup mode (BOOT held 5 s) only the form, without a login, and Finish. Names from the card
+  and network names are always set as text (textContent), never as HTML. Every change of a setting carries the header X-Implab (lib/web/api.c).
 -->
 <html lang="en">
 <head>
@@ -16,8 +17,10 @@
 body{font-family:system-ui,sans-serif;max-width:42em;margin:1em auto;padding:0 1em;color:#222;background:#fff}
 h1{font-size:1.4em;margin:.4em 0}
 .top{display:flex;justify-content:space-between;align-items:center;gap:1em}
+.top div{display:flex;gap:.5em}
 .warn{background:#fb8c00;color:#000;padding:.5em .7em;margin:.5em 0}
 #msg{color:#c62828;min-height:1.2em;margin:.5em 0}
+#msg.ok{color:#2e7d32}
 fieldset{border:1px solid #ccc;border-radius:.4em;margin:0 0 1em;padding:.6em .9em .8em}
 legend{font-weight:600;padding:0 .3em}
 /* A label and its field side by side; one column on a narrow screen. */
@@ -25,30 +28,49 @@ legend{font-weight:600;padding:0 .3em}
 @media (max-width:30em){.f{grid-template-columns:1fr}}
 .buttons{display:flex;flex-wrap:wrap;gap:.5em;margin:.6em 0 .3em}
 .check{display:flex;gap:.5em;align-items:flex-start;margin:.6em 0}
-.sep{border-top:1px solid #ddd;margin-top:.8em;padding-top:.3em}
+/* What is saved now, with the buttons that change it. */
+.now{display:flex;flex-wrap:wrap;gap:.5em;align-items:center;margin:.6em 0}
+.now span{margin-right:.3em}
 table{border-collapse:collapse;width:100%}
 td{padding:.35em .2em;border-bottom:1px solid #ddd}
 td.n{text-align:right;white-space:nowrap;color:#555}
 button{font-size:1em;padding:.4em 1em}
 input,select{font-size:1.1em;padding:.25em;box-sizing:border-box;width:100%;max-width:16em}
 input[type=checkbox]{width:auto;margin-top:.2em}
+/* A password or PIN field with its Show button. */
+.pw{display:flex;gap:.4em;max-width:16em}
+.pw input{min-width:0}
+.pw button{padding:.25em .6em}
 .small{color:#555;font-size:.9em;margin:.3em 0}
 </style>
 </head>
 <body>
-<div class="top"><h1>Imp Lab</h1><button id="out" type="button" hidden>Log out</button></div>
+<div class="top"><h1>Imp Lab</h1>
+<div><button id="nav" type="button" hidden>Settings</button><button id="out" type="button" hidden>Log out</button></div>
+</div>
 <div id="fw" class="small"></div>
 <div id="open" class="warn" hidden>No PIN on the nexus: anyone in this network can open this page.</div>
+<div id="setup" class="warn" hidden>Setup mode: an open network, no login, <span id="left"></span>. Set Wi-Fi and the
+PIN, Save, then Finish (at the bottom): Imp Nexus starts its Wi-Fi as saved.</div>
 <p id="msg"></p>
 <form id="login" hidden>
 <fieldset><legend>Log in</legend>
 <div class="f"><label for="pin">PIN</label>
-<input id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8"></div>
+<div class="pw"><input id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8">
+<button type="button" class="show">Show</button></div></div>
 <div class="buttons"><button>Log in</button></div>
 </fieldset>
 </form>
-<div id="settings" hidden>
-<form id="wifi">
+<div id="sum" hidden>
+<fieldset><legend>Settings</legend>
+<div class="f"><span>Wi-Fi</span><span id="sumwifi"></span></div>
+<div class="f"><span>PIN</span><span id="sumpin"></span></div>
+<div id="sumnopin" class="warn" hidden>No PIN: anyone in this network can open this page, read the card files and
+change the settings.</div>
+<div class="buttons"><button id="edit" type="button">Edit</button></div>
+</fieldset>
+</div>
+<form id="settings" hidden>
 <fieldset><legend>Wi-Fi</legend>
 <div class="f"><label for="mode">Mode</label>
 <select id="mode">
@@ -56,46 +78,66 @@ input[type=checkbox]{width:auto;margin-top:.2em}
 <option value="client">Joins a network</option>
 <option value="ap">Own network</option>
 </select></div>
-<div class="buttons"><button>Save</button></div>
-</fieldset>
-</form>
-<form id="net">
-<fieldset><legend>Network to join</legend>
-<div class="small">Now: <span id="netname"></span></div>
-<div class="f"><label for="ssid">Name</label><input id="ssid" maxlength="32" autocomplete="off"></div>
+<div id="client" hidden>
+<div id="netnow" class="now"><span>Network: <b id="netname"></b></span>
+<button type="button" id="netchg">Change network</button><button type="button" id="netfgt">Forget the network</button>
+</div>
+<div id="netgone" class="now" hidden><span>Imp Nexus forgets the network when you save.</span>
+<button type="button" class="cancel" data-area="net">Cancel</button></div>
+<div id="netedit" hidden>
+<div class="f"><label for="ssid">Network name</label><input id="ssid" maxlength="32" autocomplete="off"></div>
 <div class="f"><label for="netpw">Password</label>
-<input id="netpw" type="password" maxlength="63" autocomplete="off"></div>
-<div class="buttons"><button>Save</button><button id="forget" type="button">Forget</button></div>
-<div class="small">Leave the password empty for an open network. A network with WPA3 only cannot be joined this way.</div>
+<div class="pw"><input id="netpw" type="password" maxlength="63" autocomplete="off">
+<button type="button" class="show">Show</button></div></div>
+<div class="small">No password: an open network. A network with WPA3 only cannot be joined this way.</div>
+<div class="buttons"><button type="button" class="cancel" data-area="net">Cancel</button></div>
+</div>
+</div>
+<div id="own" hidden>
+<div class="small">Network name: <b id="apname"></b></div>
+<div id="apnow" class="now"><span>Password is set.</span>
+<button type="button" id="apchg">Change password</button></div>
+<div id="apedit" hidden>
+<div class="f"><label for="appw">Password</label>
+<div class="pw"><input id="appw" type="password" maxlength="63" autocomplete="new-password">
+<button type="button" class="show">Show</button></div></div>
+<div class="small">8 to 63 characters; write it down: Imp Nexus never shows it. With a new one every device in the own
+network has to join again.</div>
+<div class="buttons"><button type="button" class="cancel" data-area="ap">Cancel</button></div>
+</div>
+</div>
 </fieldset>
-</form>
-<form id="ap" hidden>
-<fieldset><legend>Own network</legend>
-<div class="small"><b id="apname"></b>: <span id="apstate"></span></div>
-<div class="f"><label for="appw">New password</label>
-<input id="appw" type="password" maxlength="63" autocomplete="new-password"></div>
-<div class="buttons"><button>Save</button></div>
-<div class="small">8 to 63 characters; write it down: Imp Nexus never shows it. Every device in the own network has
-to join again with the new one.</div>
-</fieldset>
-</form>
 <fieldset><legend>PIN</legend>
-<form id="pinset">
+<div id="nopin" hidden>
+<div class="warn">No PIN: anyone in this network can open this page, read the card files and change the
+settings.</div>
+<label id="nopinbox" class="check"><input id="nopinok" type="checkbox"><span>I keep Imp Nexus without a PIN on
+purpose.</span></label>
+</div>
+<div id="pinnow" class="now"><span id="pinstate">PIN is set.</span>
+<button type="button" id="pinchg">Change PIN</button><button type="button" id="pinrmb">Remove PIN</button></div>
+<div id="pinedit" hidden>
 <div class="f"><label for="pin1">New PIN</label>
-<input id="pin1" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8"></div>
+<div class="pw"><input id="pin1" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8">
+<button type="button" class="show">Show</button></div></div>
 <div class="f"><label for="pin2">Repeat</label>
-<input id="pin2" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8"></div>
-<div class="buttons"><button>Save PIN</button></div>
+<div class="pw"><input id="pin2" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8">
+<button type="button" class="show">Show</button></div></div>
 <div class="small">4 to 8 digits. After a change, log in with the new PIN.</div>
-</form>
-<div id="pinrm" class="sep" hidden>
-<label class="check"><input id="pinok" type="checkbox"><span>I understand: without a PIN anyone in this network can
-open this page, read the card files and change the settings.</span></label>
-<div class="buttons"><button id="rm" type="button">Remove PIN</button></div>
+<div class="buttons"><button type="button" class="cancel" data-area="pin">Cancel</button></div>
+</div>
+<div id="pinrm" hidden>
+<label class="check"><input id="rmpin" type="checkbox"><span>Remove the PIN. I understand: without a PIN anyone in
+this network can open this page, read the card files and change the settings.</span></label>
+<div class="buttons"><button type="button" class="cancel" data-area="pin">Cancel</button></div>
 </div>
 </fieldset>
-</div>
-<div id="files" hidden>
+<div class="buttons"><button>Save</button><button id="back" type="button">Cancel</button>
+<button id="finish" type="button" hidden>Finish</button></div>
+<div id="then" class="small" hidden>Save first, then Finish ends the setup mode: Imp Nexus starts its Wi-Fi as
+saved.</div>
+</form>
+<div id="home" hidden>
 <fieldset><legend>Card files</legend>
 <p id="where" class="small"></p>
 <table id="list"></table>
@@ -104,6 +146,12 @@ open this page, read the card files and change the settings.</span></label>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
+
+let screen = true; /* from the settings: without a screen the page is the only way in */
+let setup = false; /* the setup mode: the open network stays until Finish, changes do not move the page */
+let saved = null; /* the settings as Imp Nexus has them (GET /local/v1/settings) */
+let setupEnd = 0; /* when the setup mode ends (ms, the browser's clock) */
+let editing = false; /* Settings: the form (after Edit) instead of what is set; the setup mode has the form only */
 
 async function api(path, options) {
 	const r = await fetch(path, options);
@@ -130,6 +178,11 @@ function link(text, onclick, href) {
 	return a;
 }
 
+function message(text, ok) {
+	$("msg").textContent = text;
+	$("msg").className = ok ? "ok" : "";
+}
+
 /* A change of a setting: a form, with the header the nexus asks for (lib/web/api.c). */
 function post(path, body) {
 	return api(path, {
@@ -139,32 +192,153 @@ function post(path, body) {
 	});
 }
 
-/* After a save: the message, then the settings again (or the login, if the session ended). */
-async function done(r, text) {
+/* A password field back to empty and hidden. */
+function wipe(id) {
+	$(id).value = "";
+	$(id).type = "password";
+	$(id).nextElementSibling.textContent = "Show";
+}
+
+/* Show or hide what was typed in the field next to the button. */
+for (const b of document.querySelectorAll("button.show")) {
+	b.onclick = () => {
+		const input = b.previousElementSibling;
+		input.type = input.type === "password" ? "text" : "password";
+		b.textContent = input.type === "password" ? "Show" : "Hide";
+	};
+}
+
+/* One of the two views: Home or Settings (the setup mode has Settings only); Settings: what is set, or the form. */
+function show(view) {
+	const form = setup || editing;
+	$("sum").hidden = view !== "settings" || form;
+	$("settings").hidden = view !== "settings" || !form;
+	$("home").hidden = view !== "home";
+	$("nav").hidden = setup || view === "";
+	$("nav").textContent = view === "settings" ? "Home" : "Settings";
+}
+
+$("nav").onclick = () => {
+	message("");
+	editing = false;
+	if (!$("home").hidden) {
+		show("settings");
+		settings();
+	} else {
+		show("home");
+		list("");
+	}
+};
+
+/*
+ * What the save does with each of the three: "keep" what is saved (shown as it is, with buttons), "change" it (the
+ * fields shown), or "forget" the network / "remove" the PIN. With nothing saved yet the fields are shown at once.
+ */
+let net = "keep";
+let appass = "keep";
+let pinset = "keep";
+
+/* The parts of the form for the mode chosen (not saved yet) and for what each of the three does. */
+function fields() {
+	const mode = $("mode").value;
+	$("client").hidden = mode !== "client";
+	$("own").hidden = mode !== "ap";
+	$("netnow").hidden = net !== "keep";
+	$("netgone").hidden = net !== "forget";
+	$("netedit").hidden = net !== "change";
+	$("apnow").hidden = appass !== "keep";
+	$("apedit").hidden = appass !== "change";
+	$("nopin").hidden = saved.pin;
+	$("nopinbox").hidden = !setup; /* the decision before Finish; at work no PIN is simply what is set */
+	$("pinstate").textContent = saved.pin ? "PIN is set." : "No PIN.";
+	$("pinchg").textContent = saved.pin ? "Change PIN" : "Set PIN";
+	$("pinrmb").hidden = !saved.pin;
+	$("pinnow").hidden = pinset !== "keep";
+	$("pinedit").hidden = pinset !== "change";
+	$("pinrm").hidden = pinset !== "remove";
+	/* Cancel goes back to what is saved; with nothing saved there is nothing to go back to. */
+	const has = {net: saved.network !== null, ap: saved.ap_password, pin: saved.pin || !setup};
+	for (const b of document.querySelectorAll("button.cancel")) {
+		b.hidden = !has[b.dataset.area];
+	}
+}
+$("mode").onchange = fields;
+
+/* Back to what is saved: the fields typed in go. */
+function keep(area) {
+	if (area === "net") {
+		net = saved.network === null ? "change" : "keep";
+		$("ssid").value = "";
+		wipe("netpw");
+	} else if (area === "ap") {
+		appass = saved.ap_password ? "keep" : "change";
+		wipe("appw");
+	} else {
+		pinset = saved.pin || !setup ? "keep" : "change"; /* in the setup mode: the fields for a first PIN at once */
+		wipe("pin1");
+		wipe("pin2");
+		$("rmpin").checked = false;
+	}
+}
+
+for (const b of document.querySelectorAll("button.cancel")) {
+	b.onclick = () => { keep(b.dataset.area); fields(); };
+}
+$("netchg").onclick = () => { net = "change"; fields(); $("ssid").focus(); };
+$("netfgt").onclick = () => { net = "forget"; fields(); };
+$("apchg").onclick = () => { appass = "change"; fields(); $("appw").focus(); };
+$("pinchg").onclick = () => { pinset = "change"; fields(); $("pin1").focus(); };
+$("pinrmb").onclick = () => { pinset = "remove"; fields(); };
+
+/* The form as Imp Nexus has it; @p again: the mode and the choices stay (after a save that was refused). */
+async function settings(again) {
+	const r = await api("/local/v1/settings");
 	if (r.status === 401 || r.status === 409) {
 		return start();
 	}
-	$("msg").textContent = r.status === 200 ? "" :
-		r.status === 400 ? "Not valid: " + text + "." : "Not saved (" + r.status + ").";
-	await settings();
-}
-
-async function settings() {
-	const r = await api("/local/v1/settings");
 	if (r.status !== 200 || !r.json) {
 		return;
 	}
-	const s = r.json;
-	$("mode").value = s.wifi;
-	$("mode").options[2].disabled = !s.ap;
-	$("netname").textContent = s.network === null ? "none" : s.network;
-	$("ap").hidden = !s.ap;
-	$("apname").textContent = s.ap_name;
-	$("apstate").textContent = s.ap_password ? "password set" : "no password yet: set one before you switch it on";
-	$("pinrm").hidden = !s.pin;
-	$("pinok").checked = false;
-	screen = s.screen;
+	saved = r.json;
+	if (!again) {
+		$("mode").value = saved.wifi;
+		keep("net");
+		keep("ap");
+		keep("pin");
+	}
+	$("mode").options[2].disabled = !saved.ap;
+	$("netname").textContent = saved.network === null ? "none" : saved.network;
+	$("apname").textContent = saved.ap_name;
+	screen = saved.screen;
+	summary();
+	fields();
 }
+
+/* What is set, as text (names from the settings only through textContent). */
+function summary() {
+	$("sumwifi").textContent = saved.wifi === "off" ? "Off" :
+		saved.wifi === "client" ? "Joins a network: " + (saved.network === null ? "none saved" : saved.network) :
+		"Own network: " + saved.ap_name + (saved.ap_password ? ", password set" : ", no password yet");
+	$("sumpin").textContent = saved.pin ? "Set" : "None";
+	$("sumnopin").hidden = saved.pin;
+	$("back").hidden = setup;
+	$("finish").hidden = !setup;
+	$("then").hidden = !setup;
+}
+
+$("edit").onclick = async () => {
+	message("");
+	editing = true;
+	await settings();
+	show("settings");
+};
+
+$("back").onclick = async () => {
+	message("");
+	editing = false;
+	await settings();
+	show("settings");
+};
 
 async function list(dir) {
 	const r = await api("/local/v1/files" + (dir ? "?dir=" + encodeURIComponent(dir) : ""));
@@ -172,10 +346,10 @@ async function list(dir) {
 		return start();
 	}
 	if (r.status !== 200 || !Array.isArray(r.json)) {
-		$("msg").textContent = r.status === 503 ? "No card in Imp Nexus." : "Could not read the list (" + r.status + ").";
+		message(r.status === 503 ? "No card in Imp Nexus." : "Could not read the list (" + r.status + ").");
 		return;
 	}
-	$("msg").textContent = "";
+	message("");
 	$("where").textContent = dir ? "Folder " + dir : "Card: events, nodes, logs, and the data by year";
 	const t = $("list");
 	t.textContent = "";
@@ -199,20 +373,36 @@ async function list(dir) {
 	}
 }
 
+function left() {
+	const s = Math.max(0, Math.round((setupEnd - Date.now()) / 1000));
+	$("left").textContent = "ends in " + Math.floor(s / 60) + " min " + (s % 60) + " s";
+}
+setInterval(() => { if (setup) { left(); } }, 1000);
+
 async function start() {
 	const r = await api("/local/v1/session");
 	const access = r.json ? r.json.access : "";
+	setup = access === "setup";
+	editing = false;
+	if (setup) {
+		setupEnd = Date.now() + r.json.setup_s * 1000;
+		left();
+	}
+	$("setup").hidden = !setup;
 	$("open").hidden = access !== "open";
 	$("login").hidden = access !== "login";
-	$("settings").hidden = access !== "ok" && access !== "open";
-	$("files").hidden = $("settings").hidden;
 	$("out").hidden = access !== "ok";
 	$("fw").textContent = r.json && r.json.firmware ? "Firmware " + r.json.firmware : "";
-	$("msg").textContent = access === "busy" ? "The page is in use by another device." :
-		access === "" ? "Imp Nexus does not answer (" + r.status + ")." : "";
-	if (access === "ok" || access === "open") {
+	message(access === "busy" ? "The page is in use by another device." :
+		access === "" ? "Imp Nexus does not answer (" + r.status + ")." : "");
+	if (setup) {
+		show("settings");
 		await settings();
+	} else if (access === "ok" || access === "open") {
+		show("home");
 		list("");
+	} else {
+		show("");
 	}
 }
 
@@ -223,87 +413,132 @@ $("login").onsubmit = async e => {
 		headers: {"Content-Type": "application/x-www-form-urlencoded"},
 		body: "pin=" + encodeURIComponent($("pin").value),
 	});
-	$("pin").value = "";
+	wipe("pin");
 	if (r.status === 200) {
 		return start();
 	}
-	$("msg").textContent = r.status === 429 ? "Too many wrong PINs: wait " + r.json.wait_s + " s." :
-		r.status === 409 ? "The page is in use by another device." : "Wrong PIN.";
+	message(r.status === 429 ? "Too many wrong PINs: wait " + r.json.wait_s + " s." :
+		r.status === 409 ? "The page is in use by another device." : "Wrong PIN.");
 };
 
-let screen = true; /* from the settings: without a screen the page is the only way in */
+const moving = "Imp Nexus changes its Wi-Fi: this page may lose its connection and you may have to join another " +
+	"network to open it again.";
 
-const moving = "Imp Nexus changes its Wi-Fi now: this page may lose its connection and you may have to join " +
-	"another network to open it again.";
-
-$("wifi").onsubmit = async e => {
-	e.preventDefault();
-	if ($("mode").value === "off" && !confirm(screen ? "Without Wi-Fi this page cannot be opened. Switch Wi-Fi off?" :
-		"This Imp Nexus has no screen: with Wi-Fi off nothing can open this page until its settings are erased. " +
-		"Switch Wi-Fi off?")) {
-		return;
-	}
-	if ($("mode").value !== "off" && !confirm(moving)) {
-		return;
-	}
-	done(await post("/local/v1/wifi", "mode=" + encodeURIComponent($("mode").value)),
-		"set the own network's password first");
+/* What a field refused by Imp Nexus must be (400 {"error":"invalid","field":...}). */
+const rules = {
+	mode: "the Wi-Fi mode",
+	ssid: "the network name: 1 to 32 bytes",
+	password: "the network password: none, or 8 to 63 characters",
+	forget: "forget the network, or type a new one, not both",
+	ap_password: "the own network's password: 8 to 63 characters",
+	pin: "the PIN: 4 to 8 digits",
+	pin_remove: "a new PIN, or remove the PIN, not both",
 };
 
-$("net").onsubmit = async e => {
+/* The whole form at once (POST /local/v1/settings): only the fields of the mode chosen, and the PIN. */
+$("settings").onsubmit = async e => {
 	e.preventDefault();
-	if ($("mode").value === "client" && !confirm(moving)) {
+	const mode = $("mode").value;
+	const ssid = mode === "client" && net === "change" ? $("ssid").value : "";
+	const netpw = mode === "client" && net === "change" ? $("netpw").value : "";
+	const forget = mode === "client" && net === "forget";
+	const appw = mode === "ap" && appass === "change" ? $("appw").value : "";
+	const pin = pinset === "change" ? $("pin1").value : "";
+	const rm = pinset === "remove";
+
+	if (mode === "client" && net === "change" && ssid === "") {
+		return message(saved.network === null ? "Type the name of the network to join." :
+			"Type the name of the network to join, or Cancel.");
+	}
+	if (mode === "ap" && appass === "change" && appw === "") {
+		return message(saved.ap_password ? "Type the new password, or Cancel." :
+			"Type a password for the own network.");
+	}
+	if (pinset === "change" && pin !== $("pin2").value) {
+		return message("The PINs differ.");
+	}
+	if (pinset === "change" && pin === "" && (saved.pin || !setup)) {
+		return message("Type the new PIN, or Cancel.");
+	}
+	if (rm && !$("rmpin").checked) {
+		$("pinrm").scrollIntoView();
+		return message("Tick that you understand what removing the PIN means, or Cancel.");
+	}
+	/* One question with every effect of this save. */
+	const effects = [];
+	if (mode === "off" && saved.wifi !== "off") {
+		effects.push(screen ? "Without Wi-Fi this page cannot be opened." :
+			"This Imp Nexus has no screen: with Wi-Fi off the page can be opened again only in the setup mode: " +
+			"hold BOOT for 5 s.");
+	}
+	if (!setup && mode !== "off" &&
+	    (mode !== saved.wifi || (mode === "client" && (ssid !== "" || forget)) || (mode === "ap" && appw !== ""))) {
+		effects.push(moving);
+	}
+	if (pin !== "" && !setup) {
+		effects.push("Then log in with the new PIN.");
+	}
+	if (effects.length > 0 && !confirm(effects.join("\n\n") + "\n\nSave?")) {
 		return;
 	}
-	const r = await post("/local/v1/wifi/network",
-		"ssid=" + encodeURIComponent($("ssid").value) + "&password=" + encodeURIComponent($("netpw").value));
-	$("netpw").value = "";
+	let body = "mode=" + encodeURIComponent(mode) + "&pin=" + encodeURIComponent(pin);
+	if (mode === "client") {
+		body += "&ssid=" + encodeURIComponent(ssid) + "&password=" + encodeURIComponent(netpw) +
+			(forget ? "&forget=yes" : "");
+	}
+	if (mode === "ap") {
+		body += "&ap_password=" + encodeURIComponent(appw);
+	}
+	if (rm) {
+		body += "&pin_remove=yes";
+	}
+	const r = await post("/local/v1/settings", body);
+	wipe("netpw");
+	wipe("appw");
+	wipe("pin1");
+	wipe("pin2");
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
 	if (r.status === 200) {
 		$("ssid").value = "";
+		if (r.json && r.json.login) {
+			return start(); /* the session ended: log in with the new PIN */
+		}
+		editing = false;
+		await settings();
+		show("settings");
+		return message(setup ? "Saved. Click Finish to end the setup mode: Imp Nexus then starts its Wi-Fi as saved." :
+			"Saved.", true);
 	}
-	done(r, "a name of 1 to 32 bytes, and no password or 8 to 63 characters");
+	await settings(true);
+	message(r.status === 400 ? "Not valid, nothing saved: " + (rules[r.json && r.json.field] || "a field") + "." :
+		"Not saved (" + r.status + ").");
 };
 
-$("forget").onclick = async () => {
-	if (confirm("Forget the network to join?" + ($("mode").value === "client" ? " " + moving : ""))) {
-		done(await post("/local/v1/wifi/forget"), "");
-	}
-};
-
-$("ap").onsubmit = async e => {
-	e.preventDefault();
-	const r = await post("/local/v1/wifi/ap-password", "password=" + encodeURIComponent($("appw").value));
-	$("appw").value = "";
-	done(r, "8 to 63 characters");
-};
-
-$("pinset").onsubmit = async e => {
-	e.preventDefault();
-	const pin = $("pin1").value;
-	const same = pin === $("pin2").value;
-	$("pin1").value = "";
-	$("pin2").value = "";
-	if (!same) {
-		$("msg").textContent = "The PINs differ.";
+$("finish").onclick = async () => {
+	if (!saved.pin && !$("nopinok").checked) {
+		/* The decision about the PIN is part of the setup. */
+		message("Set a PIN, or tick that you keep Imp Nexus without a PIN on purpose.");
+		$("nopin").scrollIntoView();
 		return;
 	}
-	const r = await post("/local/v1/pin", "pin=" + encodeURIComponent(pin));
-	if (r.status === 200) {
-		return start(); /* the session ended: log in with the new PIN */
-	}
-	done(r, "4 to 8 digits");
-};
-
-$("rm").onclick = async () => {
-	if (!$("pinok").checked) {
-		$("msg").textContent = "Tick the box first: the page is open to everyone without a PIN.";
+	if (!confirm("Imp Nexus leaves the setup mode and starts its Wi-Fi as saved: the open network goes, and this " +
+		"page with it. Finish?")) {
 		return;
 	}
-	const r = await post("/local/v1/pin/remove", "confirm=yes");
-	if (r.status === 200) {
+	const r = await post("/local/v1/setup/end");
+	if (r.status !== 200) {
 		return start();
 	}
-	done(r, "");
+	setup = false;
+	$("setup").hidden = true;
+	show("");
+	/* The open network (its name ends with -setup) goes: say where the page is now. */
+	message(saved.wifi === "ap" ? "Setup finished. Join the network " + saved.ap_name + " with its password and " +
+		"open https://192.168.4.1/." :
+		saved.wifi === "client" ? "Setup finished. Imp Nexus joins the network " + saved.network + ": open its page " +
+		"there." : "Setup finished. Wi-Fi is off.", true);
 };
 
 $("out").onclick = async () => {

@@ -224,6 +224,8 @@ Dotyczą plików `.CSV` i `.SUM`; `CURRENT.TXT` ma sumę tak samo ([6](#6-curren
 | `web_logout` | `S0000` | `by=` (`user`, `screen`, `timeout`, `pin`, `replaced`) | ✓ |
 | `web_busy` | `E6903` | `ip=` | ✓ |
 | `web_download` | `S0000` | `file=` ścieżka względem `IMPLAB/`, np. `EVENTS.CSV`, `DATA/2026/20261123.CSV` | ✓ |
+| `setup_started` | `S0000` | `by=boot` (BOOT przytrzymany przez 5 s, Imp Nexus bez ekranu) | ✓ |
+| `setup_ended` | `S0000` | `reason=saved` (*Finish* na stronie) albo `reason=timeout` | ✓ |
 
 Pola `node_event` według kodu: `S0201`, `E2501`–`E2503` `reason=` (jak `reset=` w `boot`); `S0301` `up= down=`
 (RSSI w dBm) `sent= unacked=`; `E3103` `repeats=`; `E2504` `temp=` (°C); `E2202` `free=` (B); inny kod `arg=`

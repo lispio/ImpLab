@@ -1,20 +1,18 @@
+
 /*
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * The API of the local page (doc/communication.md, /local/v1/...), on the service of web.c:
  *
- *   GET  /local/v1/session            {"access":"open"|"ok"|"login"|"busy"}, the firmware once allowed
+ *   GET  /local/v1/session            {"access":"open"|"ok"|"login"|"busy"|"setup"}, the firmware once allowed;
+ *                                     in the setup mode also "setup_s": the seconds left
  *   POST /local/v1/login   pin=1234   200 + cookie, 401 wrong PIN, 429 wait, 409 busy
  *   POST /local/v1/logout
  *   GET  /local/v1/files[?dir=DATA/2026]   the list (include/implab/webfiles.h)
  *   GET  /local/v1/file?path=EVENTS.CSV    a file, as a download
  *   GET  /local/v1/settings                Wi-Fi, the own network, whether a PIN and a screen exist; no password
- *   POST /local/v1/wifi           mode=off|client|ap      (ap: only once its password is set)
- *   POST /local/v1/wifi/network   ssid=...&password=...   (no password: an open network)
- *   POST /local/v1/wifi/forget
- *   POST /local/v1/wifi/ap-password  password=...         the own network's password, typed by the user
- *   POST /local/v1/pin            pin=1234                 set or change; the session ends
- *   POST /local/v1/pin/remove     confirm=yes
+ *   POST /local/v1/settings                all the settings at once (save_settings()): {"saved":true,"login":...}
+ *   POST /local/v1/setup/end               Finish: the setup mode ends (404 when it is off)
  *
  * Files and settings need the session (include/implab/websession.h): 401 without one, 409 while another device
  * has it. A request that changes a setting must also carry the header "X-Implab: 1" (403 without it): a page of
@@ -24,6 +22,9 @@
  * only written, never sent back (the own network's password too: the user types it, there is no random one here,
  * which only a screen could show). One connection at a time, so the state of a request or a reply in
  * parts is static. The PIN, the passwords and the token are never logged, and their buffers are cleared after use.
+ *
+ * In the setup mode (include/implab/setup.h: BOOT held, an open network) the settings need no session, the files
+ * are refused (403 {"error":"setup"}): someone at the device sets Wi-Fi and the PIN, nothing else.
  */
 
 #include <errno.h>
@@ -31,6 +32,7 @@
 #include <string.h>
 #include <strings.h>
 
+#include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/net/http/server.h>
 #include <zephyr/net/http/service.h>
@@ -41,6 +43,7 @@
 #include <implab/config.h>
 #include <implab/events.h>
 #include <implab/pin.h>
+#include <implab/setup.h>
 #include <implab/web.h>
 #include <implab/webfiles.h>
 #include <implab/websession.h>
@@ -51,8 +54,10 @@ LOG_MODULE_REGISTER(implab_web_api, LOG_LEVEL_INF);
 #define CHUNK       1024
 #define COOKIE_NAME "implab"
 #define BODY_MAX    32 /* "pin=12345678" */
-/* A settings form: the longest is "ssid=...&password=...", every byte of both may come as %XX. */
-#define FORM_MAX    (sizeof("ssid=&password=") + 3 * (IMPLAB_WIFI_SSID_MAX + IMPLAB_WIFI_PASSWORD_MAX))
+/* The settings form with every field at its longest, every byte of the values as %XX. */
+#define FORM_MAX                                                                                             \
+	(sizeof("mode=client&ssid=&password=&forget=yes&ap_password=&pin=&pin_remove=yes") +                     \
+	 3 * (IMPLAB_WIFI_SSID_MAX + 2 * IMPLAB_WIFI_PASSWORD_MAX + IMPLAB_PIN_MAX))
 #define WRITE_HEADER "X-Implab"
 
 HTTP_SERVER_REGISTER_HEADER_CAPTURE(implab_web_cookie, "Cookie");
@@ -126,6 +131,12 @@ static void reply(struct http_response_ctx *rsp, enum http_status status, const 
 	rsp->final_chunk = true;
 }
 
+/* The settings: without a session in the setup mode (someone at the device). */
+static enum implab_web_access settings_access(struct http_client_ctx *client, const struct http_request_ctx *rq)
+{
+	return implab_setup_active() ? IMPLAB_WEB_ALLOWED : access_of(client, rq);
+}
+
 /* A refused request: @return true if it was refused (the reply is set). */
 static bool refused(enum implab_web_access a, struct http_response_ctx *rsp)
 {
@@ -138,6 +149,17 @@ static bool refused(enum implab_web_access a, struct http_response_ctx *rsp)
 		return true;
 	}
 	return false;
+}
+
+/* The card's files: also refused in the setup mode, which is for the settings only. */
+static bool files_refused(struct http_client_ctx *client, const struct http_request_ctx *rq,
+			  struct http_response_ctx *rsp)
+{
+	if (implab_setup_active()) {
+		reply(rsp, HTTP_403_FORBIDDEN, "{\"error\":\"setup\"}");
+		return true;
+	}
+	return refused(access_of(client, rq), rsp);
 }
 
 static int hex_value(char c)
@@ -179,10 +201,16 @@ static void param(const uint8_t *data, size_t len, const char *name, char *out, 
 static int session_handler(struct http_client_ctx *client, enum http_transaction_status status,
 			   const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
 {
-	static char text[64];
+	static char text[96];
 
 	ARG_UNUSED(user_data);
 	if (status == HTTP_SERVER_REQUEST_DATA_FINAL) {
+		if (implab_setup_active()) {
+			snprintf(text, sizeof(text), "{\"access\":\"setup\",\"setup_s\":%u,\"firmware\":\"%s\"}",
+				 implab_setup_left_s(k_uptime_get()), implab_web_firmware());
+			reply(rsp, HTTP_200_OK, text);
+			return 0;
+		}
 		enum implab_web_access a = access_of(client, rq);
 		const char *access = !implab_pin_is_set()         ? "open"
 				     : a == IMPLAB_WEB_ALLOWED  ? "ok"
@@ -295,7 +323,7 @@ static int files_handler(struct http_client_ctx *client, enum http_transaction_s
 		return 0;
 	}
 	if (!started) {
-		if (refused(access_of(client, rq), rsp)) {
+		if (files_refused(client, rq, rsp)) {
 			return 0;
 		}
 		param(rq->data, rq->data_len, "dir", dir, sizeof(dir));
@@ -341,7 +369,7 @@ static int file_handler(struct http_client_ctx *client, enum http_transaction_st
 		return 0;
 	}
 	if (!started) {
-		if (refused(access_of(client, rq), rsp)) {
+		if (files_refused(client, rq, rsp)) {
 			return 0;
 		}
 		param(rq->data, rq->data_len, "path", path, sizeof(path));
@@ -420,7 +448,7 @@ static bool form_ready(struct http_client_ctx *client, enum http_transaction_sta
 	if (!form.started) {
 		form.started = true;
 		form.header = write_header(rq);
-		form.access = access_of(client, rq);
+		form.access = settings_access(client, rq);
 	}
 	if (form.len + rq->data_len <= FORM_MAX) {
 		memcpy(&form.text[form.len], rq->data, rq->data_len);
@@ -496,6 +524,147 @@ static void json_add(char *out, size_t size, size_t *len, const char *text)
 	*len = MIN(*len, size - 1);
 }
 
+/* A field not valid: nothing saved, 400 with its name. */
+static void not_valid(struct http_response_ctx *rsp, const char *name)
+{
+	static char text[48];
+
+	form_clear();
+	snprintf(text, sizeof(text), "{\"error\":\"invalid\",\"field\":\"%s\"}", name);
+	reply(rsp, HTTP_400_BAD_REQUEST, text);
+}
+
+/* "" or "yes" into @p yes; false for anything else. */
+static bool yes_field(const char *name, bool *yes)
+{
+	char v[8];
+
+	field(name, v, sizeof(v));
+	*yes = strcmp(v, "yes") == 0;
+	return *yes || v[0] == '\0';
+}
+
+/* The buffers of save_settings(): the passwords and the PIN, cleared after every request. */
+static struct {
+	char ssid[IMPLAB_WIFI_SSID_MAX + 2];
+	char pw[IMPLAB_WIFI_PASSWORD_MAX + 2];
+	char ap_pw[IMPLAB_WIFI_PASSWORD_MAX + 2];
+	char pin[IMPLAB_PIN_MAX + 2];
+} in;
+
+/*
+ * POST /local/v1/settings: the whole form of the page, saved at once, so a change that ends the connection or the
+ * session (the Wi-Fi mode, the network, the PIN) never stops the rest:
+ *
+ *   mode=off|client|ap   required
+ *   ssid=...&password=   a new network to join (no password: an open network); empty: the saved one stays
+ *   forget=yes           forget the network to join
+ *   ap_password=...      a new password of the own network (8 to 63 characters); empty: the one set stays
+ *   pin=1234             a new PIN (4 to 8 digits); the session ends
+ *   pin_remove=yes       remove the PIN
+ *
+ * Every field is checked first: one not valid and nothing is saved (400 {"error":"invalid","field":"..."}). Then
+ * saved in this order with the functions of the screen (the same events): the network, the own network's password,
+ * the PIN, the mode; Wi-Fi starts again once, after the answer, and only if what it uses changed.
+ */
+static int save_settings(struct http_client_ctx *client, enum http_transaction_status status,
+			 const struct http_request_ctx *rq, struct http_response_ctx *rsp)
+{
+	char mode_text[8];
+	char network[IMPLAB_WIFI_SSID_MAX + 1];
+	enum implab_wifi_mode mode;
+	bool forget = false;
+	bool pin_remove = false;
+
+	if (!form_ready(client, status, rq, rsp)) {
+		memset(&in, 0, sizeof(in));
+		return 0;
+	}
+	field("mode", mode_text, sizeof(mode_text));
+	if (strcmp(mode_text, "off") == 0) {
+		mode = IMPLAB_WIFI_MODE_OFF;
+	} else if (strcmp(mode_text, "client") == 0) {
+		mode = IMPLAB_WIFI_MODE_CLIENT;
+	} else if (strcmp(mode_text, "ap") == 0 && IS_ENABLED(CONFIG_IMPLAB_WIFI_AP)) {
+		mode = IMPLAB_WIFI_MODE_AP;
+	} else {
+		not_valid(rsp, "mode");
+		return 0;
+	}
+	bool ok = field("ssid", in.ssid, sizeof(in.ssid)) && field("password", in.pw, sizeof(in.pw));
+	const char *bad = NULL;
+
+	if (!ok || (in.ssid[0] == '\0' && in.pw[0] != '\0') ||
+	    !implab_config_wifi_password_is_valid(in.pw, in.pw[0] == '\0')) {
+		bad = in.ssid[0] == '\0' || strlen(in.ssid) > IMPLAB_WIFI_SSID_MAX ? "ssid" : "password";
+	} else if (!yes_field("forget", &forget) || (forget && in.ssid[0] != '\0')) {
+		bad = "forget";
+	} else if (!field("ap_password", in.ap_pw, sizeof(in.ap_pw)) ||
+		   (in.ap_pw[0] != '\0' &&
+		    (!IS_ENABLED(CONFIG_IMPLAB_WIFI_AP) || !implab_config_wifi_password_is_valid(in.ap_pw, false)))) {
+		bad = "ap_password";
+	} else if (!field("pin", in.pin, sizeof(in.pin)) || (in.pin[0] != '\0' && !implab_pin_is_valid(in.pin))) {
+		bad = "pin";
+	} else if (!yes_field("pin_remove", &pin_remove) || (pin_remove && in.pin[0] != '\0')) {
+		bad = "pin_remove";
+	}
+	/* The mode needs what it uses: the own network its password (only a screen could show a random one). */
+	bool has_network = in.ssid[0] != '\0' || (!forget && implab_config_wifi_network(network, sizeof(network), NULL));
+	char pw[IMPLAB_WIFI_PASSWORD_MAX + 1];
+	bool has_ap_password = in.ap_pw[0] != '\0' || implab_config_ap_password(pw, sizeof(pw));
+
+	memset(pw, 0, sizeof(pw));
+	if (bad == NULL && mode == IMPLAB_WIFI_MODE_CLIENT && !has_network) {
+		bad = "ssid";
+	} else if (bad == NULL && mode == IMPLAB_WIFI_MODE_AP && !has_ap_password) {
+		bad = "ap_password";
+	}
+	if (bad != NULL) {
+		memset(&in, 0, sizeof(in));
+		not_valid(rsp, bad);
+		return 0;
+	}
+
+	/* Valid: saved. A flash error stops it (500): what was saved before stays. */
+	bool network_changed = in.ssid[0] != '\0' || forget;
+	bool ap_changed = in.ap_pw[0] != '\0';
+	bool mode_changed = mode != implab_config_wifi_mode();
+	int err = 0;
+
+	if (in.ssid[0] != '\0') {
+		/* Typed by hand, so its kind is not known: with a password WPA2 (mixed WPA2/WPA3 networks too). */
+		err = implab_config_set_wifi_network(
+			in.ssid, in.pw[0] == '\0' ? WIFI_SECURITY_TYPE_NONE : WIFI_SECURITY_TYPE_PSK, in.pw);
+	} else if (forget) {
+		err = implab_config_forget_wifi_network();
+	}
+	if (err == 0 && ap_changed) {
+		err = implab_config_set_ap_password(in.ap_pw);
+	}
+	if (err == 0 && in.pin[0] != '\0') {
+		err = implab_pin_set(in.pin); /* the session ends: the page logs in again with the new PIN */
+	} else if (err == 0 && pin_remove) {
+		err = implab_pin_remove();
+	}
+	if (err == 0 && mode_changed) {
+		err = implab_config_set_wifi_mode(mode);
+	}
+	bool login = err == 0 && in.pin[0] != '\0' && !implab_setup_active();
+
+	memset(&in, 0, sizeof(in));
+	if (mode_changed || (network_changed && mode == IMPLAB_WIFI_MODE_CLIENT) ||
+	    (ap_changed && mode == IMPLAB_WIFI_MODE_AP)) {
+		implab_wifi_apply(); /* in the Wi-Fi thread: the answer goes out first */
+	}
+	if (err != 0) {
+		saved(rsp, err);
+		return 0;
+	}
+	form_clear();
+	reply(rsp, HTTP_200_OK, login ? "{\"saved\":true,\"login\":true}" : "{\"saved\":true,\"login\":false}");
+	return 0;
+}
+
 static int settings_handler(struct http_client_ctx *client, enum http_transaction_status status,
 			    const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
 {
@@ -506,7 +675,10 @@ static int settings_handler(struct http_client_ctx *client, enum http_transactio
 	size_t len = 0;
 
 	ARG_UNUSED(user_data);
-	if (status != HTTP_SERVER_REQUEST_DATA_FINAL || refused(access_of(client, rq), rsp)) {
+	if (client->method == HTTP_POST) {
+		return save_settings(client, status, rq, rsp);
+	}
+	if (status != HTTP_SERVER_REQUEST_DATA_FINAL || refused(settings_access(client, rq), rsp)) {
 		return 0;
 	}
 	enum implab_wifi_mode mode = implab_config_wifi_mode();
@@ -538,144 +710,19 @@ static int settings_handler(struct http_client_ctx *client, enum http_transactio
 	return 0;
 }
 
-static int wifi_handler(struct http_client_ctx *client, enum http_transaction_status status,
-			const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
-{
-	char mode[8];
-	char pw[IMPLAB_WIFI_PASSWORD_MAX + 1];
-
-	ARG_UNUSED(user_data);
-	if (!form_ready(client, status, rq, rsp)) {
-		return 0;
-	}
-	field("mode", mode, sizeof(mode));
-	bool ap_password = implab_config_ap_password(pw, sizeof(pw));
-
-	memset(pw, 0, sizeof(pw));
-	if (strcmp(mode, "ap") == 0 && IS_ENABLED(CONFIG_IMPLAB_WIFI_AP) && !ap_password) {
-		/* Without one the nexus would make a random password, which only a screen could show. */
-		form_clear();
-		reply(rsp, HTTP_400_BAD_REQUEST, "{\"error\":\"ap_password\"}");
-		return 0;
-	}
-	int err = -EINVAL;
-
-	if (strcmp(mode, "off") == 0) {
-		err = implab_config_set_wifi_mode(IMPLAB_WIFI_MODE_OFF);
-	} else if (strcmp(mode, "client") == 0) {
-		err = implab_config_set_wifi_mode(IMPLAB_WIFI_MODE_CLIENT);
-	} else if (strcmp(mode, "ap") == 0 && IS_ENABLED(CONFIG_IMPLAB_WIFI_AP)) {
-		err = implab_config_set_wifi_mode(IMPLAB_WIFI_MODE_AP);
-	}
-	if (err != -EINVAL) {
-		implab_wifi_apply(); /* in the Wi-Fi thread: the answer goes out first */
-	}
-	saved(rsp, err);
-	return 0;
-}
-
-static int network_handler(struct http_client_ctx *client, enum http_transaction_status status,
-			   const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
-{
-	char ssid[IMPLAB_WIFI_SSID_MAX + 2];
-	char pw[IMPLAB_WIFI_PASSWORD_MAX + 2];
-
-	ARG_UNUSED(user_data);
-	if (!form_ready(client, status, rq, rsp)) {
-		return 0;
-	}
-	int err = -EINVAL;
-
-	if (field("ssid", ssid, sizeof(ssid)) && field("password", pw, sizeof(pw))) {
-		/* Typed by hand, so its kind is not known: with a password WPA2 (mixed WPA2/WPA3 networks too). */
-		err = implab_config_set_wifi_network(ssid, pw[0] == '\0' ? WIFI_SECURITY_TYPE_NONE : WIFI_SECURITY_TYPE_PSK,
-						     pw);
-	}
-	memset(pw, 0, sizeof(pw));
-	if (err != -EINVAL) {
-		implab_wifi_apply();
-	}
-	saved(rsp, err);
-	return 0;
-}
-
-static int forget_handler(struct http_client_ctx *client, enum http_transaction_status status,
-			  const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
+static int setup_end_handler(struct http_client_ctx *client, enum http_transaction_status status,
+			     const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
 {
 	ARG_UNUSED(user_data);
 	if (!form_ready(client, status, rq, rsp)) {
 		return 0;
 	}
-	int err = implab_config_forget_wifi_network();
-
-	implab_wifi_apply(); /* disconnects: no network to connect to */
-	saved(rsp, err);
-	return 0;
-}
-
-static int ap_password_handler(struct http_client_ctx *client, enum http_transaction_status status,
-			       const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
-{
-	char pw[IMPLAB_WIFI_PASSWORD_MAX + 2];
-
-	ARG_UNUSED(user_data);
-	if (!form_ready(client, status, rq, rsp)) {
-		return 0;
+	form_clear();
+	if (implab_setup_end() == 0) {
+		reply(rsp, HTTP_200_OK, "{\"saved\":true}"); /* the saved Wi-Fi starts now: the open network goes */
+	} else {
+		reply(rsp, HTTP_404_NOT_FOUND, "{\"error\":\"not_setup\"}");
 	}
-	if (!IS_ENABLED(CONFIG_IMPLAB_WIFI_AP)) {
-		form_clear();
-		reply(rsp, HTTP_404_NOT_FOUND, "{\"error\":\"not_supported\"}");
-		return 0;
-	}
-	int err = -EINVAL;
-
-	if (field("password", pw, sizeof(pw))) {
-		err = implab_config_set_ap_password(pw); /* 8 to 63 characters, else -EINVAL */
-	}
-	memset(pw, 0, sizeof(pw));
-	if (err == 0 && implab_config_wifi_mode() == IMPLAB_WIFI_MODE_AP) {
-		implab_wifi_apply(); /* the network starts again with it: the devices joined have to join again */
-	}
-	saved(rsp, err);
-	return 0;
-}
-
-static int pin_handler(struct http_client_ctx *client, enum http_transaction_status status,
-		       const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
-{
-	char pin[IMPLAB_PIN_MAX + 2];
-
-	ARG_UNUSED(user_data);
-	if (!form_ready(client, status, rq, rsp)) {
-		return 0;
-	}
-	int err = -EINVAL;
-
-	if (field("pin", pin, sizeof(pin)) && implab_pin_is_valid(pin)) {
-		err = implab_pin_set(pin); /* the session ends: the page logs in again with the new PIN */
-	}
-	memset(pin, 0, sizeof(pin));
-	saved(rsp, err);
-	return 0;
-}
-
-static int pin_remove_handler(struct http_client_ctx *client, enum http_transaction_status status,
-			      const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
-{
-	char confirm[8];
-
-	ARG_UNUSED(user_data);
-	if (!form_ready(client, status, rq, rsp)) {
-		return 0;
-	}
-	field("confirm", confirm, sizeof(confirm));
-	if (strcmp(confirm, "yes") != 0) {
-		/* Without a PIN anyone in the network may use the page: only on a clear yes. */
-		form_clear();
-		reply(rsp, HTTP_400_BAD_REQUEST, "{\"error\":\"confirm\"}");
-		return 0;
-	}
-	saved(rsp, implab_pin_remove());
 	return 0;
 }
 
@@ -693,10 +740,5 @@ API(login, "/local/v1/login", BIT(HTTP_POST), "application/json", login_handler)
 API(logout, "/local/v1/logout", BIT(HTTP_POST), "application/json", logout_handler);
 API(files, "/local/v1/files", BIT(HTTP_GET), "application/json", files_handler);
 API(file, "/local/v1/file", BIT(HTTP_GET), NULL, file_handler);
-API(settings, "/local/v1/settings", BIT(HTTP_GET), "application/json", settings_handler);
-API(wifi, "/local/v1/wifi", BIT(HTTP_POST), "application/json", wifi_handler);
-API(network, "/local/v1/wifi/network", BIT(HTTP_POST), "application/json", network_handler);
-API(forget, "/local/v1/wifi/forget", BIT(HTTP_POST), "application/json", forget_handler);
-API(ap_password, "/local/v1/wifi/ap-password", BIT(HTTP_POST), "application/json", ap_password_handler);
-API(pin, "/local/v1/pin", BIT(HTTP_POST), "application/json", pin_handler);
-API(pin_remove, "/local/v1/pin/remove", BIT(HTTP_POST), "application/json", pin_remove_handler);
+API(settings, "/local/v1/settings", BIT(HTTP_GET) | BIT(HTTP_POST), "application/json", settings_handler);
+API(setup_end, "/local/v1/setup/end", BIT(HTTP_POST), "application/json", setup_end_handler);

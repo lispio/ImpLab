@@ -87,6 +87,8 @@ enum implab_event_code {
 	IMPLAB_EVENT_NODE_EVENT,      /**< an event a node sent (its code in the code column); detail: node, by the code */
 	IMPLAB_EVENT_NODE_EVENT_CLEARED, /**< the end of a node's state (the same code as its beginning) */
 	IMPLAB_EVENT_CARD_FAILED,     /**< the card is there but cannot be written (E4101); detail: size_mb */
+	IMPLAB_EVENT_SETUP_STARTED,   /**< the setup mode began (include/implab/setup.h); detail: by */
+	IMPLAB_EVENT_SETUP_ENDED,     /**< the setup mode ended; detail: reason (saved, timeout) */
 	IMPLAB_EVENT_COUNT,
 };
 

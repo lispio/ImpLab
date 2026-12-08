@@ -29,26 +29,37 @@ The answers are in JSON.
 | Endpoint | Description |
 |---|---|
 | `GET /` | local web page |
-| `GET /local/v1/session` | `{"access":"open"\|"ok"\|"login"\|"busy"}`, the firmware version only after the login |
+| `GET /local/v1/session` | `{"access":"open"\|"ok"\|"login"\|"busy"\|"setup"}`, the firmware version only after the login; in the setup mode also `setup_s`, the seconds left |
 | `POST /local/v1/login` (`pin=…`) | 200 and the cookie; 401 wrong PIN; 429 wait (`wait_s`); 409 in use |
 | `POST /local/v1/logout` | ends the session |
 | `GET /local/v1/files[?dir=DATA/2026]` | the file list (JSON): `[{"path":…,"size":…}, {"path":"DATA/2026","dir":true}]` |
 | `GET /local/v1/file?path=…` | download of a file of the list |
 | `GET /local/v1/settings` | `{"wifi":"off"\|"client"\|"ap","network":…\|null,"ap":…,"ap_name":"implab-xxxx","ap_password":…,"pin":…,"screen":…}`: the Wi-Fi mode, the name of the network to join, whether this firmware has the own network, its name, whether its password and a PIN are set, whether Imp Nexus has a screen; never a password |
-| `POST /local/v1/wifi` (`mode=off\|client\|ap`) | the Wi-Fi mode; `ap` only once the own network's password is set (400 `ap_password`) |
-| `POST /local/v1/wifi/network` (`ssid=…&password=…`) | the network to join, typed by hand: no password for an open network, otherwise WPA2 (mixed WPA2/WPA3 networks too; WPA3 only cannot be set this way) |
-| `POST /local/v1/wifi/forget` | forgets the network to join |
-| `POST /local/v1/wifi/ap-password` (`password=…`) | the own network's password, 8–63 characters, typed by the user |
-| `POST /local/v1/pin` (`pin=…`) | sets or changes the PIN (4–8 digits); the session ends |
-| `POST /local/v1/pin/remove` (`confirm=yes`) | removes the PIN, only with `confirm=yes` |
+| `POST /local/v1/settings` | the whole form at once (the fields below); `{"saved":true,"login":…}`, `login` true when the PIN changed and a login is needed; one field not valid: nothing is saved, 400 `{"error":"invalid","field":…}` |
+| `POST /local/v1/setup/end` | *Finish*: the setup mode ends, Wi-Fi as saved; 404 `not_setup` outside it |
 
 - The settings and the files need the session: 401 without one, 409 while another device has it. Without a PIN
   the page is open and needs none.
+- In the setup mode (Imp Nexus without a screen, BOOT 5 s, [first setup](devices.en.md#first-setup)) the settings
+  need no session, and the files get 403 `{"error":"setup"}`.
 - **Every `POST` of the settings must carry the header `X-Implab: 1`** (403 without it). A page of another site
   cannot add it without asking Imp Nexus first (CORS), which Imp Nexus never allows. So such a page cannot change the
   settings through the browser of someone in Imp Nexus's network, also when there is no PIN.
-- A save answers `{"saved":true}`, a value that is not valid 400 (`{"error":"invalid"}`), a save that failed 500
-  (`{"error":"not_saved"}`).
+- The fields of `POST /local/v1/settings` (an `application/x-www-form-urlencoded` form):
+
+  | Field | Meaning |
+  |---|---|
+  | `mode` | required: `off`, `client` or `ap` (`ap` only with the own network in the firmware and its password); `client` needs a network (saved or given) |
+  | `ssid`, `password` | a new network to join, typed by hand: no password for an open network, otherwise WPA2 (mixed WPA2/WPA3 networks too; WPA3 only cannot be set this way); empty: the saved network stays |
+  | `forget=yes` | forgets the network to join (not together with `ssid`) |
+  | `ap_password` | a new password of the own network, 8–63 characters, typed by the user; empty: the one set stays |
+  | `pin` | a new PIN (4–8 digits); the session ends |
+  | `pin_remove=yes` | removes the PIN (not together with `pin`) |
+
+- Every field is checked first, then saved in this order: the network, the own network's password, the PIN, the
+  mode. Wi-Fi starts again once, after the answer, and only if what it uses changed (the mode, the network in the
+  mode `client`, the password in the mode `ap`). A flash write that failed gives 500 (`{"error":"not_saved"}`);
+  what was saved before stays.
 - Passwords are only written, never sent back. The own network's password is typed by the user: the page has no
   random one, because only a screen could show it.
 - The settings are saved by the same functions as on the screen, so the events are the same

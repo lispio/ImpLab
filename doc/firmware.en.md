@@ -74,6 +74,7 @@ lib/                         # logic (each directory = a module with tests in te
 ├── config/                  # settings in flash, PIN
 ├── wifi/                    # Wi-Fi connection, DHCP, SNTP
 ├── web/                     # local page: HTTPS server, own key and certificate
+├── setup/                   # without a screen: the setup mode (BOOT 5 s), the status LED
 ├── events/                  # events and the log in RAM, log backend, node history periods
 ├── seclog/                  # security log in flash
 ├── reset/                   # reset cause as one of a few reasons, codes E4501-E4503 and E2501-E2503
@@ -176,7 +177,7 @@ it too, so every entry of the **Build** list names it, also when empty.
 | `boards/native_sim_native_64.conf` | board (PC) | a larger LVGL pool for the UI preview on the PC (64-bit pointers) |
 | `boards/<board>.overlay` | devicetree | pins of the screen, touch, card and the Imp Lab aliases ([hardware](hardware.en.md#imp-nexus)) |
 | `web.conf` | add-on | the local HTTPS page and the own network: TLS (versions, ciphers), HTTP server, the name `implab-xxxx.local` (mDNS), more network buffers, larger stacks ([add-ons](#firmware-add-ons)) |
-| `headless.conf` | add-on, with `web.conf` and `headless.overlay` | Imp Nexus without a screen: no display, touch, LVGL and screens (`ui/`), the page always on ([add-ons](#firmware-add-ons)) |
+| `headless.conf` | add-on, with `web.conf` and `headless.overlay` | Imp Nexus without a screen: no display, touch, LVGL and screens (`ui/`), the page always on, the setup mode (BOOT 5 s) ([add-ons](#firmware-add-ons)) |
 | `headless.overlay` | devicetree add-on | without the display module: the card reader alone on SPI (CS D7), the AHT10 on I2C ([hardware](hardware.en.md#imp-nexus-without-a-screen)) |
 | `budget.conf` | build only, never flashed | with `web.conf` adds the server's TLS client, DNS, SNTP and full BLE, so the build report shows the RAM and flash of the full Imp Nexus (`CONFIG_IMPLAB_BUDGET_PROBE`, [memory budget](#tests-and-analysis)) |
 | `stacks.conf` | measurement | every 10 min the stack use of every thread in the log; larger log buffers |
@@ -233,7 +234,9 @@ add-ons `web.conf` and `headless.conf` and the devicetree `headless.overlay`. `h
 touch, LVGL and the screens (`CONFIG_IMPLAB_UI`); `main.c` then starts the card without pausing the screen (the card
 is alone on its bus). Everything else is the same as in Imp Nexus with the page, but the page is always on
 (`CONFIG_IMPLAB_WEB_ALWAYS_ON`): without a screen there is no switch, and the page is the only way to the settings.
-The LVGL lines of `prj.conf` have no
+The setup mode leads to it (`CONFIG_IMPLAB_SETUP`, [`lib/setup`](../lib/setup/)): BOOT held for 5 s opens an open
+network and the settings without a login ([first setup](devices.en.md#first-setup)); this module also drives the
+LED. The LVGL lines of `prj.conf` have no
 effect there: Kconfig warns that they were assigned but got `n`, which is expected and does not stop the build.
 
 ```

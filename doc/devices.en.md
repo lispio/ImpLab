@@ -27,7 +27,9 @@ of [boards](hardware.en.md#boards); building: [firmware](firmware.en.md#firmware
 | A node's warnings on the page (*Warnings* in the node's view) | with `web.conf` (and on the screen) | ✓ |
 | The order of the nodes on the page (*◀ Earlier*, *Later ▶* in the node's view) | with `web.conf` (and on the screen) | ✓ |
 | The *Warnings* list on the page (*⚠ n* in the header) and *⚠ Set time* | with `web.conf` (and on the screen) | ✓ |
-| Only on the screen so far: the charts and the node history, a network chosen from a scan, *New certificate* | on the screen | not yet: only on the screen, which is not there |
+| A node's history on the page (*History* in the node's view, [node history](#node-history)) | with `web.conf` (and on the screen) | ✓ |
+| A node's charts on the page (*Chart* in the node's view, [charts](#charts)) | with `web.conf` (and on the screen) | ✓ |
+| Only on the screen so far: a network chosen from a scan, *New certificate* | on the screen | not yet: only on the screen, which is not there |
 | First setup | on the screen | the setup mode: BOOT 5 s ([first setup](#first-setup)) |
 | Forgotten PIN | only `west flash --erase` (removes all settings) | the setup mode |
 | The page's certificate fingerprint | on the screen and in the log | in the log |
@@ -183,6 +185,10 @@ Measurements and tests on several XIAO ESP32-C6 boards:
   a computer.
 - The card is read in the card thread while the screen keeps running (*Reading the card...*). Without a card
   the screen shows *No card*, without the time set *Set the time first*.
+- On the local page *Chart* in the node's view shows the same chart: the same quantities, ranges, points, min, avg
+  and max (`GET /local/v1/node/chart`). Imp Nexus reads the card as for the screen and sends the points; the browser
+  draws them (the screen's default colours), so Imp Nexus needs no image buffer. 1 h is read again every minute,
+  24 h and 7 d when asked.
 
 #### Node history
 
@@ -203,6 +209,8 @@ Measurements and tests on several XIAO ESP32-C6 boards:
   - *another error*: another error replaced this one.
 - Without a card the screen says that the history is on the card. RAM keeps only the last warning and the last
   error of the node.
+- On the local page *History* in the node's view shows the same: the same filters, texts and 4 periods per page,
+  *◀ Older* and *Newest ▶* (`GET /local/v1/node/history`). It is read when asked, not every 2 s: the card is slow.
 
 #### Date and time
 
@@ -1143,7 +1151,7 @@ code, e.g. `joining failed: E3201 node firmware not supported, update the node (
 - The begin and end of a warning go to `EVENTS.CSV` (`warning E1401 node=1 q=temperature limit=max value=25.31`,
   `warning_cleared …`). In RAM Imp Nexus keeps only the last warning and the last error that ended for each node; the
   whole history is shown by `scripts/check-card.py <card> --node-history`.
-- The history of a node's warnings and errors is shown by the [node history](#node-history) on the screen, and on
+- The history of a node's warnings and errors is shown by the [node history](#node-history) on the screen and on the local page, and on
   a computer by `scripts/check-card.py <card> --node-history`.
 - Warnings **only inform**: they start nothing and end by themselves when the condition is gone (no
   acknowledging).

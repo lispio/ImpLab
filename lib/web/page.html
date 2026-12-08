@@ -8,7 +8,7 @@
   network, the PIN, the name and the time, saved at once); in the setup mode (BOOT held 5 s) only the form, without a login, and Finish. Names from the card
   and network names are always set as text (textContent), never as HTML. Every change of a setting carries the header X-Implab (lib/web/api.c).
   Home, a node, Add node, Warnings and Settings (what is set and the logs) are read again every 2 s, and the warnings in the
-  header with them, but only while the browser shows the page: a hidden tab asks nothing, so the session can end by itself.
+  header with them (a node's History only when asked, its Chart of 1 h every minute: the card is slow), but only while the browser shows the page: a hidden tab asks nothing, so the session can end by itself.
 -->
 <html lang="en">
 <head>
@@ -64,6 +64,8 @@ tr.go{cursor:pointer}
 .tile.grey{color:#888;background:#eee}
 .pre,td.pre{white-space:pre-line}
 .err{color:#c62828}
+/* A node's chart, drawn here from its points (GET /local/v1/node/chart). */
+#chartsvg{width:100%;height:auto;border:1px solid #ddd;background:#fff}
 .orangetext{color:#e65100}
 </style>
 </head>
@@ -221,6 +223,33 @@ opens Settings.</p>
 <p id="nowarn" class="small" hidden>Nothing needs attention.</p>
 </fieldset>
 </div>
+<div id="chart" hidden>
+<fieldset><legend id="chartname"></legend>
+<div class="head"><button id="chartback" type="button">◀ Node</button></div>
+<div id="chartqs" class="buttons"></div>
+<div class="buttons"><button type="button" class="range" data-range="1h">1 h</button>
+<button type="button" class="range" data-range="24h">24 h</button>
+<button type="button" class="range" data-range="7d">7 d</button></div>
+<p class="small">An overview from the card: 1 h of 1 min points, 24 h of 15 min, 7 d of 1 h; the average, min and
+max lighter, the thresholds orange, a gap where there is no data. Exact values: the data files.</p>
+<p id="chartstate"></p>
+<svg id="chartsvg" viewBox="0 0 600 240" role="img"></svg>
+<p id="chartinfo" class="pre"></p>
+</fieldset>
+</div>
+<div id="history" hidden>
+<fieldset><legend id="histname"></legend>
+<div class="head"><button id="histback" type="button">◀ Node</button></div>
+<div class="buttons"><button type="button" class="kind" data-kind="all">All</button>
+<button type="button" class="kind" data-kind="warnings">Warnings</button>
+<button type="button" class="kind" data-kind="errors">Errors</button></div>
+<p class="small">From the card (EVENTS.CSV), newest first. Warnings: warnings and no data; Errors: sensor errors.</p>
+<p id="histstate"></p>
+<table id="histlist"></table>
+<div class="buttons"><button id="histolder" type="button">◀ Older</button>
+<button id="histnewest" type="button">Newest ▶</button></div>
+</fieldset>
+</div>
 <div id="join" hidden>
 <fieldset><legend>Add node</legend>
 <p class="small">A node without a key asks to join by itself (its LED blinks); a joined one after BOOT held for 5 s on
@@ -233,7 +262,8 @@ it. Its node_uuid is in the node's log at its start: it tells which node it is (
 </div>
 <div id="node" hidden>
 <fieldset><legend id="nodename"></legend>
-<div class="head"><button id="earlier" type="button">◀ Earlier</button><button id="later" type="button">Later ▶</button>
+<div class="head"><button id="chartbtn" type="button">Chart</button><button id="histbtn" type="button">History</button>
+<button id="earlier" type="button">◀ Earlier</button><button id="later" type="button">Later ▶</button>
 <button id="rename" type="button">Rename</button><button id="forget" type="button">Forget</button></div>
 <div id="renamebox" hidden>
 <div class="f"><label for="newname">Name</label><input id="newname" maxlength="20" autocomplete="off"></div>
@@ -348,6 +378,8 @@ function show(view) {
 	$("node").hidden = view !== "node";
 	$("join").hidden = view !== "join";
 	$("warnings").hidden = view !== "warnings";
+	$("history").hidden = view !== "history";
+	$("chart").hidden = view !== "chart";
 	$("nav").hidden = setup || view === "";
 	$("nav").textContent = view === "home" ? "Settings" : "Home";
 }
@@ -776,6 +808,7 @@ async function node(id) {
 		forgetting = 0;
 	}
 	lastNode = n;
+	$("chartbtn").hidden = !n.quantities.some(q => q.chart);
 	settingsNow(n);
 	shownNode = id;
 	shownActive = n.active;
@@ -1068,6 +1101,216 @@ async function move(dir) {
 		"Not saved (" + r.status + ").");
 	node(shownNode);
 }
+/*
+ * The node's history from the card (GET /local/v1/node/history), as its History screen: 4 periods a page, newest
+ * first; Older goes on from the last page, Newest starts again. Read when asked, not every 2 s (the card is slow).
+ */
+let historyKind = "all";
+
+async function history(older) {
+	for (const b of document.querySelectorAll("button.kind")) {
+		b.className = b.dataset.kind === historyKind ? "kind on" : "kind";
+	}
+	$("histstate").textContent = "Reading the card...";
+	$("histolder").disabled = true;
+	$("histnewest").disabled = true;
+	const r = await api("/local/v1/node/history?id=" + shownNode + "&kind=" + historyKind + (older ? "&older=yes" : ""));
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	if (r.status === 404) {
+		shownNode = 0; /* forgotten meanwhile */
+		show("home");
+		return home();
+	}
+	const t = $("histlist");
+	t.replaceChildren();
+	if (r.status === 503) {
+		$("histstate").textContent = "No card: the history is on the SD card.";
+		return;
+	}
+	if (r.status !== 200 || !r.json) {
+		$("histstate").textContent = "⚠ The card could not be read (" + r.status + ").";
+		return;
+	}
+	const j = r.json;
+	$("histstate").textContent = j.periods.length ? "" : j.newest ? "Nothing in the history." : "Nothing older.";
+	for (const p of j.periods) {
+		const c = t.insertRow().insertCell();
+		line(c, p.what, p.type === "error" ? "err" : "");
+		line(c, p.when, "small");
+	}
+	$("histolder").disabled = !j.older;
+	$("histnewest").disabled = j.newest;
+}
+
+$("histbtn").onclick = () => {
+	message("");
+	$("histname").textContent = $("newname").dataset.name + ": history";
+	show("history");
+	history(false);
+};
+$("histback").onclick = () => node(shownNode);
+$("histolder").onclick = () => history(true);
+$("histnewest").onclick = () => history(false);
+for (const b of document.querySelectorAll("button.kind")) {
+	b.onclick = () => { historyKind = b.dataset.kind; history(false); };
+}
+
+/*
+ * The node's chart (GET /local/v1/node/chart), as its Chart screen: a quantity, 1 h (read again every minute), 24 h
+ * or 7 d; Imp Nexus reads the card, the page draws the points. The colours are the screen's defaults.
+ */
+const chartColors = {temperature: "#e53935", relative_humidity: "#1e88e5", mcu_temperature: "#8e24aa",
+	pressure: "#43a047"};
+let chartNode = 0; /* the node the choice is kept for */
+let chartQ = -1;
+let chartRange = "1h";
+let chartAt = 0;
+
+function svg(name, attrs) {
+	const e = document.createElementNS("http://www.w3.org/2000/svg", name);
+	for (const k in attrs) {
+		e.setAttribute(k, attrs[k]);
+	}
+	$("chartsvg").append(e);
+	return e;
+}
+
+/* "11-27 12:31" of a local time given as "2026-11-27T11:31:00" (read as UTC, so the browser's zone does not count). */
+function chartTime(ms) {
+	return new Date(ms).toISOString().slice(5, 16).replace("T", " ");
+}
+
+function draw(j) {
+	const W = 600, H = 240, d = j.decimals;
+	const num = v => (v / 10 ** d).toFixed(d);
+	const color = chartColors[j.quantity] || "#00897b";
+	$("chartsvg").replaceChildren();
+	/* The scale, as on the screen: the data and the thresholds that are on, with a tenth of room. */
+	const ends = [];
+	for (const v of j.values) {
+		if (v) {
+			ends.push(v[1], v[2]);
+		}
+	}
+	for (const t of [j.above, j.below]) {
+		if (t !== null) {
+			ends.push(t);
+		}
+	}
+	const start = Date.parse(j.start + "Z");
+	const a = chartTime(start), b = chartTime(start + j.points * j.step_s * 1000);
+	const when = a + " - " + (a.slice(0, 5) === b.slice(0, 5) ? b.slice(6) : b);
+	$("chartinfo").textContent = when + "\n" + (j.min === null ? "No data in this time" :
+		"min " + num(j.min) + j.unit + "  avg " + num(j.avg) + j.unit + "  max " + num(j.max) + j.unit);
+	if (!ends.length) {
+		return;
+	}
+	let lo = Math.min(...ends), hi = Math.max(...ends);
+	const pad = Math.max(Math.floor((hi - lo) / 10), 1);
+	lo -= pad;
+	hi += pad;
+	const x = i => ((i + 0.5) * W / j.points).toFixed(1);
+	const y = v => (H - (v - lo) * H / (hi - lo)).toFixed(1);
+	for (let k = 1; k <= 3; k++) {
+		svg("line", {x1: 0, x2: W, y1: H * k / 4, y2: H * k / 4, stroke: "#eee"});
+	}
+	/* Each run of points without a gap: min to max lighter, the average on top; a point alone as a dot. */
+	for (let i = 0; i < j.points;) {
+		if (!j.values[i]) {
+			i++;
+			continue;
+		}
+		const run = [];
+		for (; i < j.points && j.values[i]; i++) {
+			run.push(i);
+		}
+		const up = run.map(k => x(k) + "," + y(j.values[k][2]));
+		const down = run.slice().reverse().map(k => x(k) + "," + y(j.values[k][1]));
+		if (run.length === 1) {
+			svg("circle", {cx: x(run[0]), cy: y(j.values[run[0]][0]), r: 3, fill: color});
+		} else {
+			svg("polygon", {points: up.concat(down).join(" "), fill: color, "fill-opacity": 0.25});
+			svg("polyline", {points: run.map(k => x(k) + "," + y(j.values[k][0])).join(" "), fill: "none",
+				stroke: color, "stroke-width": 2});
+		}
+	}
+	for (const t of [j.above, j.below]) {
+		if (t !== null) {
+			svg("line", {x1: 0, x2: W, y1: y(t), y2: y(t), stroke: "#fb8c00", "stroke-width": 1.5,
+				"stroke-dasharray": "6 4"});
+		}
+	}
+	svg("text", {x: 4, y: 14, "font-size": 12, fill: "#555"}).textContent = num(hi);
+	svg("text", {x: 4, y: H - 4, "font-size": 12, fill: "#555"}).textContent = num(lo);
+}
+
+async function chart() {
+	chartAt = Date.now();
+	for (const b of document.querySelectorAll("button.range")) {
+		b.className = b.dataset.range === chartRange ? "range on" : "range";
+	}
+	for (const b of $("chartqs").children) {
+		b.className = Number(b.dataset.q) === chartQ ? "on" : "";
+	}
+	const q = lastNode && lastNode.quantities[chartQ];
+	$("chartname").textContent = $("newname").dataset.name + (q ? ": " + q.name : "");
+	$("chartstate").textContent = "Reading the card...";
+	const r = await api("/local/v1/node/chart?id=" + shownNode + "&q=" + chartQ + "&range=" + chartRange);
+	const fail = text => {
+		$("chartstate").textContent = text;
+		$("chartsvg").replaceChildren();
+		$("chartinfo").textContent = "";
+	};
+	if (r.status === 409 && r.json && r.json.error === "time_not_set") {
+		return fail("Set the time first: Imp Nexus finds the data by the date.");
+	}
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	if (r.status === 404) {
+		shownNode = 0; /* forgotten meanwhile */
+		show("home");
+		return home();
+	}
+	if (r.status === 503) {
+		return fail("No card: the charts are on the SD card.");
+	}
+	if (r.status !== 200 || !r.json) {
+		return fail("⚠ The card could not be read (" + r.status + ").");
+	}
+	$("chartstate").textContent = "";
+	draw(r.json);
+}
+
+$("chartbtn").onclick = () => {
+	message("");
+	/* Another node: its first quantity with a chart, 1 h; the same node: the choice as it was. */
+	if (chartNode !== shownNode || !lastNode.quantities[chartQ] || !lastNode.quantities[chartQ].chart) {
+		chartNode = shownNode;
+		chartQ = lastNode.quantities.findIndex(q => q.chart);
+		chartRange = "1h";
+	}
+	$("chartqs").replaceChildren();
+	lastNode.quantities.forEach((q, i) => {
+		if (q.chart) {
+			const b = document.createElement("button");
+			b.type = "button";
+			b.dataset.q = i;
+			b.textContent = q.short;
+			b.onclick = () => { chartQ = i; chart(); };
+			$("chartqs").append(b);
+		}
+	});
+	show("chart");
+	chart();
+};
+$("chartback").onclick = () => node(shownNode);
+for (const b of document.querySelectorAll("button.range")) {
+	b.onclick = () => { chartRange = b.dataset.range; chart(); };
+}
+
 $("earlier").onclick = () => move(-1);
 $("later").onclick = () => move(1);
 
@@ -1207,6 +1450,8 @@ function refresh() {
 		nodes();
 	} else if (!$("join").hidden) {
 		join();
+	} else if (!$("chart").hidden && chartRange === "1h" && Date.now() - chartAt >= 60000) {
+		chart(); /* the newest minutes, as on the screen */
 	} else if (!$("node").hidden && shownNode) {
 		node(shownNode);
 	} else if (!$("sum").hidden) {

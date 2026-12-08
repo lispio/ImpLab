@@ -18,16 +18,12 @@
  */
 
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
 #include <zephyr/sys/util.h>
 
-#include <implab/errors.h>
 #include <implab/events.h>
 #include <implab/nodes.h>
 #include <implab/storage.h>
-#include <implab/value.h>
 
 #include "../ui_internal.h"
 
@@ -101,86 +97,15 @@ static void start_if_wanted(void)
 	}
 }
 
-/* "11-25 10:05:00" */
-static void when_text(const struct implab_datetime *t, char *buf, size_t size)
-{
-	snprintf(buf, size, "%02u-%02u %02u:%02u:%02u", t->month, t->day, t->hour, t->minute, t->second);
-}
-
-/* "7 min 30 s" */
-static void duration_text(int64_t s, char *buf, size_t size)
-{
-	if (s < 0) {
-		buf[0] = '\0';
-	} else if (s < 60) {
-		snprintf(buf, size, "%d s", (int)s);
-	} else if (s < 3600) {
-		snprintf(buf, size, "%d min %d s", (int)(s / 60), (int)(s % 60));
-	} else if (s < 86400) {
-		snprintf(buf, size, "%d h %d min", (int)(s / 3600), (int)(s % 3600 / 60));
-	} else {
-		snprintf(buf, size, "%d d %d h", (int)(s / 86400), (int)(s % 86400 / 3600));
-	}
-}
-
-/* The value of "name=" in an event detail. */
-static void field(const char *detail, const char *name, char *out, size_t size)
-{
-	char key[12];
-	const char *p;
-
-	snprintf(key, sizeof(key), "%s=", name);
-	p = strstr(detail, key);
-	out[0] = '\0';
-	if (p != NULL && (p == detail || p[-1] == ' ')) {
-		p += strlen(key);
-		snprintf(out, size, "%.*s", (int)strcspn(p, " "), p);
-	}
-}
-
-/* Two lines: what, then when ("... - still on", "... (5 min 0 s, nexus restarted)"). */
+/* Two lines: what, then when (the same texts as on the local page). */
 static void period_text(const struct implab_period *p, char *buf, size_t size)
 {
-	char a[24], b[24], d[24], what[128], v[24], q[24];
-	char name[IMPLAB_RECORD_NAME_MAX + 1];
+	char what[128];
+	char when[80];
 
-	switch (p->type) {
-	case IMPLAB_PERIOD_ERROR: {
-		/* The code of the event (its column; for older lines taken from "code=" in the detail). */
-		field(p->detail, "sensor", q, sizeof(q));
-		snprintf(what, sizeof(what), IMPLAB_CODE_FMT " %s (%s)", IMPLAB_CODE_ARG(p->result),
-			 implab_error_text(p->result), q);
-		break;
-	}
-	case IMPLAB_PERIOD_WARNING:
-		field(p->detail, "q", q, sizeof(q));
-		field(p->detail, "value", v, sizeof(v));
-		implab_quantity_name(q, name, sizeof(name));
-		snprintf(what, sizeof(what), "%s %s, value %s", name, strstr(p->detail, " max") != NULL ? "> max" : "< min",
-			 v);
-		break;
-	case IMPLAB_PERIOD_NO_DATA:
-		snprintf(what, sizeof(what), "No data");
-		break;
-	default:
-		snprintf(what, sizeof(what), "Offline");
-		break;
-	}
-	when_text(&p->begin, a, sizeof(a));
-	if (p->how == IMPLAB_PERIOD_STILL_ON) {
-		snprintf(buf, size, "%s\n  %s - still on", what, a);
-		return;
-	}
-	if (p->end.month == p->begin.month && p->end.day == p->begin.day) {
-		snprintf(b, sizeof(b), "%02u:%02u:%02u", p->end.hour, p->end.minute, p->end.second);
-	} else {
-		when_text(&p->end, b, sizeof(b));
-	}
-	duration_text(implab_datetime_seconds(&p->end) - implab_datetime_seconds(&p->begin), d, sizeof(d));
-	snprintf(buf, size, "%s\n  %s - %s (%s%s)", what, a, b, d,
-		 p->how == IMPLAB_PERIOD_RESTART	 ? ", Imp Nexus restarted"
-		 : p->how == IMPLAB_PERIOD_REPLACED ? ", another error"
-						    : "");
+	implab_period_what(p, what, sizeof(what));
+	implab_period_when(p, when, sizeof(when));
+	snprintf(buf, size, "%s\n  %s", what, when);
 }
 
 static void on_filter(lv_event_t *e)

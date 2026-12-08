@@ -153,6 +153,11 @@ void implab_quantity_name(const char *quantity, char *buf, size_t size)
 	}
 }
 
+bool implab_quantity_has_chart(const char *quantity)
+{
+	return strcmp(quantity, "uptime") != 0;
+}
+
 void implab_quantity_short(const char *quantity, char *buf, size_t size)
 {
 	static const char *const names[][2] = {

@@ -59,6 +59,13 @@ Result codes are given as codes (e.g. `E3103`), as in the [list of codes](doc/co
 - *Warnings* in the node's view on the local page, as *Node settings → Warnings* on the screen: *No data after*,
   *Offline* and the thresholds of each quantity, saved at once (`POST /local/v1/node/warnings`); it shows what is
   saved, *Edit* shows the fields; the longest delay is one constant for both (`IMPLAB_WARNING_DELAY_MAX`).
+- *History* in the node's view on the local page, as the node's *History* screen: the same filters, texts and pages
+  of 4 periods, read from the card when asked (`GET /local/v1/node/history`); the texts of a period are one place for
+  both (`implab_period_what()`, `implab_period_when()` in `lib/events`).
+- *Chart* in the node's view on the local page, as the node's *Chart* screen: the same quantities, 1 h, 24 h and 7 d,
+  min, avg and max (`GET /local/v1/node/chart`); Imp Nexus reads the card, the browser draws the points. Min, avg and
+  max and which quantities have a chart are one place for both (`implab_chart_stats()`,
+  `implab_quantity_has_chart()`).
 - The *Warnings* list on the local page, as on the screen: *⚠ n* in the header (red with an error) opens it, a row
   opens its node or *Settings*; *⚠ Set time* while the clock is not set (`GET /local/v1/warnings`, with the login, not
   in the setup mode). The list is one module for both (`lib/attention`, `implab_attention_*()`), so the screen no
@@ -72,6 +79,11 @@ Result codes are given as codes (e.g. `E3103`), as in the [list of codes](doc/co
 
 - Every Build entry and familiar variant also names `EXTRA_DTC_OVERLAY_FILE` (empty without an overlay;
   `overlay` in `familiar.toml`), and `scripts/check-variants.py` compares it too.
+
+### Fixed
+
+- The node's *History* screen showed a warning above the maximum as `< min` (`Temperature < min, value 25.31`): the
+  limit is now read from `limit=` of the event.
 
 ## v0.1.0 — 2026-12-06
 

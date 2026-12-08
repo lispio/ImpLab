@@ -23,6 +23,10 @@
  *   POST /local/v1/node/command (id, command=ping|set_interval, interval)  as in Node settings
  *   POST /local/v1/node/move (id, dir=-1|1)   one place earlier or later in the screen order
  *   POST /local/v1/node/warnings (id, no_data_n, offline, q<i>_above, _below, _hysteresis, _delay_s)   its warnings
+ *   GET  /local/v1/node/history?id=N[&kind=all|warnings|errors][&older=yes]   its history from the card, as on
+ *                                     its History screen: HISTORY_ROWS periods, newest first (older=yes: the next ones)
+ *   GET  /local/v1/node/chart?id=N&q=I[&range=1h|24h|7d]   a chart of its quantity I from the card, as on its
+ *                                     Chart screen: the points, drawn by the browser
  *   GET  /local/v1/warnings                what needs attention (the screen's Warnings) and whether the clock is set
  *   GET  /local/v1/join                    the join window of Add node: its state and the nodes asking to join
  *   POST /local/v1/join/open, /join/close, /join/accept (uuid=...)   Add node, as on the screen
@@ -37,7 +41,7 @@
  * parts is static. The PIN, the passwords and the token are never logged, and their buffers are cleared after use.
  *
  * In the setup mode (include/implab/setup.h: BOOT held, an open network) the settings need no session, the files,
- * Info, the logs, the nodes and the warnings are refused (403 {"error":"setup"}): someone at the device sets Wi-Fi, the PIN and the time, nothing else.
+ * Info, the logs, the nodes (their history and charts too) and the warnings are refused (403 {"error":"setup"}): someone at the device sets Wi-Fi, the PIN and the time, nothing else.
  */
 
 #include <errno.h>
@@ -1415,7 +1419,7 @@ static void node_state(size_t *len)
 
 /*
  * A part per quantity: as in the tile, with its sensor (and the sensor's type), its decimals, its warning rule
- * (limits as text with the decimals; null: not set) and its active warning.
+ * (limits as text with the decimals; null: not set), whether it has a chart and its active warning.
  */
 static void node_quantity(size_t *len, uint8_t q)
 {
@@ -1456,7 +1460,8 @@ static void node_quantity(size_t *len, uint8_t q)
 	implab_value_format(r->hysteresis, nq->decimals, v, sizeof(v));
 	out_add(len, ",\"hysteresis\":");
 	out_text(len, v);
-	out_fmt(len, ",\"delay_s\":%u,\"warning\":", r->delay_s);
+	out_fmt(len, ",\"delay_s\":%u,\"chart\":%s,\"warning\":", r->delay_s,
+		implab_quantity_has_chart(nq->name) ? "true" : "false");
 	for (size_t i = 0; i < warnings; i++) {
 		if (act[i].quantity == q) {
 			out_fmt(len, "{\"kind\":\"%s\",\"since\":", kind_name(act[i].kind));
@@ -2023,6 +2028,358 @@ static int warnings_handler(struct http_client_ctx *client, enum http_transactio
 	return 0;
 }
 
+#if defined(CONFIG_IMPLAB_NODES)
+#define HISTORY_ROWS 4 /* periods per page, as on the screen */
+
+static const char *const history_kinds[] = {"all", "warnings", "errors"};
+static const uint8_t history_masks[] = {IMPLAB_PERIODS_ALL, IMPLAB_PERIODS_WARNINGS, IMPLAB_PERIODS_ERRORS};
+static const char *const period_types[] = {"error", "warning", "no_data", "offline"};
+
+/*
+ * The reading of GET /local/v1/node/history: kept between the pages (one session at a time), so the periods that
+ * go on over a page's edge keep their end, as on the screen (ui/screens/node_history.c). About 1.8 KB.
+ */
+static struct {
+	struct implab_period_reader reader;
+	struct implab_period page[HISTORY_ROWS];
+	struct implab_storage_read req;
+	uint16_t node_id; /* 0: nothing read yet */
+	uint8_t kind;
+	int n;
+} history;
+
+static bool history_line(const char *line, void *user)
+{
+	struct implab_event_rec ev;
+
+	ARG_UNUSED(user);
+	if (implab_event_parse(line, &ev) == 0 && implab_period_feed(&history.reader, &ev, &history.page[history.n])) {
+		history.n++;
+	}
+	return history.n < HISTORY_ROWS;
+}
+
+/* In the SD card thread (implab_storage_job()): the next page of EVENTS.CSV, newest first. */
+static int history_job(const char *mount, void *arg)
+{
+	ARG_UNUSED(arg);
+	implab_storage_read_run(&history.req, mount);
+	return 0;
+}
+
+/* {"type":"warning","code":"E1401","what":"Temperature > max, value 25.31","when":"11-25 10:05:00 - ...","still_on":false} */
+static void out_period(size_t *len, const struct implab_period *p)
+{
+	char text[128];
+
+	out_fmt(len, "{\"type\":\"%s\",\"code\":\"" IMPLAB_CODE_FMT "\",\"what\":",
+		p->type < ARRAY_SIZE(period_types) ? period_types[p->type] : "error", IMPLAB_CODE_ARG(p->result));
+	implab_period_what(p, text, sizeof(text));
+	out_text(len, text);
+	out_add(len, ",\"when\":");
+	implab_period_when(p, text, sizeof(text));
+	out_text(len, text);
+	out_fmt(len, ",\"still_on\":%s}", p->how == IMPLAB_PERIOD_STILL_ON ? "true" : "false");
+}
+#endif
+
+/*
+ * GET /local/v1/node/history?id=N[&kind=all|warnings|errors][&older=yes]: a page of the node's history from the card
+ * (IMPLAB/EVENTS.CSV), as its History screen: {"node_id":N,"kind":"all","newest":true,"older":true,"periods":[...]};
+ * newest: the page starts at the newest; older: there may be older periods (older=yes reads them, after the last
+ * page of the same node and kind, else from the newest). 503 no_card. One period per part of the answer.
+ */
+static int history_handler(struct http_client_ctx *client, enum http_transaction_status status,
+			   const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
+{
+	ARG_UNUSED(user_data);
+#if defined(CONFIG_IMPLAB_NODES)
+	static int next;
+	static bool started;
+	size_t len = 0;
+
+	if (status == HTTP_SERVER_TRANSACTION_COMPLETE || status == HTTP_SERVER_TRANSACTION_ABORTED) {
+		started = false;
+		return 0;
+	}
+	if (status != HTTP_SERVER_REQUEST_DATA_FINAL) {
+		return 0;
+	}
+	if (!started) {
+		char id[8];
+		char kind[12];
+		char older[4];
+		uint16_t n;
+		uint8_t k = 0;
+
+		if (files_refused(client, rq, rsp)) {
+			return 0;
+		}
+		param(rq->data, rq->data_len, "id", id, sizeof(id));
+		param(rq->data, rq->data_len, "kind", kind, sizeof(kind));
+		param(rq->data, rq->data_len, "older", older, sizeof(older));
+		if (!node_id_parse(id, &n)) {
+			not_valid(rsp, "id");
+			return 0;
+		}
+		while (kind[0] != '\0' && k < ARRAY_SIZE(history_kinds) && strcmp(kind, history_kinds[k]) != 0) {
+			k++;
+		}
+		if (k == ARRAY_SIZE(history_kinds)) {
+			not_valid(rsp, "kind");
+			return 0;
+		}
+		if (older[0] != '\0' && strcmp(older, "yes") != 0) {
+			not_valid(rsp, "older");
+			return 0;
+		}
+		if (implab_nodes_get(n, &shown) != 0) {
+			reply(rsp, HTTP_404_NOT_FOUND, "{\"error\":\"not_found\"}");
+			return 0;
+		}
+		memset(shown.key, 0, sizeof(shown.key)); /* never needed here */
+		/* Older: after the last page of the same node and kind, while there is more; else from the newest. */
+		bool more = older[0] != '\0' && history.node_id == n && history.kind == k && history.req.result >= 0 &&
+			    history.req.pos > 0;
+
+		if (!more) {
+			implab_period_reader_init(&history.reader, n, history_masks[k]);
+			history.req.pos = -1;
+			history.node_id = n;
+			history.kind = k;
+		}
+		history.n = 0;
+		history.req.path = "IMPLAB/EVENTS.CSV";
+		history.req.line = history_line;
+		history.req.user = NULL;
+		bool newest = history.req.pos < 0;
+		int err = implab_storage_job(history_job, NULL);
+
+		if (err == 0) {
+			err = history.req.result == -ENOENT ? 0 : MIN(history.req.result, 0); /* no file yet: nothing */
+		}
+		if (err != 0) {
+			history.node_id = 0; /* the next page starts again */
+			if (err == -ENODEV) {
+				reply(rsp, HTTP_503_SERVICE_UNAVAILABLE, "{\"error\":\"no_card\"}");
+			} else {
+				reply(rsp, HTTP_500_INTERNAL_SERVER_ERROR, "{\"error\":\"card\"}");
+			}
+			return 0;
+		}
+		bool has_older = history.req.result >= 0 && history.req.pos > 0 && history.n == HISTORY_ROWS;
+
+		out_fmt(&len, "{\"node_id\":%u,\"kind\":\"%s\",\"newest\":%s,\"older\":%s,\"periods\":[", n,
+			history_kinds[k], newest ? "true" : "false", has_older ? "true" : "false");
+		next = 0;
+		started = true;
+	}
+	if (next < history.n) {
+		out_add(&len, next > 0 ? "," : "");
+		out_period(&len, &history.page[next]);
+		next++;
+	}
+	bool done = next >= history.n;
+
+	if (done) {
+		out_add(&len, "]}");
+	}
+	rsp->status = HTTP_200_OK;
+	rsp->body = chunk;
+	rsp->body_len = len;
+	rsp->final_chunk = done;
+#else
+	if (status == HTTP_SERVER_REQUEST_DATA_FINAL && !files_refused(client, rq, rsp)) {
+		reply(rsp, HTTP_404_NOT_FOUND, "{\"error\":\"not_found\"}");
+	}
+#endif
+	return 0;
+}
+
+#if defined(CONFIG_IMPLAB_NODES)
+#define CHART_PART 20 /* points per part of the answer: at most about 38 B each */
+
+static const char *const chart_ranges[] = {"1h", "24h", "7d"};
+
+/* The chart of GET /local/v1/node/chart, filled in the SD card thread (one answer at a time): about 4.1 KB. */
+static struct implab_chart chart;
+
+/* In the SD card thread (implab_storage_job()): every file of the chart, newest first, as the Chart screen. */
+static int chart_job(const char *mount, void *arg)
+{
+	static struct implab_storage_read req;
+	char path[40];
+
+	ARG_UNUSED(arg);
+	while (!chart.done && implab_chart_next_file(&chart, path, sizeof(path))) {
+		req.path = path;
+		req.line = implab_chart_line;
+		req.user = &chart;
+		req.pos = -1;
+		implab_storage_read_run(&req, mount);
+		if (req.result == -ENOENT) {
+			implab_chart_missing(&chart); /* no data that day, or a day without summaries */
+		} else if (req.result < 0) {
+			return req.result;
+		}
+	}
+	return 0;
+}
+
+/* ,"name":2481 or ,"name":null */
+static void out_value(size_t *len, const char *name, bool on, int32_t value)
+{
+	if (on) {
+		out_fmt(len, ",\"%s\":%d", name, (int)value);
+	} else {
+		out_fmt(len, ",\"%s\":null", name);
+	}
+}
+
+/* The first part: what the chart is, its time, the thresholds and min, avg and max of the whole time. */
+static void chart_head(size_t *len, uint8_t q)
+{
+	const struct implab_node_quantity *nq = &shown.quantities[q];
+	struct implab_node_warnings cfg = {0};
+	struct implab_chart_stats st;
+	struct implab_datetime t;
+	char name[IMPLAB_RECORD_NAME_MAX + 1];
+
+	implab_nodes_warnings_get(shown.id, &cfg);
+	implab_chart_stats(&chart, &st);
+	implab_quantity_name(nq->name, name, sizeof(name));
+	implab_datetime_from_seconds(chart.local_s, &t);
+	out_fmt(len, "{\"node_id\":%u,\"quantity\":", shown.id);
+	out_text(len, nq->name);
+	out_add(len, ",\"name\":");
+	out_text(len, name);
+	out_add(len, ",\"unit\":");
+	out_text(len, implab_quantity_unit(nq->name));
+	out_fmt(len, ",\"decimals\":%u,\"range\":\"%s\",\"start\":\"%04u-%02u-%02uT%02u:%02u:%02u\",\"step_s\":%u,"
+		"\"points\":%u", chart.any ? chart.decimals : nq->decimals, chart_ranges[chart.range], t.year, t.month,
+		t.day, t.hour, t.minute, t.second, (unsigned int)chart.step_s, chart.points);
+	out_value(len, "above", cfg.rules[q].above_on, cfg.rules[q].above);
+	out_value(len, "below", cfg.rules[q].below_on, cfg.rules[q].below);
+	out_value(len, "min", st.count > 0, st.min);
+	out_value(len, "avg", st.count > 0, st.avg);
+	out_value(len, "max", st.count > 0, st.max);
+	out_add(len, ",\"values\":[");
+}
+#endif
+
+/*
+ * GET /local/v1/node/chart?id=N&q=I[&range=1h|24h|7d]: the chart of the node's quantity I (its place in the node's
+ * list) from the card, as its Chart screen (include/implab/storage.h: 1 h of 1 min points, 24 h of 15 min, 7 d of
+ * 1 h): {"node_id","quantity","name","unit","decimals","range","start","step_s","points","above","below","min","avg",
+ * "max","values":[[avg,min,max]|null,...]}. The numbers are whole, with the decimals, as in the files (2481 with 2:
+ * 24.81); start: the local time where point 0 begins; null: no data, a gap. The browser draws it. 400 for a quantity
+ * without a chart (the uptime), 409 time_not_set, 503 no_card. CHART_PART points per part of the answer.
+ */
+static int chart_handler(struct http_client_ctx *client, enum http_transaction_status status,
+			 const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
+{
+	ARG_UNUSED(user_data);
+#if defined(CONFIG_IMPLAB_NODES)
+	static uint16_t next;
+	static uint8_t q;
+	static bool started;
+	size_t len = 0;
+
+	if (status == HTTP_SERVER_TRANSACTION_COMPLETE || status == HTTP_SERVER_TRANSACTION_ABORTED) {
+		started = false;
+		return 0;
+	}
+	if (status != HTTP_SERVER_REQUEST_DATA_FINAL) {
+		return 0;
+	}
+	if (!started) {
+		char id[8];
+		char qt[4];
+		char range[6];
+		struct implab_datetime now;
+		uint16_t n;
+		uint8_t r = 0;
+
+		if (files_refused(client, rq, rsp)) {
+			return 0;
+		}
+		param(rq->data, rq->data_len, "id", id, sizeof(id));
+		param(rq->data, rq->data_len, "q", qt, sizeof(qt));
+		param(rq->data, rq->data_len, "range", range, sizeof(range));
+		if (!node_id_parse(id, &n)) {
+			not_valid(rsp, "id");
+			return 0;
+		}
+		while (range[0] != '\0' && r < ARRAY_SIZE(chart_ranges) && strcmp(range, chart_ranges[r]) != 0) {
+			r++;
+		}
+		if (r == ARRAY_SIZE(chart_ranges)) {
+			not_valid(rsp, "range");
+			return 0;
+		}
+		if (implab_nodes_get(n, &shown) != 0) {
+			reply(rsp, HTTP_404_NOT_FOUND, "{\"error\":\"not_found\"}");
+			return 0;
+		}
+		memset(shown.key, 0, sizeof(shown.key)); /* never needed here */
+		char *end;
+		unsigned long i = strtoul(qt, &end, 10);
+
+		if (qt[0] < '0' || qt[0] > '9' || *end != '\0' || i >= shown.count ||
+		    !implab_quantity_has_chart(shown.quantities[i].name)) {
+			not_valid(rsp, "q");
+			return 0;
+		}
+		if (!implab_clock_is_set() || implab_clock_get(&now) != 0 || !now.zoned) {
+			reply(rsp, HTTP_409_CONFLICT, "{\"error\":\"time_not_set\"}"); /* the screen: Set the time first */
+			return 0;
+		}
+		q = (uint8_t)i;
+		implab_chart_begin(&chart, n, shown.quantities[q].sensor_name, shown.quantities[q].name, r, &now);
+		int err = implab_storage_job(chart_job, NULL);
+
+		if (err == -ENODEV) {
+			reply(rsp, HTTP_503_SERVICE_UNAVAILABLE, "{\"error\":\"no_card\"}");
+			return 0;
+		}
+		if (err != 0) {
+			reply(rsp, HTTP_500_INTERNAL_SERVER_ERROR, "{\"error\":\"card\"}");
+			return 0;
+		}
+		chart_head(&len, q);
+		next = 0;
+		started = true;
+	} else {
+		uint16_t last = MIN((uint16_t)(next + CHART_PART), chart.points);
+
+		for (; next < last; next++) {
+			const struct implab_chart_point *p = &chart.p[next];
+
+			out_add(&len, next > 0 ? "," : "");
+			if (p->count == 0) {
+				out_add(&len, "null");
+			} else {
+				out_fmt(&len, "[%d,%d,%d]", (int)implab_chart_point_avg(p), (int)p->min, (int)p->max);
+			}
+		}
+	}
+	bool done = next >= chart.points;
+
+	if (done) {
+		out_add(&len, "]}");
+	}
+	rsp->status = HTTP_200_OK;
+	rsp->body = chunk;
+	rsp->body_len = len;
+	rsp->final_chunk = done;
+#else
+	if (status == HTTP_SERVER_REQUEST_DATA_FINAL && !files_refused(client, rq, rsp)) {
+		reply(rsp, HTTP_404_NOT_FOUND, "{\"error\":\"not_found\"}");
+	}
+#endif
+	return 0;
+}
+
 static int setup_end_handler(struct http_client_ctx *client, enum http_transaction_status status,
 			     const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
 {
@@ -2071,6 +2428,8 @@ API_DATA(node_warnings, "/local/v1/node/warnings", BIT(HTTP_POST), "application/
 	 (void *)(uintptr_t)NODE_WARNINGS);
 API_DATA(node_move, "/local/v1/node/move", BIT(HTTP_POST), "application/json", node_action_handler,
 	 (void *)(uintptr_t)NODE_MOVE);
+API(node_history, "/local/v1/node/history", BIT(HTTP_GET), "application/json", history_handler);
+API(node_chart, "/local/v1/node/chart", BIT(HTTP_GET), "application/json", chart_handler);
 API(warnings, "/local/v1/warnings", BIT(HTTP_GET), "application/json", warnings_handler);
 API(join, "/local/v1/join", BIT(HTTP_GET), "application/json", join_handler);
 API_DATA(join_open, "/local/v1/join/open", BIT(HTTP_POST), "application/json", join_action_handler,

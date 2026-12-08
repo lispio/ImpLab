@@ -60,6 +60,12 @@ ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście
 - *Warnings* w widoku węzła na stronie lokalnej, jak *Node settings → Warnings* na ekranie: *No data after*,
   *Offline* i progi każdej wielkości, zapis naraz (`POST /local/v1/node/warnings`); pokazuje to, co zapisane, *Edit*
   pokazuje pola; najdłuższe opóźnienie to jedna stała dla obu (`IMPLAB_WARNING_DELAY_MAX`).
+- *History* w widoku węzła na stronie lokalnej, jak ekran *History* węzła: te same filtry, teksty i strony po
+  4 okresy, czytane z karty na żądanie (`GET /local/v1/node/history`); teksty okresu są w jednym miejscu dla obu
+  (`implab_period_what()`, `implab_period_when()` w `lib/events`).
+- *Chart* w widoku węzła na stronie lokalnej, jak ekran *Chart* węzła: te same wielkości, 1 h, 24 h i 7 d, min, avg
+  i max (`GET /local/v1/node/chart`); Imp Nexus czyta kartę, przeglądarka rysuje punkty. Min, avg i max oraz to,
+  które wielkości mają wykres, są w jednym miejscu dla obu (`implab_chart_stats()`, `implab_quantity_has_chart()`).
 - Lista *Warnings* na stronie lokalnej, jak na ekranie: *⚠ n* w nagłówku (czerwone przy błędzie) ją otwiera, wiersz
   otwiera swój węzeł albo *Settings*; *⚠ Set time*, dopóki zegar nie jest ustawiony (`GET /local/v1/warnings`,
   z logowaniem, nie w trybie konfiguracji). Lista to jeden moduł dla obu (`lib/attention`, `implab_attention_*()`), więc
@@ -73,6 +79,11 @@ ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście
 
 - Każda pozycja Build i wariant familiar podaje też `EXTRA_DTC_OVERLAY_FILE` (pusty bez overlay; `overlay`
   w `familiar.toml`), a `scripts/check-variants.py` porównuje i jego.
+
+### Poprawione
+
+- Ekran *History* węzła pokazywał ostrzeżenie powyżej maksimum jako `< min` (`Temperature < min, value 25.31`): próg
+  jest teraz czytany z `limit=` zdarzenia.
 
 ## v0.1.0 — 2026-12-06
 

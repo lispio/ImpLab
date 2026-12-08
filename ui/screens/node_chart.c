@@ -90,27 +90,16 @@ static lv_color_t color_of(const char *q)
 	return lv_color_hex(c);
 }
 
-bool ui_chart_has_chart(const char *q)
-{
-	return strcmp(q, "uptime") != 0;
-}
-
-static int32_t avg_of(int64_t sum, uint32_t count)
-{
-	return (int32_t)((sum + (sum >= 0 ? 1 : -1) * (int64_t)(count / 2)) / (int64_t)count);
-}
-
 void ui_chart_fill(const struct implab_chart *c, const struct implab_warning_rule *rule, struct ui_chart_view *v)
 {
-	int64_t sum = 0;
-	bool first = true;
+	struct implab_chart_stats st;
 
 	memset(v, 0, sizeof(*v));
 	for (uint16_t i = 0; i < IMPLAB_CHART_POINTS_MAX; i++) {
 		const struct implab_chart_point *p = &c->p[i];
 		bool have = i < c->points && p->count > 0;
 
-		m->series[S_AVG][i] = have ? avg_of(p->sum, p->count) : LV_CHART_POINT_NONE;
+		m->series[S_AVG][i] = have ? implab_chart_point_avg(p) : LV_CHART_POINT_NONE;
 		m->series[S_MIN][i] = have ? p->min : LV_CHART_POINT_NONE;
 		m->series[S_MAX][i] = have ? p->max : LV_CHART_POINT_NONE;
 		if (!have) {
@@ -120,15 +109,13 @@ void ui_chart_fill(const struct implab_chart *c, const struct implab_warning_rul
 		if ((i == 0 || c->p[i - 1].count == 0) && (i + 1 >= c->points || c->p[i + 1].count == 0)) {
 			v->isolated = true;
 		}
-		v->min = first ? p->min : MIN(v->min, p->min);
-		v->max = first ? p->max : MAX(v->max, p->max);
-		first = false;
-		v->count += p->count;
-		sum += p->sum;
 	}
-	if (v->count > 0) {
-		v->avg = avg_of(sum, v->count);
-	}
+	/* Min, max and average as on the local page (lib/storage). */
+	implab_chart_stats(c, &st);
+	v->min = st.min;
+	v->max = st.max;
+	v->avg = st.avg;
+	v->count = st.count;
 	/* The scale: the data and the thresholds that are on, with a little room. */
 	int32_t lo = v->min, hi = v->max;
 	bool any = v->count > 0;
@@ -359,7 +346,7 @@ static void create(lv_obj_t *scr)
 	}
 	chartable_n = 0;
 	for (uint8_t q = 0; known && q < node.count; q++) {
-		if (ui_chart_has_chart(node.quantities[q].name)) {
+		if (implab_quantity_has_chart(node.quantities[q].name)) {
 			implab_quantity_short(node.quantities[q].name, short_names[chartable_n], SHORT_MAX);
 			quantity_map[chartable_n] = short_names[chartable_n];
 			chartable[chartable_n++] = q;

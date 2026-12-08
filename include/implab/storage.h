@@ -209,6 +209,49 @@ void implab_chart_missing(struct implab_chart *c);
 bool implab_chart_line(const char *line, void *user);
 
 /*
+ * Inline: also used without lib/storage (the screens' builds without the card, their tests on a PC).
+ */
+
+/** The average of @p sum over @p count (> 0), rounded half away from zero. */
+static inline int32_t implab_chart_avg(int64_t sum, uint32_t count)
+{
+	return (int32_t)((sum + (sum >= 0 ? 1 : -1) * (int64_t)(count / 2)) / (int64_t)count);
+}
+
+/** The average of a point (count > 0). */
+static inline int32_t implab_chart_point_avg(const struct implab_chart_point *p)
+{
+	return implab_chart_avg(p->sum, p->count);
+}
+
+/** Min, max and average of the whole time shown (the screen and the local page). */
+struct implab_chart_stats {
+	int32_t min, max, avg;
+	uint32_t count; /**< values (0: no data) */
+};
+
+static inline void implab_chart_stats(const struct implab_chart *c, struct implab_chart_stats *s)
+{
+	int64_t sum = 0;
+
+	*s = (struct implab_chart_stats){0};
+	for (uint16_t i = 0; i < c->points && i < IMPLAB_CHART_POINTS_MAX; i++) {
+		const struct implab_chart_point *p = &c->p[i];
+
+		if (p->count == 0) {
+			continue;
+		}
+		s->min = s->count == 0 ? p->min : (p->min < s->min ? p->min : s->min);
+		s->max = s->count == 0 ? p->max : (p->max > s->max ? p->max : s->max);
+		s->count += p->count;
+		sum += p->sum;
+	}
+	if (s->count > 0) {
+		s->avg = implab_chart_avg(sum, s->count);
+	}
+}
+
+/*
  * Reading files back, newest first (history on the screen: events, a node's warnings, readings). Files are
  * read from the end in small chunks, so a long file costs neither time nor RAM.
  */

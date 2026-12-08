@@ -74,6 +74,9 @@ const char *implab_quantity_unit(const char *quantity);
 /** A readable name ("relative_humidity" is "Humidity", "dew_point" is "Dew point"). */
 void implab_quantity_name(const char *quantity, char *buf, size_t size);
 
+/** @return false for a quantity with no chart (the uptime: a counter, not a measurement). */
+bool implab_quantity_has_chart(const char *quantity);
+
 /** A short name for a tile ("Temp", "Hum", "MCU", "Up"; else its first 4 letters). */
 void implab_quantity_short(const char *quantity, char *buf, size_t size);
 

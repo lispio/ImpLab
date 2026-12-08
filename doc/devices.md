@@ -27,7 +27,9 @@ Funkcje zależą od wariantu, nie od płytki. Które warianty da się zbudować 
 | Ostrzeżenia węzła na stronie (*Warnings* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
 | Kolejność węzłów na stronie (*◀ Earlier*, *Later ▶* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
 | Lista *Warnings* na stronie (*⚠ n* w nagłówku) i *⚠ Set time* | z `web.conf` (i na ekranie) | ✓ |
-| Na razie tylko na ekranie: wykresy i historia węzła, sieć wybrana ze skanu, *New certificate* | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
+| Historia węzła na stronie (*History* w widoku węzła, [historia węzła](#historia-węzła)) | z `web.conf` (i na ekranie) | ✓ |
+| Wykresy węzła na stronie (*Chart* w widoku węzła, [wykresy](#wykresy)) | z `web.conf` (i na ekranie) | ✓ |
+| Na razie tylko na ekranie: sieć wybrana ze skanu, *New certificate* | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
 | Pierwsza konfiguracja | na ekranie | tryb konfiguracji: BOOT 5 s ([pierwsza konfiguracja](#pierwsza-konfiguracja)) |
 | Zapomniany PIN | tylko `west flash --erase` (usuwa wszystkie ustawienia) | tryb konfiguracji |
 | Odcisk certyfikatu strony | na ekranie i w logu | w logu |
@@ -186,6 +188,10 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
 - To **przegląd**. Dokładne wykresy i wykresy kilku wielkości naraz powstają z plików danych na komputerze.
 - Karta jest czytana w wątku karty, a ekran w tym czasie działa (*Reading the card...*). Bez karty ekran
   pokazuje *No card*, a bez ustawionego czasu *Set the time first*.
+- Na stronie lokalnej *Chart* w widoku węzła pokazuje ten sam wykres: te same wielkości, zakresy, punkty, min, avg
+  i max (`GET /local/v1/node/chart`). Imp Nexus czyta kartę jak dla ekranu i wysyła punkty, a rysuje je przeglądarka
+  (domyślne kolory ekranu), więc Imp Nexus nie potrzebuje bufora obrazu. 1 h jest czytany ponownie co minutę,
+  24 h i 7 d na żądanie.
 
 #### Historia węzła
 
@@ -206,6 +212,8 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
   - *another error*: inny błąd zastąpił poprzedni.
 - Bez karty ekran mówi, że historia jest na karcie. W RAM jest tylko ostatnie ostrzeżenie i ostatni błąd
   węzła.
+- Na stronie lokalnej *History* w widoku węzła pokazuje to samo: te same filtry, teksty i 4 okresy na stronie,
+  *◀ Older* i *Newest ▶* (`GET /local/v1/node/history`). Jest czytana na żądanie, nie co 2 s, bo karta jest wolna.
 
 #### Data i czas
 
@@ -1135,7 +1143,7 @@ nigdy nie trafiają do tego komunikatu.
 - Początek i koniec ostrzeżenia trafiają do `EVENTS.CSV` (`warning E1401 node=1 q=temperature limit=max value=25.31`,
   `warning_cleared …`). W RAM Imp Nexus trzyma tylko ostatnie zakończone ostrzeżenie i ostatni błąd każdego węzła; pełną
   historię pokazuje `scripts/check-card.py <karta> --node-history`.
-- Historię ostrzeżeń i błędów węzła pokazuje [historia węzła](#historia-węzła) na ekranie, a na komputerze
+- Historię ostrzeżeń i błędów węzła pokazuje [historia węzła](#historia-węzła) na ekranie i na stronie lokalnej, a na komputerze
   `scripts/check-card.py <karta> --node-history`.
 - Ostrzeżenia **tylko informują**: niczego nie uruchamiają i kończą się same, gdy warunek ustąpi (bez
   potwierdzania).

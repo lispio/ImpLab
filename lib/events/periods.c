@@ -8,7 +8,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <implab/errors.h>
 #include <implab/events.h>
+#include <implab/record.h>
+#include <implab/value.h>
 
 /* The value of "name=" in an event detail ("node=1 q=temperature limit=max"), copied into @p out. */
 static bool field(const char *detail, const char *name, char *out, size_t size)
@@ -144,4 +147,76 @@ bool implab_period_feed(struct implab_period_reader *r, const struct implab_even
 		remember_end(r, key, IMPLAB_PERIOD_REPLACED, ev);
 	}
 	return (r->kinds & BIT(type)) != 0;
+}
+
+void implab_period_what(const struct implab_period *p, char *buf, size_t size)
+{
+	char q[24] = ""; /* a quantity name (at most 23 characters, include/implab/record.h) */
+	char v[24] = "";
+	char limit[4] = "";
+	char name[IMPLAB_RECORD_NAME_MAX + 1];
+
+	switch (p->type) {
+	case IMPLAB_PERIOD_ERROR:
+		/* The code of the event (its column; for older lines taken from "code=" in the detail). */
+		field(p->detail, "sensor", q, sizeof(q));
+		snprintf(buf, size, IMPLAB_CODE_FMT " %s (%s)", IMPLAB_CODE_ARG(p->result), implab_error_text(p->result), q);
+		return;
+	case IMPLAB_PERIOD_WARNING:
+		field(p->detail, "q", q, sizeof(q));
+		field(p->detail, "value", v, sizeof(v));
+		field(p->detail, "limit", limit, sizeof(limit));
+		implab_quantity_name(q, name, sizeof(name));
+		snprintf(buf, size, "%s %s, value %s", name, strcmp(limit, "max") == 0 ? "> max" : "< min", v);
+		return;
+	case IMPLAB_PERIOD_NO_DATA:
+		snprintf(buf, size, "No data");
+		return;
+	default:
+		snprintf(buf, size, "Offline");
+		return;
+	}
+}
+
+/* "11-25 10:05:00" */
+static void moment_text(const struct implab_datetime *t, char *buf, size_t size)
+{
+	snprintf(buf, size, "%02u-%02u %02u:%02u:%02u", t->month, t->day, t->hour, t->minute, t->second);
+}
+
+/* "7 min 30 s" */
+static void duration_text(int64_t s, char *buf, size_t size)
+{
+	if (s < 0) {
+		buf[0] = '\0';
+	} else if (s < 60) {
+		snprintf(buf, size, "%d s", (int)s);
+	} else if (s < 3600) {
+		snprintf(buf, size, "%d min %d s", (int)(s / 60), (int)(s % 60));
+	} else if (s < 86400) {
+		snprintf(buf, size, "%d h %d min", (int)(s / 3600), (int)(s % 3600 / 60));
+	} else {
+		snprintf(buf, size, "%d d %d h", (int)(s / 86400), (int)(s % 86400 / 3600));
+	}
+}
+
+void implab_period_when(const struct implab_period *p, char *buf, size_t size)
+{
+	char a[24], b[24], d[24];
+
+	moment_text(&p->begin, a, sizeof(a));
+	if (p->how == IMPLAB_PERIOD_STILL_ON) {
+		snprintf(buf, size, "%s - still on", a);
+		return;
+	}
+	if (p->end.month == p->begin.month && p->end.day == p->begin.day) {
+		snprintf(b, sizeof(b), "%02u:%02u:%02u", p->end.hour, p->end.minute, p->end.second);
+	} else {
+		moment_text(&p->end, b, sizeof(b));
+	}
+	duration_text(implab_datetime_seconds(&p->end) - implab_datetime_seconds(&p->begin), d, sizeof(d));
+	snprintf(buf, size, "%s - %s (%s%s)", a, b, d,
+		 p->how == IMPLAB_PERIOD_RESTART    ? ", Imp Nexus restarted"
+		 : p->how == IMPLAB_PERIOD_REPLACED ? ", another error"
+						    : "");
 }

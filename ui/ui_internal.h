@@ -123,9 +123,6 @@ void ui_node_select(uint16_t node_id);
 /** The node UI_SCREEN_NODE shows, for UI_SCREEN_NODE_INFO. */
 uint16_t ui_node_selected(void);
 
-/** @return false for a reading with no chart (the uptime: a counter, not a measurement). */
-bool ui_chart_has_chart(const char *quantity);
-
 /** What ui_chart_fill() found in a chart. */
 struct ui_chart_view {
 	int32_t lo, hi;           /**< the scale: the data and the thresholds that are on, with some room */

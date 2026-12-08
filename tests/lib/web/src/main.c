@@ -651,11 +651,11 @@ ZTEST(implab_web, test_nodes)
 	zassert_not_null(strstr(answer, "{\"quantity\":\"temperature\",\"name\":\"Temperature\",\"short\":\"Temp\","
 				"\"unit\":\"\xc2\xb0" "C\",\"value\":null,\"sensor\":\"i2c0-38\",\"model\":\"\","
 				"\"decimals\":2,\"above\":\"25.00\",\"below\":null,\"hysteresis\":\"0.50\",\"delay_s\":0,"
-				"\"warning\":{\"kind\":\"above\",\"since\":{\"time\":"),
+				"\"chart\":true,\"warning\":{\"kind\":\"above\",\"since\":{\"time\":"),
 			 "%s", answer);
 	zassert_not_null(strstr(answer, ",{\"quantity\":\"uptime\",\"name\":\"Uptime\",\"short\":\"Up\",\"unit\":\"\","
 				"\"value\":null,\"sensor\":\"sys\",\"model\":\"\",\"decimals\":0,\"above\":null,"
-				"\"below\":null,\"hysteresis\":\"0\",\"delay_s\":0,\"warning\":null}]}"),
+				"\"below\":null,\"hysteresis\":\"0\",\"delay_s\":0,\"chart\":false,\"warning\":null}]}"),
 			 "%s", answer);
 	zassert_is_null(strstr(answer, "\"key\""), "never the node's key: %s", answer);
 	request("GET", "/local/v1/node?id=0", "", NULL, answer, sizeof(answer));
@@ -820,6 +820,135 @@ ZTEST(implab_web, test_nodes)
 	page_off();
 }
 
+/* EVENTS.CSV of the RAM card written anew: the header and @p n events of 2026-11-25 (+01:00), oldest first. */
+static void events_file(const struct implab_event_rec *ev, size_t n)
+{
+	static char text[2048];
+	size_t len = 0;
+
+	(void)fs_unlink(MNT "/IMPLAB/EVENTS.CSV");
+	len += snprintf(text, sizeof(text), "time,flags,event,detail,crc\n");
+	for (size_t i = 0; i < n; i++) {
+		int got = implab_event_format(&ev[i], &text[len], sizeof(text) - len);
+
+		zassert_true(got > 0);
+		len += (size_t)got;
+	}
+	put("EVENTS.CSV", text);
+}
+
+static struct implab_event_rec event_at(int h, int m, enum implab_event_code code, uint16_t result, const char *fmt,
+					unsigned int node)
+{
+	struct implab_event_rec ev = {.time = {2026, 11, 25, h, m, 0, true, 60}, .code = code, .result = result};
+
+	snprintf(ev.detail, sizeof(ev.detail), fmt, node);
+	return ev;
+}
+
+/*
+ * A node's history from the card, as its History screen: 4 periods a page, newest first; older=yes goes on, and a
+ * period whose end came on the page before keeps it; the filters; what is refused. With a PIN the login first.
+ */
+ZTEST(implab_web, test_node_history)
+{
+	static char answer[4096];
+	static const struct implab_node_quantity list[] = {
+		{.sensor = 0, .quantity = 0, .decimals = 2, .sensor_name = "i2c0-38", .name = "temperature"},
+	};
+	uint8_t uuid[IMPLAB_IMPTALK_UUID_LEN] = {0x44, 0xe0};
+	uint8_t key[IMPLAB_IMPTALK_KEY_LEN] = {1};
+	char text[200];
+	uint16_t a;
+
+	if (implab_pin_is_set()) {
+		zassert_ok(implab_pin_remove());
+	}
+	zassert_ok(implab_nodes_add(uuid, key, list, ARRAY_SIZE(list), &a));
+	const struct implab_event_rec day[] = {
+		event_at(9, 0, IMPLAB_EVENT_BOOT, IMPLAB_SUCCESS, "reset=power", 0),
+		event_at(10, 5, IMPLAB_EVENT_WARNING, IMPLAB_ERROR_ABOVE_MAX,
+			 "node=%u q=temperature limit=max value=25.31", a),
+		event_at(10, 6, IMPLAB_EVENT_NODE_ERROR, IMPLAB_ERROR_SENSOR_READ, "node=%u sensor=i2c0-38", a),
+		event_at(10, 7, IMPLAB_EVENT_NODE_ERROR_CLEARED, IMPLAB_ERROR_SENSOR_READ, "node=%u", a),
+		event_at(10, 9, IMPLAB_EVENT_NODE_ERROR, IMPLAB_ERROR_SENSOR_READ, "node=%u sensor=i2c0-38", a + 1),
+		event_at(10, 10, IMPLAB_EVENT_NODE_SILENT, IMPLAB_SUCCESS, "node=%u quiet_s=21", a),
+		event_at(10, 11, IMPLAB_EVENT_NODE_BACK, IMPLAB_SUCCESS, "node=%u", a),
+		event_at(10, 15, IMPLAB_EVENT_NODE_OFFLINE, IMPLAB_SUCCESS, "node=%u", a),
+		event_at(10, 16, IMPLAB_EVENT_NODE_ONLINE, IMPLAB_SUCCESS, "node=%u by=user", a),
+		event_at(10, 20, IMPLAB_EVENT_WARNING, IMPLAB_ERROR_BELOW_MIN, "node=%u q=relative_humidity limit=min value=28.1", a),
+		event_at(10, 30, IMPLAB_EVENT_WARNING_CLEARED, IMPLAB_SUCCESS, "node=%u q=temperature limit=max", a),
+	};
+
+	events_file(day, ARRAY_SIZE(day));
+	page_on();
+
+	/* The newest page: 4 periods of this node only (not the error of the other node). */
+	snprintf(text, sizeof(text), "/local/v1/node/history?id=%u", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	snprintf(text, sizeof(text), "{\"node_id\":%u,\"kind\":\"all\",\"newest\":true,\"older\":true,\"periods\":[", a);
+	zassert_not_null(strstr(answer, text), "%s", answer);
+	const char *hum = strstr(answer, "{\"type\":\"warning\",\"code\":\"E1402\",\"what\":\"Humidity < min, value 28.1\","
+				   "\"when\":\"11-25 10:20:00 - still on\",\"still_on\":true}");
+	const char *off = strstr(answer, "{\"type\":\"offline\",\"code\":\"S0000\",\"what\":\"Offline\","
+				   "\"when\":\"11-25 10:15:00 - 10:16:00 (1 min 0 s)\",\"still_on\":false}");
+	const char *silent = strstr(answer, "{\"type\":\"no_data\",\"code\":\"S0000\",\"what\":\"No data\","
+				      "\"when\":\"11-25 10:10:00 - 10:11:00 (1 min 0 s)\",\"still_on\":false}");
+	const char *err = strstr(answer, "{\"type\":\"error\",\"code\":\"E1201\",\"what\":\"E1201 read error (i2c0-38)\","
+				   "\"when\":\"11-25 10:06:00 - 10:07:00 (1 min 0 s)\",\"still_on\":false}]}");
+
+	zassert_true(hum != NULL && off != NULL && silent != NULL && err != NULL, "%s", answer);
+	zassert_true(hum < off && off < silent && silent < err, "newest first: %s", answer);
+	zassert_is_null(strstr(answer, "10:09"), "not the other node: %s", answer);
+
+	/* Older: the last period, with its end read on the page before; then nothing older. */
+	snprintf(text, sizeof(text), "/local/v1/node/history?id=%u&older=yes", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	snprintf(text, sizeof(text), "{\"node_id\":%u,\"kind\":\"all\",\"newest\":false,\"older\":false,\"periods\":["
+		 "{\"type\":\"warning\",\"code\":\"E1401\",", a);
+	zassert_not_null(strstr(answer, text), "%s", answer);
+	zassert_not_null(strstr(answer, "\"what\":\"Temperature > max, value 25.31\",\"when\":\"11-25 10:05:00 - 10:30:00 "
+				"(25 min 0 s)\",\"still_on\":false}]}"),
+			 "%s", answer);
+
+	/* Errors only: one page, nothing older. */
+	snprintf(text, sizeof(text), "/local/v1/node/history?id=%u&kind=errors", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	snprintf(text, sizeof(text), "{\"node_id\":%u,\"kind\":\"errors\",\"newest\":true,\"older\":false,\"periods\":["
+		 "{\"type\":\"error\",", a);
+	zassert_not_null(strstr(answer, text), "%s", answer);
+	zassert_is_null(strstr(answer, "\"warning\""), "%s", answer);
+
+	/* What is refused. */
+	request("GET", "/local/v1/node/history", "", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "id");
+	snprintf(text, sizeof(text), "/local/v1/node/history?id=%u&kind=some", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "kind");
+	snprintf(text, sizeof(text), "/local/v1/node/history?id=%u&older=maybe", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "older");
+	request("GET", "/local/v1/node/history?id=999", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 404"), "%s", answer);
+
+	/* No events file yet: an empty history. */
+	zassert_ok(fs_unlink(MNT "/IMPLAB/EVENTS.CSV"));
+	snprintf(text, sizeof(text), "/local/v1/node/history?id=%u", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "\"older\":false,\"periods\":[]}"), "%s", answer);
+
+	/* With a PIN: the login first. */
+	zassert_ok(implab_pin_set("2468"));
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
+
+	zassert_ok(implab_pin_remove());
+	zassert_ok(implab_nodes_remove(a));
+	put("EVENTS.CSV", "time,flags,event,detail,crc\nline 1\nline 2 still being writ"); /* as test_web_start() */
+	page_off();
+}
+
 /*
  * Add node through the page: the join window and accepting a node, a change like a setting (the header, the login).
  * This test has no BLE (the functions do nothing: the window stays closed, no node asks); joining a real node is
@@ -958,6 +1087,121 @@ ZTEST(implab_web, test_time)
 	page_off();
 }
 
+/* A reading of the data file: node @p node, at 12:mm of 2026-11-27 (+01:00), as Imp Nexus writes it. */
+static size_t reading_line(char *buf, size_t size, uint16_t node, const char *quantity, int mm, int32_t value)
+{
+	struct implab_record r = {.seq = 1, .time = {2026, 11, 27, 12, mm, 0, true, 60}, .node = node, .value = value,
+				  .decimals = 2};
+	int n;
+
+	snprintf(r.node_name, sizeof(r.node_name), "Shed");
+	snprintf(r.sensor, sizeof(r.sensor), "i2c0-38");
+	snprintf(r.quantity, sizeof(r.quantity), "%s", quantity);
+	n = implab_record_format(&r, buf, size);
+	zassert_true(n > 0);
+	return (size_t)n;
+}
+
+/*
+ * A node's chart from the card, as its Chart screen: 1 h from the data file of the day (1 min points), with the max
+ * threshold and min, avg and max of the whole time; 24 h from the summaries (none here: no data); what is refused.
+ * The clock is set here (Imp Nexus needs the time to know which files to read); with a PIN the login first.
+ */
+ZTEST(implab_web, test_node_chart)
+{
+	static char answer[4096];
+	static char data[1024];
+	static const struct implab_node_quantity list[] = {
+		{.sensor = 0, .quantity = 0, .decimals = 2, .sensor_name = "i2c0-38", .name = "temperature"},
+		{.sensor = 1, .quantity = 0, .decimals = 0, .sensor_name = "sys", .name = "uptime"},
+	};
+	uint8_t uuid[IMPLAB_IMPTALK_UUID_LEN] = {0x45, 0xe0};
+	uint8_t key[IMPLAB_IMPTALK_KEY_LEN] = {1};
+	struct implab_node_warnings w;
+	char text[320];
+	size_t len;
+	uint16_t a;
+
+	if (implab_pin_is_set()) {
+		zassert_ok(implab_pin_remove());
+	}
+	zassert_ok(implab_nodes_add(uuid, key, list, ARRAY_SIZE(list), &a));
+	zassert_ok(implab_nodes_warnings_get(a, &w));
+	w.rules[0] = (struct implab_warning_rule){.above_on = true, .above = 2450, .hysteresis = 50};
+	zassert_ok(implab_nodes_warnings_set(a, &w));
+	page_on();
+
+	/* Without the time it cannot know which files to read (only before test_time sets the clock). */
+	snprintf(text, sizeof(text), "/local/v1/node/chart?id=%u&q=0", a);
+	if (implab_clock_source() == IMPLAB_CLOCK_UNSET) {
+		request("GET", text, "", NULL, answer, sizeof(answer));
+		zassert_not_null(strstr(answer, "HTTP/1.1 409"), "%s", answer);
+		zassert_not_null(strstr(answer, "{\"error\":\"time_not_set\"}"), "%s", answer);
+	}
+
+	/* 12:30:30 local: the chart of 1 h is 11:31 to 12:31. Two values in the minute 12:00, one at 12:10. */
+	zassert_ok(implab_config_set_zone(60, IMPLAB_DST_NONE));
+	zassert_ok(implab_clock_set_utc(utc_of(2026, 11, 27, 11, 30) + 30, IMPLAB_CLOCK_USER));
+	len = snprintf(data, sizeof(data), "header\n");
+	len += reading_line(&data[len], sizeof(data) - len, a, "temperature", 0, 2400);
+	len += reading_line(&data[len], sizeof(data) - len, a, "temperature", 0, 2410);
+	len += reading_line(&data[len], sizeof(data) - len, a + 1, "temperature", 5, 9900); /* another node */
+	len += reading_line(&data[len], sizeof(data) - len, a, "relative_humidity", 5, 5000); /* another quantity */
+	len += reading_line(&data[len], sizeof(data) - len, a, "temperature", 10, 2500);
+	(void)fs_unlink(MNT "/IMPLAB/DATA/2026/20261127.CSV");
+	put("DATA/2026/20261127.CSV", data);
+
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	snprintf(text, sizeof(text), "{\"node_id\":%u,\"quantity\":\"temperature\",\"name\":\"Temperature\",\"unit\":"
+		 "\" \xc2\xb0" "C\",\"decimals\":2,\"range\":\"1h\",\"start\":\"2026-11-27T11:31:00\",\"step_s\":60,"
+		 "\"points\":60,\"above\":2450,\"below\":null,\"min\":2400,\"avg\":2437,\"max\":2500,\"values\":[", a);
+	zassert_not_null(strstr(answer, text), "%s", answer);
+	/* The points come in parts of 20: point 29 (12:00) both values, point 39 (12:10), the last one null. */
+	zassert_not_null(strstr(answer, "null,null"), "%s", answer);
+	zassert_not_null(strstr(answer, ",[2405,2400,2410],"), "%s", answer);
+	zassert_not_null(strstr(answer, ",[2500,2500,2500]"), "%s", answer);
+	zassert_not_null(strstr(answer, ",null]}"), "%s", answer);
+	zassert_is_null(strstr(answer, "9900"), "not another node: %s", answer);
+	zassert_is_null(strstr(answer, "5000"), "not another quantity: %s", answer);
+
+	/* 24 h: from the summaries; today's has none here, so no data (the values of the day are in its summaries). */
+	snprintf(text, sizeof(text), "/local/v1/node/chart?id=%u&q=0&range=24h", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "\"range\":\"24h\",\"start\":\"2026-11-26T12:45:00\",\"step_s\":900,\"points\":96,"
+				"\"above\":2450,\"below\":null,\"min\":null,\"avg\":null,\"max\":null,\"values\":["),
+			 "%s", answer);
+
+	/* What is refused: the uptime has no chart (a counter), a quantity not of the node, a range not known. */
+	snprintf(text, sizeof(text), "/local/v1/node/chart?id=%u&q=1", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "q");
+	snprintf(text, sizeof(text), "/local/v1/node/chart?id=%u&q=2", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "q");
+	snprintf(text, sizeof(text), "/local/v1/node/chart?id=%u", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "q");
+	snprintf(text, sizeof(text), "/local/v1/node/chart?id=%u&q=0&range=2h", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "range");
+	request("GET", "/local/v1/node/chart?id=999&q=0", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 404"), "%s", answer);
+
+	/* With a PIN: the login first. */
+	zassert_ok(implab_pin_set("2468"));
+	snprintf(text, sizeof(text), "/local/v1/node/chart?id=%u&q=0", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
+
+	zassert_ok(implab_pin_remove());
+	zassert_ok(implab_nodes_remove(a));
+	zassert_ok(implab_config_set_zone(0, IMPLAB_DST_NONE));
+	zassert_ok(fs_unlink(MNT "/IMPLAB/DATA/2026/20261127.CSV"));
+	put("DATA/2026/20261127.CSV", "seq,time\n1,2\n"); /* as test_web_start() */
+	page_off();
+}
+
 /* The setup mode: the settings without a login, no files, Finish (include/implab/setup.h). */
 ZTEST(implab_web, test_setup_mode)
 {
@@ -1002,7 +1246,11 @@ ZTEST(implab_web, test_setup_mode)
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 	request("GET", "/local/v1/node?id=1", "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
-	/* Nor the warnings. */
+	/* Nor a node's history or chart, nor the warnings. */
+	request("GET", "/local/v1/node/history?id=1", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
+	request("GET", "/local/v1/node/chart?id=1&q=0", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 	request("GET", "/local/v1/warnings", "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "HTTP/1.1 403"), "%s", answer);
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);

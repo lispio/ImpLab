@@ -24,7 +24,8 @@ Funkcje zależą od wariantu, nie od płytki. Które warianty da się zbudować 
 | Dodawanie węzła na stronie (*Add node*, [dołączanie węzła](#dołączanie-węzła)) | z `web.conf` (i na ekranie) | ✓ |
 | Zmiana nazwy i zapominanie węzła na stronie (*Rename*, *Forget* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
 | Interwał raportów i ping węzła na stronie (*Node settings* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
-| Pozostałe ustawienia ekranu (kolejność, ostrzeżenia) | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
+| Ostrzeżenia węzła na stronie (*Warnings* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
+| Pozostałe ustawienia ekranu (kolejność) | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
 | Pierwsza konfiguracja | na ekranie | tryb konfiguracji: BOOT 5 s ([pierwsza konfiguracja](#pierwsza-konfiguracja)) |
 | Zapomniany PIN | tylko `west flash --erase` (usuwa wszystkie ustawienia) | tryb konfiguracji |
 | Odcisk certyfikatu strony | na ekranie i w logu | w logu |
@@ -264,7 +265,7 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
   - *Logs*: *Events* i *Log* to ostatnie wpisy z RAM, od najnowszych, z linkiem do całego pliku na karcie
     (`EVENTS.CSV`, `LOG/LOG0.LOG`); *Security* to dziennik bezpieczeństwa z flasha po 5 wpisów, *Older* i *Newest*
     jak `<` i `>` na ekranie;
-  - czytane ponownie co 10 s, tylko gdy przeglądarka pokazuje stronę (w ukrytej karcie nie ma żadnych żądań, więc sesja
+  - czytane ponownie co 2 s, tylko gdy przeglądarka pokazuje stronę (w ukrytej karcie nie ma żadnych żądań, więc sesja
     strony w tle kończy się sama), i przyciskiem *Refresh*.
 
 #### Ustawienia i PIN
@@ -390,7 +391,8 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
   ([firmware](firmware.md#dodatki-firmwareu)). Gdy Wi-Fi jest wyłączone, nie da się jej otworzyć.
 - Na stronie widoki ekranu; przycisk w nagłówku (*Settings* / *Home*) przełącza między *Home* a *Settings*. Po
   zalogowaniu (albo bez PIN-u) otwiera się *Home*, w trybie konfiguracji jest tylko *Settings*. *Home*, węzeł i to, co
-  pokazuje *Settings*, są czytane ponownie co 10 s, tylko gdy przeglądarka pokazuje stronę:
+  pokazuje *Settings*, oraz *Add node* są czytane ponownie co 2 s, tylko gdy przeglądarka pokazuje stronę (połączenie
+  zostaje otwarte między żądaniami, więc uzgadnianie TLS się nie powtarza):
   - **Home**: kafelki węzłów jak na ekranie ([ekran główny](#ekran-główny)), w kolejności ekranu, każdy węzeł (wyłączony
     szary z *offline*): nazwa i jak dawno przyszły dane, dwie pierwsze wielkości, *LMT* oraz *up* albo krótkie
     ostrzeżenie; czerwony z błędem, pomarańczowy z ostrzeżeniem progowym, szary, gdy milczy. Kafelek otwiera swój węzeł:
@@ -1065,7 +1067,8 @@ nigdy nie trafiają do tego komunikatu.
   *Node info* (tylko informacje, wynik ostatniego polecenia), *Node settings*: kafelki *Report interval* (odstęp na
   klawiaturze numerycznej z PIN-em), *Ping* i *Warnings* (liczba progów; pomarańczowy, gdy węzeł jest offline), a pod
   nimi wynik ostatniego polecenia. Na stronie lokalnej widok węzła ma sekcję *Node settings* z *Report interval* (2–3600 s,
-  *Set*) i *Ping*, a pod nimi polecenie czekające albo wynik ostatniego (ostrzeżenia: na razie tylko na ekranie).
+  *Set*) i *Ping*, a pod nimi polecenie czekające albo wynik ostatniego; pod tym sekcja *Warnings*
+  ([ostrzeżenia](#ostrzeżenia)).
 - Format wiadomości: polecenie 23 B, status 40 B ([ImpTalk](#łącze-z-imp-nexus-imptalk)), oba mieszczą się w ramce
   LoRa.
 
@@ -1094,7 +1097,10 @@ nigdy nie trafiają do tego komunikatu.
 
 ## Ostrzeżenia
 
-- Ostrzeżenia ustawia użytkownik **osobno dla każdego węzła**: ekran węzła → ⚙ *Node settings* → *Warnings*.
+- Ostrzeżenia ustawia użytkownik **osobno dla każdego węzła**: ekran węzła → ⚙ *Node settings* → *Warnings* albo
+  sekcja *Warnings* w widoku węzła na stronie lokalnej: *No data after*, *Offline* i wiersz na każdą wielkość z *min*,
+  *max*, *+/-* i *delay s* (te same zasady i sprawdzenia; zapis naraz przyciskiem *Save warnings*, niepoprawna wartość
+  nie zapisuje niczego, a komunikat ją wskazuje).
   Lista powstaje z czujników i wielkości węzła, więc każdy węzeł ma ostrzeżenia tego, co mierzy. Ustawienia są we flash
   Imp Nexus.
 - Rodzaje:

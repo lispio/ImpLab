@@ -45,7 +45,7 @@ ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście
   logu, dziennik bezpieczeństwa stronami) pod *Settings*; na *Home* kafelki węzłów w kolejności ekranu, a kafelek
   otwiera swój węzeł: to, co pokazują ekran węzła i *Node info* (`GET /local/v1/info`, `/seclog`, `/recent/events`,
   `/recent/log`, `/nodes`, `/node`; [endpointy](communication.md#endpointy)). To, co widać, jest czytane ponownie co
-  10 s, tylko gdy przeglądarka pokazuje stronę. Nazwy, krótkie nazwy i jednostki wielkości oraz czas pracy `ALM` to
+  2 s, tylko gdy przeglądarka pokazuje stronę. Nazwy, krótkie nazwy i jednostki wielkości oraz czas pracy `ALM` to
   jedna tabela dla ekranu i strony (`implab_quantity_*()` w `lib/value`).
 - *Add node* na stronie lokalnej, w sekcji węzłów na *Home*: to samo okno dołączania i te same funkcje co na ekranie
   (`GET /local/v1/join`, `POST /local/v1/join/open`, `/join/close`, `/join/accept`), po zalogowaniu, nie w trybie
@@ -56,6 +56,9 @@ ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście
   podaje też `active`.
 - *Node settings* w widoku węzła na stronie lokalnej: interwał raportów (2–3600 s) i *Ping*, jak na ekranie
   (`POST /local/v1/node/command`); zakres to jedna para stałych dla obu (`IMPLAB_NODES_INTERVAL_MIN`, `_MAX`).
+- *Warnings* w widoku węzła na stronie lokalnej, jak *Node settings → Warnings* na ekranie: *No data after*,
+  *Offline* i progi każdej wielkości, zapis naraz (`POST /local/v1/node/warnings`); najdłuższe opóźnienie to jedna
+  stała dla obu (`IMPLAB_WARNING_DELAY_MAX`).
 - Tabela wariantów Imp Nexus: jakie funkcje są z ekranem, a jakie bez niego ([warianty](devices.md#warianty));
   tabela płytek podaje warianty każdej płytki.
 

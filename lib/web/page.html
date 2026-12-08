@@ -7,7 +7,7 @@
   the card's files and their download, Add node), a node (its screen and Node info, from its tile) and Settings (what is set, Info and the logs; Edit opens one form for Wi-Fi, the own
   network, the PIN, the name and the time, saved at once); in the setup mode (BOOT held 5 s) only the form, without a login, and Finish. Names from the card
   and network names are always set as text (textContent), never as HTML. Every change of a setting carries the header X-Implab (lib/web/api.c).
-  Home, a node and Settings (what is set and the logs) are read again every 10 s, but only while the browser shows the
+  Home, a node, Add node and Settings (what is set and the logs) are read again every 2 s, but only while the browser shows the
   page: a hidden tab asks nothing, so the session can end by itself.
 -->
 <html lang="en">
@@ -41,6 +41,7 @@ td.n{text-align:right;white-space:nowrap;color:#555}
 button{font-size:1em;padding:.4em 1em}
 input,select{font-size:1.1em;padding:.25em;box-sizing:border-box;width:100%;max-width:16em}
 input[type=checkbox]{width:auto;margin-top:.2em}
+#rules input{max-width:6em}
 /* A password or PIN field with its Show button. */
 .pw{display:flex;gap:.4em;max-width:16em}
 .pw input{min-width:0}
@@ -238,6 +239,16 @@ it. Its node_uuid is in the node's log at its start: it tells which node it is (
 <div class="small">2 to 3600 s. A command reaches the node after its next message (it listens only then).</div>
 <div class="buttons"><button id="ping" type="button">Ping</button></div>
 <p id="command" class="small"></p>
+</fieldset>
+<fieldset><legend>Warnings</legend>
+<div class="f"><label for="nodata">No data after</label>
+<div class="pw"><input id="nodata" type="number" min="1" max="10" step="1" inputmode="numeric"><span>messages</span></div></div>
+<label class="check"><input id="offline" type="checkbox"><span>Offline: switched off on purpose, no warnings at all (sending
+again makes it online by itself)</span></label>
+<table id="rules"></table>
+<div class="small">Only min: a warning below it; only max: above it; both: outside the range; empty: off. +/-: the
+hysteresis, the warning ends this far back from the threshold; delay: the value has to stay beyond it this long.</div>
+<div class="buttons"><button id="warnsave" type="button">Save warnings</button></div>
 </fieldset>
 </div>
 <script>
@@ -738,7 +749,11 @@ async function node(id) {
 		$("renamebox").hidden = true;
 		forgetting = 0;
 		$("interval").value = n.interval_s !== null ? n.interval_s : n.silent_s; /* as the screen offers it */
+		warningsForm(n);
+	} else if (refillWarnings) {
+		warningsForm(n);
 	}
+	refillWarnings = false;
 	shownNode = id;
 	shownActive = n.active;
 	show("node");
@@ -895,12 +910,6 @@ $("joinclose").onclick = async () => {
 	show("home");
 	home();
 };
-/* The window changes quickly (a node asks, joining takes seconds): every 2 s while it is shown. */
-setInterval(() => {
-	if (!$("join").hidden && document.visibilityState === "visible") {
-		join();
-	}
-}, 2000);
 
 /* Rename and Forget, as on the node's screen (with the login: as the PIN there). */
 let forgetting = 0; /* the node told to forget, until it is removed */
@@ -926,6 +935,62 @@ $("renamesave").onclick = async () => {
 	if (r.status === 200) {
 		$("renamebox").hidden = true;
 	}
+	node(shownNode);
+};
+
+/* The warnings as Imp Nexus has them, in the form (only when the node is opened or saved: not over what is typed). */
+let ruleQuantities = [];
+let refillWarnings = false;
+
+function warningsForm(n) {
+	ruleQuantities = n.quantities;
+	$("nodata").value = n.no_data_n;
+	$("offline").checked = n.offline;
+	const t = $("rules");
+	t.textContent = "";
+	const head = t.insertRow();
+	for (const h of ["", "min", "max", "+/-", "delay s"]) {
+		head.insertCell().textContent = h;
+	}
+	n.quantities.forEach((q, i) => {
+		const row = t.insertRow();
+		row.insertCell().textContent = q.name + (q.unit ? " (" + q.unit + ")" : "");
+		for (const [f, v] of [["below", q.below], ["above", q.above], ["hysteresis", q.hysteresis],
+			["delay_s", String(q.delay_s)]]) {
+			const input = document.createElement("input");
+			input.id = "q" + i + "_" + f;
+			input.inputMode = "decimal";
+			input.autocomplete = "off";
+			input.value = v === null ? "" : v;
+			row.insertCell().append(input);
+		}
+	});
+}
+
+const ruleNames = {below: "min", above: "max", hysteresis: "+/-", delay_s: "the delay (0 to 3600 s)"};
+
+$("warnsave").onclick = async () => {
+	let body = "id=" + shownNode + "&no_data_n=" + encodeURIComponent($("nodata").value) +
+		($("offline").checked ? "&offline=yes" : "");
+	ruleQuantities.forEach((q, i) => {
+		for (const f of ["above", "below", "hysteresis", "delay_s"]) {
+			body += "&q" + i + "_" + f + "=" + encodeURIComponent($("q" + i + "_" + f).value.trim());
+		}
+	});
+	const r = await post("/local/v1/node/warnings", body);
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	if (r.status === 400 && r.json) {
+		const m = /^q(\d+)_(\w+)$/.exec(r.json.field || "");
+		const q = m ? ruleQuantities[Number(m[1])] : null;
+		return message("Not valid, nothing saved: " + (r.json.field === "no_data_n" ? "no data after 1 to 10 messages" :
+			q ? q.name + ", " + ruleNames[m[2]] + (m[2] === "delay_s" ? "" : ": a number with at most " + q.decimals +
+			" decimals" + (m[2] === "below" ? ", under max" : "") + (m[2] === "hysteresis" ? ", not negative" : "")) :
+			"a field") + ".");
+	}
+	message(r.status === 200 ? "Saved." : "Not saved (" + r.status + ").", r.status === 200);
+	refillWarnings = r.status === 200; /* the form shows what is saved */
 	node(shownNode);
 };
 
@@ -977,9 +1042,10 @@ $("forgethere").onclick = () => {
 };
 
 /*
- * Every 10 s what is shown is read again, as the screen does it, only while the browser shows the page (not in a
- * hidden tab): otherwise the requests would keep the session from ending while nobody looks. Not the form being
- * edited, and not the list of files (it would leave the folder open).
+ * Every 2 s what is shown is read again, as the screen does it, only while the browser shows the page (not in a
+ * hidden tab): otherwise the requests would keep the session from ending while nobody looks. The connection stays
+ * open between them (the server closes it after 10 s without requests), so there is no new TLS handshake each time.
+ * Not the form being edited, and not the list of files (it would leave the folder open).
  */
 function refresh() {
 	if (document.visibilityState !== "visible") {
@@ -987,6 +1053,8 @@ function refresh() {
 	}
 	if (!$("home").hidden) {
 		nodes();
+	} else if (!$("join").hidden) {
+		join();
 	} else if (!$("node").hidden && shownNode) {
 		node(shownNode);
 	} else if (!$("sum").hidden) {
@@ -994,7 +1062,7 @@ function refresh() {
 		logs();
 	}
 }
-setInterval(refresh, 10000);
+setInterval(refresh, 2000);
 document.addEventListener("visibilitychange", refresh);
 
 function left() {

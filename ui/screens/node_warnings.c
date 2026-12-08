@@ -94,7 +94,7 @@ static bool apply(const char *text, struct implab_node_warnings *w)
 		r->hysteresis = v;
 		break;
 	case FIELD_DELAY:
-		if (implab_value_parse(text, 0, &v) != 0 || v < 0 || v > 3600) {
+		if (implab_value_parse(text, 0, &v) != 0 || v < 0 || v > IMPLAB_WARNING_DELAY_MAX) {
 			return false;
 		}
 		r->delay_s = (uint16_t)v;

@@ -21,6 +21,7 @@
  *   GET  /local/v1/node?id=N               one node: its screen and Node info (in parts)
  *   POST /local/v1/node/name (id, name), /node/forget (id[, here=yes])   as on the node's screen
  *   POST /local/v1/node/command (id, command=ping|set_interval, interval)  as in Node settings
+ *   POST /local/v1/node/warnings (id, no_data_n, offline, q<i>_above, _below, _hysteresis, _delay_s)   its warnings
  *   GET  /local/v1/join                    the join window of Add node: its state and the nodes asking to join
  *   POST /local/v1/join/open, /join/close, /join/accept (uuid=...)   Add node, as on the screen
  *
@@ -1690,7 +1691,76 @@ enum node_action {
 	NODE_NAME,
 	NODE_FORGET,
 	NODE_COMMAND,
+	NODE_WARNINGS,
 };
+
+/* The longest form of POST /node/warnings: every field of every quantity at its longest ("-2147483648" + a point). */
+#define WARNINGS_FORM_MAX                                                                                    \
+	(sizeof("id=65535&no_data_n=10&offline=yes") +                                                      \
+	 IMPLAB_IMPTALK_MAX_VALUES * (sizeof("&q0_above=&q0_below=&q0_hysteresis=&q0_delay_s=") + 3 * 12 + 4))
+BUILD_ASSERT(FORM_MAX >= WARNINGS_FORM_MAX, "the form buffer is too small for the warnings of a node");
+
+#if defined(CONFIG_IMPLAB_NODES)
+/* A threshold or hysteresis field of quantity @p q: "" (@p on false, value 0), or a number with its decimals. */
+static bool rule_field(const char *what, uint8_t q, uint8_t decimals, bool *on, int32_t *value)
+{
+	char name[20];
+	char text[16];
+
+	snprintf(name, sizeof(name), "q%u_%s", q, what);
+	*value = 0;
+	if (!field(name, text, sizeof(text))) {
+		return false;
+	}
+	*on = text[0] != '\0';
+	return !*on || implab_value_parse(text, decimals, value) == 0;
+}
+
+/*
+ * The warnings of a node from the form (Node settings -> Warnings on the screen, ui/screens/node_warnings.c): every
+ * field of every quantity, an empty threshold is off. @return NULL, or the name of the field that is not valid.
+ */
+static const char *warnings_form(const struct implab_node *node, struct implab_node_warnings *w)
+{
+	static char bad[20];
+	char text[8];
+	int32_t v;
+
+	if (!field("no_data_n", text, sizeof(text)) || implab_value_parse(text, 0, &v) != 0 || v < 1 ||
+	    v > IMPLAB_NODES_NO_DATA_MAX) {
+		return "no_data_n";
+	}
+	w->no_data_n = (uint8_t)v;
+	if (!yes_field("offline", &w->offline)) {
+		return "offline";
+	}
+	for (uint8_t q = 0; q < node->count; q++) {
+		struct implab_warning_rule r = {0};
+		uint8_t decimals = node->quantities[q].decimals;
+		bool set;
+		const char *what = NULL;
+
+		if (!rule_field("above", q, decimals, &r.above_on, &r.above)) {
+			what = "above";
+		} else if (!rule_field("below", q, decimals, &r.below_on, &r.below)) {
+			what = "below";
+		} else if (!rule_field("hysteresis", q, decimals, &set, &r.hysteresis) || r.hysteresis < 0) {
+			what = "hysteresis";
+		} else if (!rule_field("delay_s", q, 0, &set, &v) || v < 0 || v > IMPLAB_WARNING_DELAY_MAX) {
+			what = "delay_s";
+		} else if (!implab_warning_rule_is_valid(&r)) {
+			what = "below"; /* min not under max */
+		}
+		if (what != NULL) {
+			snprintf(bad, sizeof(bad), "q%u_%s", q, what);
+			return bad;
+		}
+		r.delay_s = (uint16_t)v;
+		w->rules[q] = r;
+	}
+	return NULL;
+}
+#endif
 
 /*
  * POST /local/v1/node/name (id=N&name=...), /node/forget (id=N[&here=yes]) and /node/command
@@ -1702,6 +1772,12 @@ enum node_action {
  * and asks to join again; Imp Nexus removes it when it confirms ({"forget":"waiting"}: GET /node shows the command
  * waiting, then 404). A silent node, or here=yes (no answer), is removed only on Imp Nexus ({"forget":"removed"}): then
  * BOOT held on the node. The node's data on the card stays; joining again it is a new node.
+ *
+ * The warnings (POST /node/warnings, ui/screens/node_warnings.c) are saved at once, all of the node:
+ *   id=N&no_data_n=2[&offline=yes]&q0_above=25.0&q0_below=&q0_hysteresis=0.5&q0_delay_s=60&q1_above=...
+ * one set of q<i>_ fields per quantity of the node's list (an empty threshold is off, an empty hysteresis or delay 0);
+ * the numbers with at most the quantity's decimals, as typed (no rounding); 400 names the first field not valid
+ * ("q0_below" also when min is not under max).
  *
  * A command (ui/screens/node_settings.c) waits for the node's next message, when it listens: {"saved":true} when it
  * is queued (it replaces one still waiting); GET /node shows it waiting, then its result. set_interval needs interval,
@@ -1741,6 +1817,19 @@ static int node_action_handler(struct http_client_ctx *client, enum http_transac
 			return 0;
 		}
 		saved(rsp, implab_nodes_set_name(id, text)); /* the form is cleared */
+		return 0;
+	}
+	if ((enum node_action)(uintptr_t)user_data == NODE_WARNINGS) {
+		struct implab_node_warnings w;
+		const char *bad;
+
+		implab_nodes_warnings_get(id, &w);
+		bad = warnings_form(&node, &w);
+		if (bad != NULL) {
+			not_valid(rsp, bad);
+			return 0;
+		}
+		saved(rsp, implab_nodes_warnings_set(id, &w)); /* events setting_changed, node_offline / node_online */
 		return 0;
 	}
 	if ((enum node_action)(uintptr_t)user_data == NODE_COMMAND) {
@@ -1840,6 +1929,8 @@ API_DATA(node_forget, "/local/v1/node/forget", BIT(HTTP_POST), "application/json
 	 (void *)(uintptr_t)NODE_FORGET);
 API_DATA(node_command, "/local/v1/node/command", BIT(HTTP_POST), "application/json", node_action_handler,
 	 (void *)(uintptr_t)NODE_COMMAND);
+API_DATA(node_warnings, "/local/v1/node/warnings", BIT(HTTP_POST), "application/json", node_action_handler,
+	 (void *)(uintptr_t)NODE_WARNINGS);
 API(join, "/local/v1/join", BIT(HTTP_GET), "application/json", join_handler);
 API_DATA(join_open, "/local/v1/join/open", BIT(HTTP_POST), "application/json", join_action_handler,
 	 (void *)(uintptr_t)JOIN_OPEN);

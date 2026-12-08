@@ -43,7 +43,7 @@ Result codes are given as codes (e.g. `E3103`), as in the [list of codes](doc/co
 - On the local page, read only, as on the screen: *Info* (without `hw_id`) and *Logs* (the latest events and log lines,
   the security log in pages) under *Settings*; on *Home* the nodes' tiles in the screen order, and a tile opens its
   node: what the node's screen and *Node info* show (`GET /local/v1/info`, `/seclog`, `/recent/events`, `/recent/log`,
-  `/nodes`, `/node`; [endpoints](doc/communication.en.md#endpoints)). What is shown is read again every 10 s, only
+  `/nodes`, `/node`; [endpoints](doc/communication.en.md#endpoints)). What is shown is read again every 2 s, only
   while the browser shows the page. The names, short names and units of the quantities and the `ALM` uptime are one
   table for the screen and the page (`implab_quantity_*()` in `lib/value`).
 - *Add node* on the local page, in the nodes' section on *Home*: the same join window and functions as on the screen
@@ -55,6 +55,9 @@ Result codes are given as codes (e.g. `E3103`), as in the [list of codes](doc/co
   also gives `active`.
 - *Node settings* in the node's view on the local page: the report interval (2–3600 s) and *Ping*, as on the screen
   (`POST /local/v1/node/command`); the range is one pair of constants for both (`IMPLAB_NODES_INTERVAL_MIN`, `_MAX`).
+- *Warnings* in the node's view on the local page, as *Node settings → Warnings* on the screen: *No data after*,
+  *Offline* and the thresholds of each quantity, saved at once (`POST /local/v1/node/warnings`); the longest delay is
+  one constant for both (`IMPLAB_WARNING_DELAY_MAX`).
 - The table of Imp Nexus variants: which functions there are with a screen and without one
   ([variants](doc/devices.en.md#variants)); the boards table names the variants of each board.
 

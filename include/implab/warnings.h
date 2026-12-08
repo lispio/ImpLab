@@ -35,6 +35,9 @@ struct implab_warning_rule {
 	int32_t hysteresis; /**< scaled integer, >= 0 */
 };
 
+/** The longest delay the user may set, seconds: the same on the screen and the page. */
+#define IMPLAB_WARNING_DELAY_MAX 3600
+
 enum implab_warning_kind {
 	IMPLAB_WARNING_ABOVE,
 	IMPLAB_WARNING_BELOW,

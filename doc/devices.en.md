@@ -24,7 +24,8 @@ of [boards](hardware.en.md#boards); building: [firmware](firmware.en.md#firmware
 | Adding a node on the page (*Add node*, [joining a node](#joining-a-node)) | with `web.conf` (and on the screen) | ✓ |
 | Renaming and forgetting a node on the page (*Rename*, *Forget* in the node's view) | with `web.conf` (and on the screen) | ✓ |
 | The report interval and ping of a node on the page (*Node settings* in the node's view) | with `web.conf` (and on the screen) | ✓ |
-| The other settings of the screen (order, warnings) | on the screen | not yet: only on the screen, which is not there |
+| A node's warnings on the page (*Warnings* in the node's view) | with `web.conf` (and on the screen) | ✓ |
+| The other settings of the screen (order) | on the screen | not yet: only on the screen, which is not there |
 | First setup | on the screen | the setup mode: BOOT 5 s ([first setup](#first-setup)) |
 | Forgotten PIN | only `west flash --erase` (removes all settings) | the setup mode |
 | The page's certificate fingerprint | on the screen and in the log | in the log |
@@ -263,7 +264,7 @@ Measurements and tests on several XIAO ESP32-C6 boards:
   - *Logs*: *Events* and *Log* are the latest entries in RAM, newest first, with a link to the whole file on the card
     (`EVENTS.CSV`, `LOG/LOG0.LOG`); *Security* is the security log from the flash, 5 entries at a time, *Older* and
     *Newest* as `<` and `>` on the screen;
-  - read again every 10 s, only while the browser shows the page (in a hidden tab nothing is asked, so the session
+  - read again every 2 s, only while the browser shows the page (in a hidden tab nothing is asked, so the session
     of a page in the background ends by itself), and with the button *Refresh*.
 
 #### Settings and PIN
@@ -388,7 +389,8 @@ Measurements and tests on several XIAO ESP32-C6 boards:
   ([firmware](firmware.en.md#firmware-add-ons)). With Wi-Fi off it cannot be reached.
 - The page has the views of the screen; a button in the header (*Settings* / *Home*) switches between *Home* and
   *Settings*. After the login (or without a PIN) *Home* opens, in the setup mode there is *Settings* only. *Home*, a
-  node and what *Settings* shows are read again every 10 s, only while the browser shows the page:
+  node, *Add node* and what *Settings* shows are read again every 2 s, only while the browser shows the page (the
+  connection stays open between the requests, so the TLS handshake is not repeated):
   - **Home**: the nodes' tiles as on the screen ([Home screen](#home-screen)), in the screen order, every node (an
     offline one in grey with *offline*): the name and how long ago its data came, the first two quantities, *LMT*, and
     *up* or the short warning; red with an error, orange with a threshold warning, grey when silent. A tile opens its
@@ -1075,7 +1077,7 @@ code, e.g. `joining failed: E3201 node firmware not supported, update the node (
   *Report interval* (the interval on the number keypad with the PIN), *Ping* and *Warnings* (the number of thresholds;
   orange when the node is offline), and below them the result of the last command. On the local page the node's view
   has the section *Node settings* with *Report interval* (2–3600 s, *Set*) and *Ping*, and under them the command
-  waiting or how the last one ended (the warnings: only on the screen for now).
+  waiting or how the last one ended; under it the section *Warnings* ([warnings](#warnings)).
 - Message format: a command is 23 B, a status 40 B ([ImpTalk](#link-to-imp-nexus-imptalk)); both fit a LoRa frame.
 
 ### First node
@@ -1103,7 +1105,10 @@ code, e.g. `joining failed: E3201 node firmware not supported, update the node (
 
 ## Warnings
 
-- The user sets warnings **separately for each node**: node screen → ⚙ *Node settings* → *Warnings*. The list
+- The user sets warnings **separately for each node**: node screen → ⚙ *Node settings* → *Warnings*, or the section
+  *Warnings* in the node's view on the local page: *No data after*, *Offline* and a row per quantity with *min*,
+  *max*, *+/-* and *delay s* (the same rules and checks; saved at once with *Save warnings*, a value not valid saves
+  nothing and the message names it). The list
   comes from the node's sensors and quantities, so every node gets the warnings of what it measures. The settings are
   in Imp Nexus's flash.
 - Kinds:

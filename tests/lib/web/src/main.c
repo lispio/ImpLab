@@ -538,7 +538,7 @@ ZTEST(implab_web, test_device)
 /*
  * The nodes, as on Home and the node's screen: the tiles in the screen order (the first two quantities), one node with
  * what it told, its state and every quantity (names and units as the screen shows them), its sensor error and its
- * threshold warning; renaming, the commands of Node settings and forgetting a node as on its screen. The latest values come over BLE, which this test
+ * threshold warning; renaming, the commands and warnings of Node settings and forgetting a node as on its screen. The latest values come over BLE, which this test
  * has not: "value":null ("--" on the screen), and every node is silent, so forgetting is only on Imp Nexus; the values
  * and telling a node to forget are checked on the board. With a PIN all of it needs the login.
  */
@@ -689,6 +689,50 @@ ZTEST(implab_web, test_nodes)
 	request("POST", "/local/v1/node/command", text, NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "{\"saved\":true}"), "%s", answer);
 	zassert_true(implab_nodes_command_waiting(a, &code) && code == IMPLAB_IMPTALK_CMD_PING, "the last one waits");
+
+	/* Warnings: all of the node at once, as typed (the decimals of each quantity, no rounding), checked first. */
+	static const struct {
+		const char *form;
+		const char *field;
+	} bad_warnings[] = {
+		{"no_data_n=0", "no_data_n"},
+		{"no_data_n=11", "no_data_n"},
+		{"no_data_n=2&offline=maybe", "offline"},
+		{"no_data_n=2&q0_above=25.555", "q0_above"},
+		{"no_data_n=2&q0_above=25&q0_below=26", "q0_below"},
+		{"no_data_n=2&q0_above=25&q0_below=25", "q0_below"},
+		{"no_data_n=2&q1_hysteresis=-1", "q1_hysteresis"},
+		{"no_data_n=2&q2_delay_s=3601", "q2_delay_s"},
+		{"no_data_n=2&q2_delay_s=1.5", "q2_delay_s"},
+	};
+	char form[160];
+	char want[64];
+
+	for (size_t i = 0; i < ARRAY_SIZE(bad_warnings); i++) {
+		snprintf(form, sizeof(form), "id=%u&%s", a, bad_warnings[i].form);
+		request("POST", "/local/v1/node/warnings", form, NULL, answer, sizeof(answer));
+		snprintf(want, sizeof(want), "{\"error\":\"invalid\",\"field\":\"%s\"}", bad_warnings[i].field);
+		zassert_not_null(strstr(answer, want), "%s: %s", bad_warnings[i].form, answer);
+	}
+	zassert_ok(implab_nodes_warnings_get(a, &w));
+	zassert_true(w.no_data_n == 2 && w.rules[0].above == 2500, "not valid: nothing saved");
+	snprintf(form, sizeof(form), "id=%u&no_data_n=3&q0_above=25.5&q0_below=18&q0_hysteresis=0.5&q0_delay_s=60"
+		 "&q1_above=&q1_below=&q1_hysteresis=&q1_delay_s=", a);
+	request("POST", "/local/v1/node/warnings", form, NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"saved\":true}"), "%s", answer);
+	zassert_ok(implab_nodes_warnings_get(a, &w));
+	zassert_equal(w.no_data_n, 3);
+	zassert_false(w.offline);
+	zassert_true(w.rules[0].above_on && w.rules[0].above == 2550 && w.rules[0].below_on && w.rules[0].below == 1800 &&
+		     w.rules[0].hysteresis == 50 && w.rules[0].delay_s == 60);
+	zassert_false(w.rules[1].above_on || w.rules[1].below_on, "empty: off");
+	zassert_false(w.rules[2].above_on || w.rules[2].below_on, "not given: off");
+	snprintf(text, sizeof(text), "/local/v1/node?id=%u", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "\"decimals\":2,\"above\":\"25.50\",\"below\":\"18.00\",\"hysteresis\":"
+				"\"0.50\",\"delay_s\":60,"),
+			 "%s", answer);
+	zassert_not_null(strstr(answer, ",\"no_data_n\":3,\"offline\":false,"), "%s", answer);
 
 	/* Forget: a silent node (no BLE here) only on Imp Nexus; a node that sends is told first (on the board). */
 	snprintf(text, sizeof(text), "id=%u&here=maybe", b);
@@ -909,6 +953,8 @@ ZTEST(implab_web, test_setup_mode)
 	request("POST", "/local/v1/node/forget", "id=1", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 	request("POST", "/local/v1/node/command", "id=1&command=ping", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
+	request("POST", "/local/v1/node/warnings", "id=1&no_data_n=2", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 	request("GET", "/local/v1/join", "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);

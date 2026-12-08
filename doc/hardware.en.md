@@ -7,10 +7,12 @@ The hardware supported by the firmware and how to connect it. How the devices wo
 
 ## Boards
 
-| Board | Role | Notes |
-|---|---|---|
-| **Seeed XIAO ESP32-C6** | Imp Nexus and the `IL-TH1` node | 512 KB RAM, 4 MB flash, Wi-Fi 6 and BLE 5. The board has only 11 pins (D0–D10): on Imp Nexus the screen, the SD card and touch take 10 and D1 is free; an RTC can still go on the I²C bus, but not an SPI device. |
-| Espressif ESP32 DevKit V1 (ESP32) | not suitable | Bluetooth 4.2: no extended advertising, and an ImpTalk readings message is up to 51 B (legacy advertising: 31 B); RAM more fragmented than on the C6. |
+One row per board; what each Imp Nexus variant gives is in the table of [variants](devices.en.md#variants).
+
+| Board | Role | Imp Nexus variants | Notes |
+|---|---|---|---|
+| **Seeed XIAO ESP32-C6** | Imp Nexus and the `IL-TH1` node | with a screen, without a screen | 512 KB RAM, 4 MB flash, Wi-Fi 6 and BLE 5. The board has only 11 pins (D0–D10): on Imp Nexus the screen, the SD card and touch take 10 and D1 is free; an RTC can still go on the I²C bus, but not an SPI device. |
+| Espressif ESP32 DevKit V1 (ESP32) | not suitable | — | Bluetooth 4.2: no extended advertising, and an ImpTalk readings message is up to 51 B (legacy advertising: 31 B); RAM more fragmented than on the C6. |
 
 ## Imp Nexus
 

@@ -38,8 +38,11 @@ ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście
   formularzu zapisywanym naraz (`POST /local/v1/settings`: najpierw sprawdzenie wszystkich pól, Wi-Fi startuje od
   nowa raz), tymi samymi funkcjami i zdarzeniami co ekran; widoki *Home* (pliki karty) i *Settings*; hasła tylko
   zapisywane, nigdy odsyłane, przycisk *Show* pokazuje wpisany tekst; *Settings* najpierw pokazuje, co ustawione, a *Edit*
-  otwiera formularz; w nim to, co zapisane, widać jako stan z przyciskami *Change …* (*Password is set.*, *PIN is set.*); każda zmiana wymaga nagłówka
-  `X-Implab: 1` przeciw żądaniom z innych witryn ([endpointy](communication.md#endpointy)).
+  otwiera formularz; w nim to, co zapisane, widać jako stan z przyciskami *Change …* (*Password is set.*,
+  *PIN is set.*); każda zmiana wymaga nagłówka `X-Implab: 1` przeciw żądaniom z innych witryn
+  ([endpointy](communication.md#endpointy)).
+- Tabela wariantów Imp Nexus: jakie funkcje są z ekranem, a jakie bez niego ([warianty](devices.md#warianty));
+  tabela płytek podaje warianty każdej płytki.
 
 ### Zmienione
 

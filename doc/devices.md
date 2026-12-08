@@ -6,8 +6,29 @@
 
 ## Imp Nexus
 
-Imp Nexus to urządzenie z ekranem i kartą SD, zasilane z sieci. Zbiera dane z [węzłów](#węzły) i z własnego czujnika
-`sys` (stan układu), przechowuje je i pokazuje.
+Imp Nexus to urządzenie z kartą SD, zasilane z sieci, z ekranem albo bez ([warianty](#warianty)). Zbiera dane z
+[węzłów](#węzły) i z własnego czujnika `sys` (stan układu), przechowuje je i pokazuje.
+
+### Warianty
+
+Funkcje zależą od wariantu, nie od płytki. Które warianty da się zbudować na której płytce, mówi tabela
+[płytek](hardware.md#płytki); build: [firmware](firmware.md#dodatki-firmwareu).
+
+| Funkcja | Z ekranem | Bez ekranu |
+|---|---|---|
+| Ekran dotykowy | ✓ | — |
+| Strona lokalna i własna sieć Wi-Fi | dodatek `web.conf`; strona włączana na ekranie ([strona lokalna](#strona-lokalna)) | ✓, strona zawsze włączona |
+| Ustawienia na stronie: Wi-Fi, PIN, data, czas i strefa | z `web.conf` | ✓ |
+| Pozostałe ustawienia ekranu (nazwa, węzły, kolejność, ostrzeżenia) | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
+| Pierwsza konfiguracja | na ekranie | tryb konfiguracji: BOOT 5 s ([pierwsza konfiguracja](#pierwsza-konfiguracja)) |
+| Zapomniany PIN | tylko `west flash --erase` (usuwa wszystkie ustawienia) | tryb konfiguracji |
+| Odcisk certyfikatu strony | na ekranie i w logu | w logu |
+| Karta SD (wymagana) | czytnik na module ekranu | osobny moduł czytnika na SPI |
+| Dioda stanu | miga w pracy | miga w pracy; świeci przy wciśniętym BOOT; wzór trybu konfiguracji |
+| Zegar RTC | opcjonalny moduł, jeszcze niesprawdzony na sprzęcie ([RTC](hardware.md#zegar-rtc)) | tak samo |
+
+Co da się ustawić na ekranie, ma być też na stronie, tymi samymi funkcjami i z tymi samymi zdarzeniami. Tabela mówi,
+co z tego już jest.
 
 ### Sprzęt
 

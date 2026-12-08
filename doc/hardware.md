@@ -6,10 +6,12 @@ Sprzęt obsługiwany przez firmware i jego podłączenie. Działanie urządzeń 
 
 ## Płytki
 
-| Płytka | Rola | Uwagi |
-|---|---|---|
-| **Seeed XIAO ESP32-C6** | Imp Nexus i węzeł `IL-TH1` | 512 KB RAM, 4 MB flash, Wi-Fi 6 i BLE 5. Płytka wyprowadza tylko 11 pinów (D0–D10): na Imp Nexus 10 zajmują ekran, karta SD i dotyk, a D1 jest wolny; na magistralę I²C można jeszcze dołączyć RTC, ale nie urządzenie SPI. |
-| Espressif ESP32 DevKit V1 (ESP32) | nie nadaje się | Bluetooth 4.2: brak extended advertising, a wiadomość z odczytami ImpTalk ma do 51 B (zwykłe rozgłaszanie: 31 B); RAM bardziej podzielony niż w C6. |
+Każda płytka to jeden wiersz; co daje który wariant Imp Nexus, mówi tabela [wariantów](devices.md#warianty).
+
+| Płytka | Rola | Warianty Imp Nexus | Uwagi |
+|---|---|---|---|
+| **Seeed XIAO ESP32-C6** | Imp Nexus i węzeł `IL-TH1` | z ekranem, bez ekranu | 512 KB RAM, 4 MB flash, Wi-Fi 6 i BLE 5. Płytka wyprowadza tylko 11 pinów (D0–D10): na Imp Nexus 10 zajmują ekran, karta SD i dotyk, a D1 jest wolny; na magistralę I²C można jeszcze dołączyć RTC, ale nie urządzenie SPI. |
+| Espressif ESP32 DevKit V1 (ESP32) | nie nadaje się | — | Bluetooth 4.2: brak extended advertising, a wiadomość z odczytami ImpTalk ma do 51 B (zwykłe rozgłaszanie: 31 B); RAM bardziej podzielony niż w C6. |
 
 ## Imp Nexus
 

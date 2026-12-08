@@ -37,9 +37,11 @@ Result codes are given as codes (e.g. `E3103`), as in the [list of codes](doc/co
   the PIN, the date and time (this device's time, or typed) and the time zone, in one form saved at once (`POST /local/v1/settings`: every field checked first, Wi-Fi starts again once),
   with the same functions and events as the screen; the views *Home* (the card's files) and *Settings*; passwords
   are only written, never sent back, a *Show* button shows what was typed; *Settings* first shows what is set, with
-  *Edit* for the form; in it what is saved is shown as a state with *Change …* buttons (*Password is set.*, *PIN is set.*); every change needs the header `X-Implab: 1` against requests
-  from other sites
+  *Edit* for the form; in it what is saved is shown as a state with *Change …* buttons (*Password is set.*,
+  *PIN is set.*); every change needs the header `X-Implab: 1` against requests from other sites
   ([endpoints](doc/communication.en.md#endpoints)).
+- The table of Imp Nexus variants: which functions there are with a screen and without one
+  ([variants](doc/devices.en.md#variants)); the boards table names the variants of each board.
 
 ### Changed
 

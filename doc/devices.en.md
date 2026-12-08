@@ -6,8 +6,29 @@
 
 ## Imp Nexus
 
-Imp Nexus is a device with a screen and an SD card, mains powered. It collects data from the [nodes](#nodes) and
-from its own `sys` sensor (the state of the chip), stores it and shows it.
+Imp Nexus is a device with an SD card, mains powered, with a screen or without one ([variants](#variants)). It
+collects data from the [nodes](#nodes) and from its own `sys` sensor (the state of the chip), stores it and shows it.
+
+### Variants
+
+The functions depend on the variant, not on the board. Which variants can be built on which board is in the table
+of [boards](hardware.en.md#boards); building: [firmware](firmware.en.md#firmware-add-ons).
+
+| Function | With a screen | Without a screen |
+|---|---|---|
+| Touch screen | ✓ | — |
+| Local page and own Wi-Fi network | add-on `web.conf`; the page turned on on the screen ([local page](#local-page)) | ✓, the page always on |
+| Settings on the page: Wi-Fi, PIN, date, time and time zone | with `web.conf` | ✓ |
+| The other settings of the screen (name, nodes, order, warnings) | on the screen | not yet: only on the screen, which is not there |
+| First setup | on the screen | the setup mode: BOOT 5 s ([first setup](#first-setup)) |
+| Forgotten PIN | only `west flash --erase` (removes all settings) | the setup mode |
+| The page's certificate fingerprint | on the screen and in the log | in the log |
+| SD card (required) | the reader on the display module | a separate reader module on SPI |
+| Status LED | blinks at work | blinks at work; on while BOOT is pressed; the setup mode's pattern |
+| RTC | an optional module, not checked on hardware yet ([RTC](hardware.en.md#rtc)) | the same |
+
+What can be set on the screen is to be on the page too, with the same functions and the same events. The table says
+what of it is there already.
 
 ### Hardware
 

@@ -59,6 +59,8 @@ ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście
 - *Warnings* w widoku węzła na stronie lokalnej, jak *Node settings → Warnings* na ekranie: *No data after*,
   *Offline* i progi każdej wielkości, zapis naraz (`POST /local/v1/node/warnings`); najdłuższe opóźnienie to jedna
   stała dla obu (`IMPLAB_WARNING_DELAY_MAX`).
+- *◀ Earlier* i *Later ▶* w widoku węzła na stronie lokalnej: kolejność węzłów, jak w *Settings → Nodes* na ekranie
+  (`POST /local/v1/node/move`; `GET /local/v1/node` podaje `place` i `of` węzła).
 - Tabela wariantów Imp Nexus: jakie funkcje są z ekranem, a jakie bez niego ([warianty](devices.md#warianty));
   tabela płytek podaje warianty każdej płytki.
 

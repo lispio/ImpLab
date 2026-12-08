@@ -219,7 +219,8 @@ it. Its node_uuid is in the node's log at its start: it tells which node it is (
 </div>
 <div id="node" hidden>
 <fieldset><legend id="nodename"></legend>
-<div class="head"><button id="rename" type="button">Rename</button><button id="forget" type="button">Forget</button></div>
+<div class="head"><button id="earlier" type="button">◀ Earlier</button><button id="later" type="button">Later ▶</button>
+<button id="rename" type="button">Rename</button><button id="forget" type="button">Forget</button></div>
 <div id="renamebox" hidden>
 <div class="f"><label for="newname">Name</label><input id="newname" maxlength="20" autocomplete="off"></div>
 <div class="small">Up to 20 letters, digits, spaces and _ . - (not first).</div>
@@ -757,7 +758,9 @@ async function node(id) {
 	shownNode = id;
 	shownActive = n.active;
 	show("node");
-	$("nodename").textContent = n.name;
+	$("nodename").textContent = n.name + "  (" + n.place + " of " + n.of + ")";
+	$("earlier").disabled = n.place <= 1;
+	$("later").disabled = n.place >= n.of;
 	$("newname").dataset.name = n.name;
 	/* Forgetting: sent to the node and waiting for its answer, or no answer (all tries used). */
 	const noAnswer = forgetting === id && !n.command_waiting && n.command_result &&
@@ -993,6 +996,19 @@ $("warnsave").onclick = async () => {
 	refillWarnings = r.status === 200; /* the form shows what is saved */
 	node(shownNode);
 };
+
+/* One place earlier or later in the order of Home and of the screen (Settings, Nodes). */
+async function move(dir) {
+	const r = await post("/local/v1/node/move", "id=" + shownNode + "&dir=" + dir);
+	if (r.status === 401 || r.status === 409 && r.json && r.json.error === "busy") {
+		return start();
+	}
+	message(r.status === 200 ? "" : r.status === 409 ? "Already the " + (dir < 0 ? "first." : "last.") :
+		"Not saved (" + r.status + ").");
+	node(shownNode);
+}
+$("earlier").onclick = () => move(-1);
+$("later").onclick = () => move(1);
 
 /* A command to the node (Node settings): set_interval or ping. */
 async function command(body) {

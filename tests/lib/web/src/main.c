@@ -538,7 +538,8 @@ ZTEST(implab_web, test_device)
 /*
  * The nodes, as on Home and the node's screen: the tiles in the screen order (the first two quantities), one node with
  * what it told, its state and every quantity (names and units as the screen shows them), its sensor error and its
- * threshold warning; renaming, the commands and warnings of Node settings and forgetting a node as on its screen. The latest values come over BLE, which this test
+ * threshold warning; renaming, the order, the commands and warnings of Node settings and forgetting a node as on its
+ * screen. The latest values come over BLE, which this test
  * has not: "value":null ("--" on the screen), and every node is silent, so forgetting is only on Imp Nexus; the values
  * and telling a node to forget are checked on the board. With a PIN all of it needs the login.
  */
@@ -613,7 +614,7 @@ ZTEST(implab_web, test_nodes)
 	request("GET", text, "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
 	snprintf(text, sizeof(text), "{\"id\":%u,\"name\":\"Cellar\",\"uuid\":\"41e00000-0000-0000-0000-000000000000\","
-		 "\"info\":null", a);
+		 "\"place\":1,\"of\":2,\"info\":null", a);
 	zassert_not_null(strstr(answer, text), "%s", answer);
 	zassert_not_null(strstr(answer, ",\"active\":false,\"last\":null,\"rssi\":null,\"received\":0,\"counter\":null,\"contact_s\":null,"
 				"\"report\":null,\"status\":null,\"command_waiting\":null,\"command_result\":null"),
@@ -733,6 +734,30 @@ ZTEST(implab_web, test_nodes)
 				"\"0.50\",\"delay_s\":60,"),
 			 "%s", answer);
 	zassert_not_null(strstr(answer, ",\"no_data_n\":3,\"offline\":false,"), "%s", answer);
+
+	/* The order, as in Settings -> Nodes: one place earlier or later, not past the first or the last. */
+	uint16_t ids[CONFIG_IMPLAB_NODES_MAX];
+
+	snprintf(form, sizeof(form), "id=%u&dir=2", a);
+	request("POST", "/local/v1/node/move", form, NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "dir");
+	snprintf(form, sizeof(form), "id=%u&dir=-1", a);
+	request("POST", "/local/v1/node/move", form, NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 409"), "already the first: %s", answer);
+	zassert_not_null(strstr(answer, "{\"error\":\"edge\"}"), "%s", answer);
+	snprintf(form, sizeof(form), "id=%u&dir=1", a);
+	request("POST", "/local/v1/node/move", form, NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"saved\":true}"), "%s", answer);
+	zassert_equal(implab_nodes_list(ids, ARRAY_SIZE(ids)), 2);
+	zassert_true(ids[0] == b && ids[1] == a, "a after b now");
+	snprintf(text, sizeof(text), "/local/v1/node?id=%u", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, ",\"place\":2,\"of\":2,"), "%s", answer);
+	request("POST", "/local/v1/node/move", form, NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"error\":\"edge\"}"), "already the last: %s", answer);
+	snprintf(form, sizeof(form), "id=%u&dir=-1", a);
+	request("POST", "/local/v1/node/move", form, NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"saved\":true}"), "back: %s", answer);
 
 	/* Forget: a silent node (no BLE here) only on Imp Nexus; a node that sends is told first (on the board). */
 	snprintf(text, sizeof(text), "id=%u&here=maybe", b);
@@ -955,6 +980,8 @@ ZTEST(implab_web, test_setup_mode)
 	request("POST", "/local/v1/node/command", "id=1&command=ping", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 	request("POST", "/local/v1/node/warnings", "id=1&no_data_n=2", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
+	request("POST", "/local/v1/node/move", "id=1&dir=1", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 	request("GET", "/local/v1/join", "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);

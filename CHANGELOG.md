@@ -58,6 +58,8 @@ Result codes are given as codes (e.g. `E3103`), as in the [list of codes](doc/co
 - *Warnings* in the node's view on the local page, as *Node settings → Warnings* on the screen: *No data after*,
   *Offline* and the thresholds of each quantity, saved at once (`POST /local/v1/node/warnings`); the longest delay is
   one constant for both (`IMPLAB_WARNING_DELAY_MAX`).
+- *◀ Earlier* and *Later ▶* in the node's view on the local page: the order of the nodes, as in *Settings → Nodes* on
+  the screen (`POST /local/v1/node/move`; `GET /local/v1/node` gives the node's `place` and `of`).
 - The table of Imp Nexus variants: which functions there are with a screen and without one
   ([variants](doc/devices.en.md#variants)); the boards table names the variants of each board.
 

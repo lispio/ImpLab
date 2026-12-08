@@ -25,7 +25,8 @@ Funkcje zależą od wariantu, nie od płytki. Które warianty da się zbudować 
 | Zmiana nazwy i zapominanie węzła na stronie (*Rename*, *Forget* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
 | Interwał raportów i ping węzła na stronie (*Node settings* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
 | Ostrzeżenia węzła na stronie (*Warnings* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
-| Pozostałe ustawienia ekranu (kolejność) | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
+| Kolejność węzłów na stronie (*◀ Earlier*, *Later ▶* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
+| Na razie tylko na ekranie: lista *Warnings*, wykresy i historia węzła, sieć wybrana ze skanu, *New certificate* | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
 | Pierwsza konfiguracja | na ekranie | tryb konfiguracji: BOOT 5 s ([pierwsza konfiguracja](#pierwsza-konfiguracja)) |
 | Zapomniany PIN | tylko `west flash --erase` (usuwa wszystkie ustawienia) | tryb konfiguracji |
 | Odcisk certyfikatu strony | na ekranie i w logu | w logu |
@@ -398,8 +399,9 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
     ostrzeżenie; czerwony z błędem, pomarańczowy z ostrzeżeniem progowym, szary, gdy milczy. Kafelek otwiera swój węzeł:
     to, co pokazuje ekran węzła (odczyty z nazwami i jednostkami, błąd, aktywne ostrzeżenia, ostatnie zakończone
     ostrzeżenie i błąd, ostatnie dane z RSSI, kontakt bez przerwy) i jego *Node info* (typ, firmware, `node_id`,
-    `node_uuid`, czujniki, ustawione ostrzeżenia, łącze, status, interwał). W prawym górnym rogu widoku węzła przyciski *Rename* (nazwa według zasad ekranu) i *Forget*
-    ([dołączanie węzła](#dołączanie-węzła)), jak ✎ i 🗑 na ekranie. W prawym górnym rogu sekcji przycisk *Add node* ([dołączanie węzła](#dołączanie-węzła)). Pod kafelkami lista plików karty z rozmiarami (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, a w `DATA/<rok>/` pliki
+    `node_uuid`, czujniki, ustawione ostrzeżenia, łącze, status, interwał). Tytuł podaje miejsce węzła w kolejności (*Cellar (2 of 3)*). W prawym górnym rogu widoku węzła przyciski
+    *◀ Earlier* i *Later ▶* (o jedno miejsce w kolejności *Home* i *Settings → Nodes*), *Rename* (nazwa według zasad
+    ekranu) i *Forget* ([dołączanie węzła](#dołączanie-węzła)), jak ✎ i 🗑 na ekranie. W prawym górnym rogu sekcji przycisk *Add node* ([dołączanie węzła](#dołączanie-węzła)). Pod kafelkami lista plików karty z rozmiarami (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, a w `DATA/<rok>/` pliki
     `.CSV` i `.SUM`) i pobieranie każdego pliku; dzisiejszy plik kończy się na ostatniej pełnej linii z chwili
     rozpoczęcia pobierania;
   - **Settings**: najpierw tylko to, co ustawione (*Wi-Fi*: tryb i sieć, *PIN*: *Set* albo *None* z ostrzeżeniem,

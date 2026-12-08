@@ -21,6 +21,7 @@
  *   GET  /local/v1/node?id=N               one node: its screen and Node info (in parts)
  *   POST /local/v1/node/name (id, name), /node/forget (id[, here=yes])   as on the node's screen
  *   POST /local/v1/node/command (id, command=ping|set_interval, interval)  as in Node settings
+ *   POST /local/v1/node/move (id, dir=-1|1)   one place earlier or later in the screen order
  *   POST /local/v1/node/warnings (id, no_data_n, offline, q<i>_above, _below, _hysteresis, _delay_s)   its warnings
  *   GET  /local/v1/join                    the join window of Add node: its state and the nodes asking to join
  *   POST /local/v1/join/open, /join/close, /join/accept (uuid=...)   Add node, as on the screen
@@ -1272,7 +1273,17 @@ static void node_about(size_t *len)
 	out_text(len, shown.name);
 	out_add(len, ",\"uuid\":");
 	out_uuid(len, shown.uuid);
-	out_add(len, ",\"info\":");
+	/* Its place in the screen order (Home, Settings -> Nodes), from 1, of all nodes. */
+	uint16_t ids[CONFIG_IMPLAB_NODES_MAX];
+	size_t count = implab_nodes_list(ids, ARRAY_SIZE(ids));
+	size_t place = 0;
+
+	for (size_t i = 0; i < count; i++) {
+		if (ids[i] == shown.id) {
+			place = i + 1;
+		}
+	}
+	out_fmt(len, ",\"place\":%u,\"of\":%u,\"info\":", (unsigned int)place, (unsigned int)count);
 	if (implab_nodes_info_get(shown.id, &info) != 0) {
 		out_add(len, "null"); /* the node tells it after its next start */
 		return;
@@ -1692,6 +1703,7 @@ enum node_action {
 	NODE_FORGET,
 	NODE_COMMAND,
 	NODE_WARNINGS,
+	NODE_MOVE,
 };
 
 /* The longest form of POST /node/warnings: every field of every quantity at its longest ("-2147483648" + a point). */
@@ -1779,6 +1791,9 @@ static const char *warnings_form(const struct implab_node *node, struct implab_n
  * the numbers with at most the quantity's decimals, as typed (no rounding); 400 names the first field not valid
  * ("q0_below" also when min is not under max).
  *
+ * Moving (POST /node/move, id=N&dir=-1|1; Settings -> Nodes on the screen) puts the node one place earlier or later in
+ * the screen order; 409 {"error":"edge"} when it is already the first or the last.
+ *
  * A command (ui/screens/node_settings.c) waits for the node's next message, when it listens: {"saved":true} when it
  * is queued (it replaces one still waiting); GET /node shows it waiting, then its result. set_interval needs interval,
  * IMPLAB_NODES_INTERVAL_MIN to _MAX seconds.
@@ -1830,6 +1845,23 @@ static int node_action_handler(struct http_client_ctx *client, enum http_transac
 			return 0;
 		}
 		saved(rsp, implab_nodes_warnings_set(id, &w)); /* events setting_changed, node_offline / node_online */
+		return 0;
+	}
+	if ((enum node_action)(uintptr_t)user_data == NODE_MOVE) {
+		field("dir", text, sizeof(text));
+		int dir = strcmp(text, "-1") == 0 ? -1 : strcmp(text, "1") == 0 ? 1 : 0;
+
+		if (dir == 0) {
+			not_valid(rsp, "dir");
+			return 0;
+		}
+		err = implab_nodes_move(id, dir);
+		if (err == -EINVAL) {
+			form_clear();
+			reply(rsp, HTTP_409_CONFLICT, "{\"error\":\"edge\"}"); /* already the first or the last */
+		} else {
+			saved(rsp, err);
+		}
 		return 0;
 	}
 	if ((enum node_action)(uintptr_t)user_data == NODE_COMMAND) {
@@ -1931,6 +1963,8 @@ API_DATA(node_command, "/local/v1/node/command", BIT(HTTP_POST), "application/js
 	 (void *)(uintptr_t)NODE_COMMAND);
 API_DATA(node_warnings, "/local/v1/node/warnings", BIT(HTTP_POST), "application/json", node_action_handler,
 	 (void *)(uintptr_t)NODE_WARNINGS);
+API_DATA(node_move, "/local/v1/node/move", BIT(HTTP_POST), "application/json", node_action_handler,
+	 (void *)(uintptr_t)NODE_MOVE);
 API(join, "/local/v1/join", BIT(HTTP_GET), "application/json", join_handler);
 API_DATA(join_open, "/local/v1/join/open", BIT(HTTP_POST), "application/json", join_action_handler,
 	 (void *)(uintptr_t)JOIN_OPEN);

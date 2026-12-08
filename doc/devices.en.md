@@ -25,7 +25,8 @@ of [boards](hardware.en.md#boards); building: [firmware](firmware.en.md#firmware
 | Renaming and forgetting a node on the page (*Rename*, *Forget* in the node's view) | with `web.conf` (and on the screen) | ✓ |
 | The report interval and ping of a node on the page (*Node settings* in the node's view) | with `web.conf` (and on the screen) | ✓ |
 | A node's warnings on the page (*Warnings* in the node's view) | with `web.conf` (and on the screen) | ✓ |
-| The other settings of the screen (order) | on the screen | not yet: only on the screen, which is not there |
+| The order of the nodes on the page (*◀ Earlier*, *Later ▶* in the node's view) | with `web.conf` (and on the screen) | ✓ |
+| Only on the screen so far: the *Warnings* list, the charts and the node history, a network chosen from a scan, *New certificate* | on the screen | not yet: only on the screen, which is not there |
 | First setup | on the screen | the setup mode: BOOT 5 s ([first setup](#first-setup)) |
 | Forgotten PIN | only `west flash --erase` (removes all settings) | the setup mode |
 | The page's certificate fingerprint | on the screen and in the log | in the log |
@@ -396,8 +397,9 @@ Measurements and tests on several XIAO ESP32-C6 boards:
     *up* or the short warning; red with an error, orange with a threshold warning, grey when silent. A tile opens its
     node: what the node's screen shows (the readings with names and units, the error, the active warnings, the last
     warning and error that ended, the last data with RSSI, the contact without a break) and its *Node info* (type,
-    firmware, `node_id`, `node_uuid`, sensors, warnings set, link, status, interval). At the top right of the node's view the buttons *Rename* (the name with the rules of the screen) and
-    *Forget* ([joining a node](#joining-a-node)), as ✎ and 🗑 on the screen. At the top right of the section the button *Add node* ([joining a node](#joining-a-node)). Under the tiles the
+    firmware, `node_id`, `node_uuid`, sensors, warnings set, link, status, interval). The title gives the node's place in the order (*Cellar (2 of 3)*). At the top right of the node's view
+    the buttons *◀ Earlier* and *Later ▶* (one place in the order of *Home* and of *Settings → Nodes*), *Rename* (the
+    name with the rules of the screen) and *Forget* ([joining a node](#joining-a-node)), as ✎ and 🗑 on the screen. At the top right of the section the button *Add node* ([joining a node](#joining-a-node)). Under the tiles the
     list of the card's files with their sizes (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, and in
     `DATA/<year>/` the `.CSV` and `.SUM` files) and a download of each file; today's file ends at the last complete
     line as it was when the download began;

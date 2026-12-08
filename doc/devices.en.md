@@ -394,6 +394,10 @@ Measurements and tests on several XIAO ESP32-C6 boards:
 - On the first visit the browser warns about the certificate. Compare the fingerprint in the certificate
   details with the one on Imp Nexus's screen, and only then add the exception. *New certificate* gives a new
   fingerprint, and the browser warns again (event `web_certificate`).
+- The fingerprint is also in the log at every start of the page (it is not a secret: the browser shows it to
+  anyone), right after `local page on, port 443`: `certificate SHA-256 AB:CD:… (compare it with the one the browser
+  shows)`. Without a screen this is the only place to see it: the board over USB and `familiar board monitor`.
+  Without a computer with a cable, the browser's warning and the user's decision remain.
 
 #### First setup
 

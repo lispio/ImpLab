@@ -394,6 +394,10 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
 - Przy pierwszym wejściu przeglądarka ostrzega o certyfikacie. Porównaj odcisk w szczegółach certyfikatu z
   odciskiem na ekranie Imp Nexus, a dopiero potem dodaj wyjątek. *New certificate* daje nowy odcisk i przeglądarka
   ostrzega od nowa (zdarzenie `web_certificate`).
+- Odcisk jest też w logu przy każdym starcie strony (nie jest tajny: przeglądarka pokazuje go każdemu), zaraz po
+  `local page on, port 443`: `certificate SHA-256 AB:CD:… (compare it with the one the browser shows)`. Bez ekranu
+  to jedyne miejsce, gdzie go widać: płytka przez USB i `familiar board monitor`. Bez komputera z kablem zostaje
+  ostrzeżenie przeglądarki i decyzja użytkownika.
 
 #### Pierwsza konfiguracja
 

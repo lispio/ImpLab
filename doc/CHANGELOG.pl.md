@@ -31,7 +31,8 @@ ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście
   [podłączenie](hardware.md#imp-nexus-bez-ekranu)). Bez ekranu strona lokalna jest zawsze włączona
   (`CONFIG_IMPLAB_WEB_ALWAYS_ON`); BOOT przytrzymany przez 5 s włącza tryb konfiguracji (`lib/setup`): otwarta sieć
   z osobną nazwą (`implab-xxxx-setup`) i ustawienia bez logowania przez 10 minut, koniec po *Finish* albo po czasie, zdarzenia `setup_started`
-  i `setup_ended`; dioda stanu pokazuje stan ([pierwsza konfiguracja](devices.md#pierwsza-konfiguracja)).
+  i `setup_ended`; dioda stanu pokazuje stan ([pierwsza konfiguracja](devices.md#pierwsza-konfiguracja)). Odcisk
+  certyfikatu jest w logu przy każdym starcie strony, do porównania z przeglądarką bez ekranu.
 - Ustawienia na stronie lokalnej: tryb Wi-Fi, sieć do połączenia (wpisana ręcznie), hasło własnej sieci i PIN, w jednym
   formularzu zapisywanym naraz (`POST /local/v1/settings`: najpierw sprawdzenie wszystkich pól, Wi-Fi startuje od
   nowa raz), tymi samymi funkcjami i zdarzeniami co ekran; widoki *Home* (pliki karty) i *Settings*; hasła tylko

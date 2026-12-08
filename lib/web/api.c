@@ -20,6 +20,7 @@
  *   GET  /local/v1/nodes                   the nodes' tiles of Home, in the screen order (one node per part)
  *   GET  /local/v1/node?id=N               one node: its screen and Node info (in parts)
  *   POST /local/v1/node/name (id, name), /node/forget (id[, here=yes])   as on the node's screen
+ *   POST /local/v1/node/command (id, command=ping|set_interval, interval)  as in Node settings
  *   GET  /local/v1/join                    the join window of Add node: its state and the nodes asking to join
  *   POST /local/v1/join/open, /join/close, /join/accept (uuid=...)   Add node, as on the screen
  *
@@ -1688,17 +1689,23 @@ static int join_action_handler(struct http_client_ctx *client, enum http_transac
 enum node_action {
 	NODE_NAME,
 	NODE_FORGET,
+	NODE_COMMAND,
 };
 
 /*
- * POST /local/v1/node/name (id=N&name=...) and /node/forget (id=N[&here=yes]): what the node's screen does, with its
- * functions (the same events). A change like a setting: the session and the header X-Implab; refused in the setup
+ * POST /local/v1/node/name (id=N&name=...), /node/forget (id=N[&here=yes]) and /node/command
+ * (id=N&command=ping|set_interval[&interval=S]): what the node's screen and its Node settings do, with their functions
+ * (the same events). A change like a setting: the session and the header X-Implab; refused in the setup
  * mode. 400 a bad id or name, 404 a node that is not known.
  *
  * Forgetting (ui/screens/node.c, on_forget()): a node that sends gets the command "forget", forgets this Imp Nexus too
  * and asks to join again; Imp Nexus removes it when it confirms ({"forget":"waiting"}: GET /node shows the command
  * waiting, then 404). A silent node, or here=yes (no answer), is removed only on Imp Nexus ({"forget":"removed"}): then
  * BOOT held on the node. The node's data on the card stays; joining again it is a new node.
+ *
+ * A command (ui/screens/node_settings.c) waits for the node's next message, when it listens: {"saved":true} when it
+ * is queued (it replaces one still waiting); GET /node shows it waiting, then its result. set_interval needs interval,
+ * IMPLAB_NODES_INTERVAL_MIN to _MAX seconds.
  */
 static int node_action_handler(struct http_client_ctx *client, enum http_transaction_status status,
 			       const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
@@ -1734,6 +1741,36 @@ static int node_action_handler(struct http_client_ctx *client, enum http_transac
 			return 0;
 		}
 		saved(rsp, implab_nodes_set_name(id, text)); /* the form is cleared */
+		return 0;
+	}
+	if ((enum node_action)(uintptr_t)user_data == NODE_COMMAND) {
+		char interval[8];
+		char *end;
+		long seconds = 0;
+		uint8_t code;
+
+		field("command", text, sizeof(text));
+		if (strcmp(text, "ping") == 0) {
+			code = IMPLAB_IMPTALK_CMD_PING;
+		} else if (strcmp(text, "set_interval") == 0) {
+			code = IMPLAB_IMPTALK_CMD_SET_INTERVAL;
+		} else {
+			not_valid(rsp, "command");
+			return 0;
+		}
+		field("interval", interval, sizeof(interval));
+		if (code == IMPLAB_IMPTALK_CMD_SET_INTERVAL) {
+			seconds = strtol(interval, &end, 10);
+			if (interval[0] < '0' || interval[0] > '9' || *end != '\0' || seconds < IMPLAB_NODES_INTERVAL_MIN ||
+			    seconds > IMPLAB_NODES_INTERVAL_MAX) {
+				not_valid(rsp, "interval");
+				return 0;
+			}
+		} else if (interval[0] != '\0') {
+			not_valid(rsp, "interval"); /* ping has no argument */
+			return 0;
+		}
+		saved(rsp, implab_nodes_command(id, code, (int32_t)seconds));
 		return 0;
 	}
 	if (!yes_field("here", &here)) {
@@ -1801,6 +1838,8 @@ API_DATA(node_name, "/local/v1/node/name", BIT(HTTP_POST), "application/json", n
 	 (void *)(uintptr_t)NODE_NAME);
 API_DATA(node_forget, "/local/v1/node/forget", BIT(HTTP_POST), "application/json", node_action_handler,
 	 (void *)(uintptr_t)NODE_FORGET);
+API_DATA(node_command, "/local/v1/node/command", BIT(HTTP_POST), "application/json", node_action_handler,
+	 (void *)(uintptr_t)NODE_COMMAND);
 API(join, "/local/v1/join", BIT(HTTP_GET), "application/json", join_handler);
 API_DATA(join_open, "/local/v1/join/open", BIT(HTTP_POST), "application/json", join_action_handler,
 	 (void *)(uintptr_t)JOIN_OPEN);

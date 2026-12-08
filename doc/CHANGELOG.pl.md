@@ -54,6 +54,8 @@ ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście
   `/node/forget`): węzeł, który nadaje, dostaje polecenie zapomnienia też tego Imp Nexus, milczący (albo taki, który nie
   odpowiada) zostaje zapomniany tylko na Imp Nexus; po zalogowaniu, nie w trybie konfiguracji. `GET /local/v1/node`
   podaje też `active`.
+- *Node settings* w widoku węzła na stronie lokalnej: interwał raportów (2–3600 s) i *Ping*, jak na ekranie
+  (`POST /local/v1/node/command`); zakres to jedna para stałych dla obu (`IMPLAB_NODES_INTERVAL_MIN`, `_MAX`).
 - Tabela wariantów Imp Nexus: jakie funkcje są z ekranem, a jakie bez niego ([warianty](devices.md#warianty));
   tabela płytek podaje warianty każdej płytki.
 

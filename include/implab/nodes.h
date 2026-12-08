@@ -281,6 +281,9 @@ bool implab_nodes_any_error(void);
  * node and the node's report interval are kept in flash.
  */
 #define IMPLAB_NODES_COMMAND_TRIES 10
+/** The report interval the user may set (command set_interval), seconds: the same on the screen and the page. */
+#define IMPLAB_NODES_INTERVAL_MIN 2
+#define IMPLAB_NODES_INTERVAL_MAX 3600
 
 /**
  * Queue a command for a node (it replaces one still waiting), with the event node_cmd.

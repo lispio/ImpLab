@@ -53,6 +53,8 @@ Result codes are given as codes (e.g. `E3103`), as in the [list of codes](doc/co
   (`POST /local/v1/node/name`, `/node/forget`): a node that sends is told to forget this Imp Nexus too, a silent one (or
   one that does not answer) is forgotten only on Imp Nexus; with the login, not in the setup mode. `GET /local/v1/node`
   also gives `active`.
+- *Node settings* in the node's view on the local page: the report interval (2–3600 s) and *Ping*, as on the screen
+  (`POST /local/v1/node/command`); the range is one pair of constants for both (`IMPLAB_NODES_INTERVAL_MIN`, `_MAX`).
 - The table of Imp Nexus variants: which functions there are with a screen and without one
   ([variants](doc/devices.en.md#variants)); the boards table names the variants of each board.
 

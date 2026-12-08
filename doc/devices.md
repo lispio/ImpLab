@@ -23,7 +23,8 @@ Funkcje zależą od wariantu, nie od płytki. Które warianty da się zbudować 
 | Węzły na stronie: kafelki *Home* oraz ekran i *Node info* każdego węzła, tylko do odczytu ([strona lokalna](#strona-lokalna)) | z `web.conf` | ✓ |
 | Dodawanie węzła na stronie (*Add node*, [dołączanie węzła](#dołączanie-węzła)) | z `web.conf` (i na ekranie) | ✓ |
 | Zmiana nazwy i zapominanie węzła na stronie (*Rename*, *Forget* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
-| Pozostałe ustawienia ekranu (kolejność, interwał raportów, ping, ostrzeżenia) | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
+| Interwał raportów i ping węzła na stronie (*Node settings* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
+| Pozostałe ustawienia ekranu (kolejność, ostrzeżenia) | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
 | Pierwsza konfiguracja | na ekranie | tryb konfiguracji: BOOT 5 s ([pierwsza konfiguracja](#pierwsza-konfiguracja)) |
 | Zapomniany PIN | tylko `west flash --erase` (usuwa wszystkie ustawienia) | tryb konfiguracji |
 | Odcisk certyfikatu strony | na ekranie i w logu | w logu |
@@ -1063,7 +1064,8 @@ nigdy nie trafiają do tego komunikatu.
 - Imp Nexus poznaje odstęp węzła z odpowiedzi; jeśli go nie zna, raz po starcie sam wysyła ping. Ekran:
   *Node info* (tylko informacje, wynik ostatniego polecenia), *Node settings*: kafelki *Report interval* (odstęp na
   klawiaturze numerycznej z PIN-em), *Ping* i *Warnings* (liczba progów; pomarańczowy, gdy węzeł jest offline), a pod
-  nimi wynik ostatniego polecenia.
+  nimi wynik ostatniego polecenia. Na stronie lokalnej widok węzła ma sekcję *Node settings* z *Report interval* (2–3600 s,
+  *Set*) i *Ping*, a pod nimi polecenie czekające albo wynik ostatniego (ostrzeżenia: na razie tylko na ekranie).
 - Format wiadomości: polecenie 23 B, status 40 B ([ImpTalk](#łącze-z-imp-nexus-imptalk)), oba mieszczą się w ramce
   LoRa.
 

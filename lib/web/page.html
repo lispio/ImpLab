@@ -231,6 +231,14 @@ it. Its node_uuid is in the node's log at its start: it tells which node it is (
 <p id="nodestate" class="pre"></p>
 <table id="nodeinfo"></table>
 </fieldset>
+<fieldset><legend>Node settings</legend>
+<div class="f"><label for="interval">Report interval</label>
+<div class="pw"><input id="interval" type="number" min="2" max="3600" step="1" inputmode="numeric">
+<button id="intervalset" type="button">Set</button></div></div>
+<div class="small">2 to 3600 s. A command reaches the node after its next message (it listens only then).</div>
+<div class="buttons"><button id="ping" type="button">Ping</button></div>
+<p id="command" class="small"></p>
+</fieldset>
 </div>
 <script>
 "use strict";
@@ -729,6 +737,7 @@ async function node(id) {
 	if (shownNode !== id) {
 		$("renamebox").hidden = true;
 		forgetting = 0;
+		$("interval").value = n.interval_s !== null ? n.interval_s : n.silent_s; /* as the screen offers it */
 	}
 	shownNode = id;
 	shownActive = n.active;
@@ -742,6 +751,11 @@ async function node(id) {
 	$("forgetstate").textContent = n.command_waiting === "forget" ? "Waiting for the node to confirm..." :
 		noAnswer ? "⚠ No answer from the node." : "";
 	$("forgethere").hidden = !noAnswer;
+	/* Node settings: the command waiting, or how the last one ended (as on the screen). */
+	const cr = n.command_result;
+	$("command").textContent = n.command_waiting ? n.command_waiting + ": waiting for the node" : cr ?
+		(cr.result.code === "S0000" ? "✓ " + cr.command + " done" : "⚠ " + cr.command + " " + cr.result.code + " " +
+		cr.result.text) : "";
 	const rows = (table, list) => {
 		table.textContent = "";
 		for (const [k, v] of list) {
@@ -914,6 +928,26 @@ $("renamesave").onclick = async () => {
 	}
 	node(shownNode);
 };
+
+/* A command to the node (Node settings): set_interval or ping. */
+async function command(body) {
+	const r = await post("/local/v1/node/command", "id=" + shownNode + "&" + body);
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	message(r.status === 200 ? "" : r.status === 400 ? "Not valid: the interval is 2 to 3600 s." :
+		"Not sent (" + r.status + ").");
+	node(shownNode);
+}
+
+$("intervalset").onclick = () => {
+	const v = $("interval").value;
+	if (!/^[0-9]+$/.test(v) || Number(v) < 2 || Number(v) > 3600) {
+		return message("The interval: 2 to 3600 s.");
+	}
+	command("command=set_interval&interval=" + v);
+};
+$("ping").onclick = () => command("command=ping");
 
 async function forgetNode(here) {
 	const r = await post("/local/v1/node/forget", "id=" + shownNode + (here ? "&here=yes" : ""));

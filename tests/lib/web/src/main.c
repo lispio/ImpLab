@@ -538,7 +538,7 @@ ZTEST(implab_web, test_device)
 /*
  * The nodes, as on Home and the node's screen: the tiles in the screen order (the first two quantities), one node with
  * what it told, its state and every quantity (names and units as the screen shows them), its sensor error and its
- * threshold warning; renaming and forgetting a node as on its screen. The latest values come over BLE, which this test
+ * threshold warning; renaming, the commands of Node settings and forgetting a node as on its screen. The latest values come over BLE, which this test
  * has not: "value":null ("--" on the screen), and every node is silent, so forgetting is only on Imp Nexus; the values
  * and telling a node to forget are checked on the board. With a PIN all of it needs the login.
  */
@@ -658,6 +658,37 @@ ZTEST(implab_web, test_nodes)
 	zassert_not_null(strstr(answer, "{\"saved\":true}"), "%s", answer);
 	zassert_ok(implab_nodes_get(b, &node));
 	zassert_str_equal(node.name, "Shed 2");
+
+	/* Node settings: a command waits for the node's next message (here none comes), the last one replaces it. */
+	uint8_t code;
+
+	snprintf(text, sizeof(text), "id=%u&command=reboot", a);
+	request("POST", "/local/v1/node/command", text, NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "command");
+	snprintf(text, sizeof(text), "id=%u&command=set_interval&interval=1", a);
+	request("POST", "/local/v1/node/command", text, NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "interval");
+	snprintf(text, sizeof(text), "id=%u&command=set_interval&interval=3601", a);
+	request("POST", "/local/v1/node/command", text, NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "interval");
+	snprintf(text, sizeof(text), "id=%u&command=set_interval&interval=10s", a);
+	request("POST", "/local/v1/node/command", text, NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "interval");
+	snprintf(text, sizeof(text), "id=%u&command=ping&interval=5", a);
+	request("POST", "/local/v1/node/command", text, NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "interval");
+	zassert_false(implab_nodes_command_waiting(a, NULL), "not valid: nothing sent");
+	snprintf(text, sizeof(text), "id=%u&command=set_interval&interval=10", a);
+	request("POST", "/local/v1/node/command", text, NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"saved\":true}"), "%s", answer);
+	zassert_true(implab_nodes_command_waiting(a, &code) && code == IMPLAB_IMPTALK_CMD_SET_INTERVAL);
+	snprintf(text, sizeof(text), "/local/v1/node?id=%u", a);
+	request("GET", text, "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, ",\"command_waiting\":\"set_interval\","), "%s", answer);
+	snprintf(text, sizeof(text), "id=%u&command=ping", a);
+	request("POST", "/local/v1/node/command", text, NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"saved\":true}"), "%s", answer);
+	zassert_true(implab_nodes_command_waiting(a, &code) && code == IMPLAB_IMPTALK_CMD_PING, "the last one waits");
 
 	/* Forget: a silent node (no BLE here) only on Imp Nexus; a node that sends is told first (on the board). */
 	snprintf(text, sizeof(text), "id=%u&here=maybe", b);
@@ -876,6 +907,8 @@ ZTEST(implab_web, test_setup_mode)
 	request("POST", "/local/v1/node/name", "id=1&name=Shed", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 	request("POST", "/local/v1/node/forget", "id=1", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
+	request("POST", "/local/v1/node/command", "id=1&command=ping", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 	request("GET", "/local/v1/join", "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);

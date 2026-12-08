@@ -23,7 +23,8 @@ of [boards](hardware.en.md#boards); building: [firmware](firmware.en.md#firmware
 | The nodes on the page: the tiles of *Home* and each node's screen and *Node info*, read only ([local page](#local-page)) | with `web.conf` | ✓ |
 | Adding a node on the page (*Add node*, [joining a node](#joining-a-node)) | with `web.conf` (and on the screen) | ✓ |
 | Renaming and forgetting a node on the page (*Rename*, *Forget* in the node's view) | with `web.conf` (and on the screen) | ✓ |
-| The other settings of the screen (order, report interval, ping, warnings) | on the screen | not yet: only on the screen, which is not there |
+| The report interval and ping of a node on the page (*Node settings* in the node's view) | with `web.conf` (and on the screen) | ✓ |
+| The other settings of the screen (order, warnings) | on the screen | not yet: only on the screen, which is not there |
 | First setup | on the screen | the setup mode: BOOT 5 s ([first setup](#first-setup)) |
 | Forgotten PIN | only `west flash --erase` (removes all settings) | the setup mode |
 | The page's certificate fingerprint | on the screen and in the log | in the log |
@@ -1072,7 +1073,9 @@ code, e.g. `joining failed: E3201 node firmware not supported, update the node (
 - Imp Nexus learns the node's interval from its answer; if it does not know it, it sends a ping once after
   start by itself. Screens: *Node info* (information only, the answer to the last command), *Node settings*: the tiles
   *Report interval* (the interval on the number keypad with the PIN), *Ping* and *Warnings* (the number of thresholds;
-  orange when the node is offline), and below them the result of the last command.
+  orange when the node is offline), and below them the result of the last command. On the local page the node's view
+  has the section *Node settings* with *Report interval* (2–3600 s, *Set*) and *Ping*, and under them the command
+  waiting or how the last one ended (the warnings: only on the screen for now).
 - Message format: a command is 23 B, a status 40 B ([ImpTalk](#link-to-imp-nexus-imptalk)); both fit a LoRa frame.
 
 ### First node

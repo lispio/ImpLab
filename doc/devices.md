@@ -394,7 +394,10 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
 - Na stronie widoki ekranu; przycisk w nagłówku (*Settings* / *Home*) przełącza między *Home* a *Settings*. Po
   zalogowaniu (albo bez PIN-u) otwiera się *Home*, w trybie konfiguracji jest tylko *Settings*. *Home*, węzeł i to, co
   pokazuje *Settings*, oraz *Add node* są czytane ponownie co 2 s, tylko gdy przeglądarka pokazuje stronę (połączenie
-  zostaje otwarte między żądaniami, więc uzgadnianie TLS się nie powtarza):
+  zostaje otwarte między żądaniami, więc uzgadnianie TLS się nie powtarza). Imp Nexus obsługuje jedno połączenie
+  naraz (`CONFIG_HTTP_SERVER_MAX_CLIENTS=1`). Po odświeżeniu strony w przeglądarce (F5) stare połączenie może je
+  zajmować, aż Imp Nexus je zamknie (po 10 s bez żądań), więc kafelki węzłów i lista plików mogą przez kilka sekund
+  być puste i wracają same. Tak to wygląda na XIAO ESP32-C6 (2026-12-08); na innej płytce może być inaczej albo wcale:
   - **Home**: kafelki węzłów jak na ekranie ([ekran główny](#ekran-główny)), w kolejności ekranu, każdy węzeł (wyłączony
     szary z *offline*): nazwa i jak dawno przyszły dane, dwie pierwsze wielkości, *LMT* oraz *up* albo krótkie
     ostrzeżenie; czerwony z błędem, pomarańczowy z ostrzeżeniem progowym, szary, gdy milczy. Kafelek otwiera swój węzeł:

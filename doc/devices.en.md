@@ -392,7 +392,11 @@ Measurements and tests on several XIAO ESP32-C6 boards:
 - The page has the views of the screen; a button in the header (*Settings* / *Home*) switches between *Home* and
   *Settings*. After the login (or without a PIN) *Home* opens, in the setup mode there is *Settings* only. *Home*, a
   node, *Add node* and what *Settings* shows are read again every 2 s, only while the browser shows the page (the
-  connection stays open between the requests, so the TLS handshake is not repeated):
+  connection stays open between the requests, so the TLS handshake is not repeated). Imp Nexus serves one connection
+  at a time (`CONFIG_HTTP_SERVER_MAX_CLIENTS=1`). After the page is reloaded in the browser (F5) the old connection
+  may hold it until Imp Nexus closes it (after 10 s without requests), so the nodes' tiles and the list of files may
+  be empty for a few seconds and come back by themselves. So it is on the XIAO ESP32-C6 (2026-12-08); on another board
+  it may differ or not happen at all:
   - **Home**: the nodes' tiles as on the screen ([Home screen](#home-screen)), in the screen order, every node (an
     offline one in grey with *offline*): the name and how long ago its data came, the first two quantities, *LMT*, and
     *up* or the short warning; red with an error, orange with a threshold warning, grey when silent. A tile opens its

@@ -42,6 +42,8 @@ Odpowiedzi są w JSON.
 | `GET /local/v1/recent/events`, `/recent/log` | ostatnie zdarzenia albo wiersze logu z RAM, od najnowszych, jako tekst (`text/plain`); całe pliki: lista plików karty |
 | `GET /local/v1/nodes` | kafelki węzłów z *Home*, w kolejności ekranu: `[{"id":…,"name":…,"offline":…,"active":…,"interval_s":…\|null,"last":moment\|null,"contact_s":…\|null,"error":{"code":"E1201","text":…}\|null,"warnings":[{"quantity":0,"short":"Temp","kind":"above"\|"below"}],"quantities":[wielkość, wielkość]}]`: `active` nie milczy, `contact_s` kontakt bez przerwy, `quantities` dwie pierwsze |
 | `GET /local/v1/node?id=N` | jeden węzeł, to, co pokazują jego ekran i *Node info*: `{"id","name","uuid","info":{"type","description","firmware","build","board","link","power"}\|null,"last","rssi","received","counter","contact_s","report":{"up","down","sent","unacked","at"}\|null,"status":{"firmware","uptime_s","interval_s","power","rssi","at"}\|null,"command_waiting","command_result":{"command","result":{"code","text"}}\|null,"interval_s","silent_s","no_data_n","offline","error":{"code","text","since"}\|null,"past_error":{…,"since","end"}\|null,"past_warning":{"quantity","kind","limit","since","end"}\|null,"quantities":[…]}`; 400 zły `id`, 404 nieznany węzeł |
+| `GET /local/v1/join` | okno dołączania *Add node*: `{"state":"closed"\|"open"\|"joining"\|"done"\|"failed","left_s":…,"node_id":…\|null,"error":{"code","text"}\|null,"requests":[{"uuid":…,"type":"IL-TH1","rssi":…,"known":…}]}`; prośby tylko, gdy okno jest otwarte; `type` pochodzi z prośby, która nie jest podpisana: tylko etykieta |
+| `POST /local/v1/join/open`, `/join/close`, `/join/accept` (`uuid=…`) | *Add node* jak na ekranie: otwiera okno 2 min, zamyka je, akceptuje węzeł o tym `node_uuid`; odpowiedź to okno jak po `GET`; 400 zły `uuid`, 404 węzeł (już) nie prosi, 409 `not_open` |
 
 - Odpowiedzi o węzłach:
   - chwila to `{"time":"2026-12-08T16:05:12+01:00"|null,"ago_s":5}`: czas lokalny Imp Nexus (`null`, gdy zegar nie
@@ -55,7 +57,7 @@ Odpowiedzi są w JSON.
 - Ustawienia i pliki wymagają sesji: 401 bez niej, 409, gdy ma ją inne urządzenie. Bez PIN-u strona jest otwarta i
   sesji nie potrzeba.
 - W trybie konfiguracji (Imp Nexus bez ekranu, BOOT 5 s, [pierwsza konfiguracja](devices.md#pierwsza-konfiguracja))
-  ustawienia nie wymagają sesji, a pliki, *Info*, dzienniki i węzły dostają 403 `{"error":"setup"}`.
+  ustawienia nie wymagają sesji, a pliki, *Info*, dzienniki, węzły i *Add node* dostają 403 `{"error":"setup"}`.
 - **Każdy `POST` ustawień musi mieć nagłówek `X-Implab: 1`** (bez niego 403). Strona innej witryny nie może go dodać
   bez zgody Imp Nexus (CORS), a Imp Nexus takiej zgody nigdy nie daje. Dlatego taka strona nie zmieni ustawień przez
   przeglądarkę kogoś w sieci Imp Nexus, także gdy PIN-u nie ma.

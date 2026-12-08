@@ -46,6 +46,9 @@ Result codes are given as codes (e.g. `E3103`), as in the [list of codes](doc/co
   `/nodes`, `/node`; [endpoints](doc/communication.en.md#endpoints)). What is shown is read again every 10 s, only
   while the browser shows the page. The names, short names and units of the quantities and the `ALM` uptime are one
   table for the screen and the page (`implab_quantity_*()` in `lib/value`).
+- *Add node* on the local page, in the nodes' section on *Home*: the same join window and functions as on the screen
+  (`GET /local/v1/join`, `POST /local/v1/join/open`, `/join/close`, `/join/accept`), with the login, not in the setup
+  mode; so Imp Nexus without a screen can add nodes ([joining a node](doc/devices.en.md#joining-a-node)).
 - The table of Imp Nexus variants: which functions there are with a screen and without one
   ([variants](doc/devices.en.md#variants)); the boards table names the variants of each board.
 

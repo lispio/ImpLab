@@ -21,7 +21,8 @@ Funkcje zależą od wariantu, nie od płytki. Które warianty da się zbudować 
 | Ustawienia na stronie: Wi-Fi, PIN, data, czas, strefa, nazwa | z `web.conf` | ✓ |
 | *Info* i *Logs* na stronie ([logi](#logi)) | z `web.conf` | ✓ |
 | Węzły na stronie: kafelki *Home* oraz ekran i *Node info* każdego węzła, tylko do odczytu ([strona lokalna](#strona-lokalna)) | z `web.conf` | ✓ |
-| Pozostałe ustawienia ekranu (dodawanie węzłów i zarządzanie nimi, kolejność, ostrzeżenia) | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
+| Dodawanie węzła na stronie (*Add node*, [dołączanie węzła](#dołączanie-węzła)) | z `web.conf` (i na ekranie) | ✓ |
+| Pozostałe ustawienia ekranu (zarządzanie węzłami, kolejność, ostrzeżenia) | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
 | Pierwsza konfiguracja | na ekranie | tryb konfiguracji: BOOT 5 s ([pierwsza konfiguracja](#pierwsza-konfiguracja)) |
 | Zapomniany PIN | tylko `west flash --erase` (usuwa wszystkie ustawienia) | tryb konfiguracji |
 | Odcisk certyfikatu strony | na ekranie i w logu | w logu |
@@ -393,7 +394,7 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
     ostrzeżenie; czerwony z błędem, pomarańczowy z ostrzeżeniem progowym, szary, gdy milczy. Kafelek otwiera swój węzeł:
     to, co pokazuje ekran węzła (odczyty z nazwami i jednostkami, błąd, aktywne ostrzeżenia, ostatnie zakończone
     ostrzeżenie i błąd, ostatnie dane z RSSI, kontakt bez przerwy) i jego *Node info* (typ, firmware, `node_id`,
-    `node_uuid`, czujniki, ustawione ostrzeżenia, łącze, status, interwał), tylko do odczytu. Pod kafelkami lista plików karty z rozmiarami (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, a w `DATA/<rok>/` pliki
+    `node_uuid`, czujniki, ustawione ostrzeżenia, łącze, status, interwał), tylko do odczytu. W prawym górnym rogu sekcji przycisk *Add node* ([dołączanie węzła](#dołączanie-węzła)). Pod kafelkami lista plików karty z rozmiarami (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, a w `DATA/<rok>/` pliki
     `.CSV` i `.SUM`) i pobieranie każdego pliku; dzisiejszy plik kończy się na ostatniej pełnej linii z chwili
     rozpoczęcia pobierania;
   - **Settings**: najpierw tylko to, co ustawione (*Wi-Fi*: tryb i sieć, *PIN*: *Set* albo *None* z ostrzeżeniem,
@@ -964,7 +965,9 @@ Imp Lab realizuje ImpTalk w wersji 1 ([specyfikacja](imptalk.md)); niżej jest d
 ### Dołączanie węzła
 
 - Węzeł bez klucza nadaje prośbę o dołączenie ze swoim `node_uuid` i **kodem typu** (np. `IL-TH1`; dioda
-  miga). Użytkownik otwiera na Imp Nexus *Settings → Nodes → Add node* (okno 2 min) i wybiera węzeł z listy: każda
+  miga). Użytkownik otwiera na Imp Nexus *Settings → Nodes → Add node* albo *Add node* w sekcji węzłów na *Home* strony
+  lokalnej (to samo okno i te same funkcje; na stronie po zalogowaniu, nie w trybie konfiguracji), okno 2 min, i
+  wybiera węzeł z listy: każda
   pozycja ma kod typu dużą czcionką, a pod nim `node_uuid` (jak w logu węzła przy starcie) i siłę sygnału. Kod typu
   w prośbie nie jest podpisany (nie ma jeszcze klucza), więc jest tylko etykietą; który to węzeł, pokazuje
   `node_uuid`. Prośba bez poprawnego kodu typu (inny firmware na węźle) nie trafia na listę. Imp Nexus łączy się z nim na
@@ -992,7 +995,7 @@ Imp Lab realizuje ImpTalk w wersji 1 ([specyfikacja](imptalk.md)); niżej jest d
 
 ### Błędy dołączania
 
-Gdy dołączanie się nie uda, ekran *Add node* pokazuje kod i krótki tekst, np.
+Gdy dołączanie się nie uda, *Add node* (na ekranie i na stronie) pokazuje kod i krótki tekst, np.
 `⚠ E3201 node firmware not supported, update the node`, a log Imp Nexus to samo z kodem błędu systemu, np.
 `joining failed: E3201 node firmware not supported, update the node (-2)`. Dane węzła (klucze, `node_uuid`)
 nigdy nie trafiają do tego komunikatu.

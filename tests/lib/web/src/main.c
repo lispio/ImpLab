@@ -652,6 +652,60 @@ ZTEST(implab_web, test_nodes)
 	page_off();
 }
 
+/*
+ * Add node through the page: the join window and accepting a node, a change like a setting (the header, the login).
+ * This test has no BLE (the functions do nothing: the window stays closed, no node asks); joining a real node is
+ * checked on the board. Here: the answer, what is refused, and that a node_uuid is read strictly.
+ */
+ZTEST(implab_web, test_join)
+{
+	static char answer[2048];
+	static const char closed[] = "{\"state\":\"closed\",\"left_s\":0,\"node_id\":null,\"error\":null,\"requests\":[]}";
+	char token[IMPLAB_WEB_TOKEN_TEXT];
+
+	if (implab_pin_is_set()) {
+		zassert_ok(implab_pin_remove());
+	}
+	zassert_ok(implab_config_set_wifi_mode(IMPLAB_WIFI_MODE_OFF));
+	page_on();
+	request("GET", "/local/v1/join", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	zassert_not_null(strstr(answer, closed), "%s", answer);
+	request("POST", "/local/v1/join/open", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, closed), "the answer is the window, as after GET: %s", answer);
+	request("POST", "/local/v1/join/close", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	write_header = "";
+	request("POST", "/local/v1/join/open", "", NULL, answer, sizeof(answer));
+	write_header = "X-Implab: 1\r\n";
+	zassert_not_null(strstr(answer, "{\"error\":\"header\"}"), "a change: only with the header: %s", answer);
+
+	/* The node_uuid: exactly 36 characters, the hyphens in their places. */
+	request("POST", "/local/v1/join/accept", "uuid=41e0e09e-1c2d-4e5f-8a9b-0c1d2e3f4a5", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "uuid");
+	request("POST", "/local/v1/join/accept", "uuid=41e0e09e1-c2d-4e5f-8a9b-0c1d2e3f4a5b", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "uuid");
+	request("POST", "/local/v1/join/accept", "uuid=41e0e09e-1c2d-4e5f-8a9b-0c1d2e3f4a5g", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "uuid");
+	request("POST", "/local/v1/join/accept", "", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "uuid");
+	request("POST", "/local/v1/join/accept", "uuid=41E0E09E-1C2D-4E5F-8A9B-0C1D2E3F4A5B", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 404"), "valid, but no node asks: %s", answer);
+
+	/* With a PIN: the login first. */
+	zassert_ok(implab_pin_set("2468"));
+	request("GET", "/local/v1/join", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
+	request("POST", "/local/v1/join/open", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
+	login("pin=2468", token);
+	request("GET", "/local/v1/join", "", token, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, closed), "%s", answer);
+
+	zassert_ok(implab_pin_remove());
+	page_off();
+}
+
 /* Seconds since 1970 UTC of a time without an offset (counted as UTC). */
 static int64_t utc_of(int y, int mo, int d, int h, int mi)
 {
@@ -779,6 +833,12 @@ ZTEST(implab_web, test_setup_mode)
 	request("GET", "/local/v1/nodes", "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 	request("GET", "/local/v1/node?id=1", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
+	/* Nor adding a node: the open network without a login is for the settings only. */
+	request("GET", "/local/v1/join", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
+	request("POST", "/local/v1/join/open", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 403"), "%s", answer);
 	zassert_not_null(strstr(answer, "{\"error\":\"setup\"}"), "%s", answer);
 
 	/* Finish: with the header, like every change. */

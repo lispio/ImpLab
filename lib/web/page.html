@@ -4,7 +4,7 @@
 
   The local page of the nexus (lib/web), built into the firmware as it is. It only calls the API
   (/local/v1/..., lib/web/api.c): the login with the PIN; the views of the screen: Home (the nodes' tiles, the list of
-  the card's files and their download), a node (its screen and Node info, from its tile) and Settings (what is set, Info and the logs; Edit opens one form for Wi-Fi, the own
+  the card's files and their download, Add node), a node (its screen and Node info, from its tile) and Settings (what is set, Info and the logs; Edit opens one form for Wi-Fi, the own
   network, the PIN, the name and the time, saved at once); in the setup mode (BOOT held 5 s) only the form, without a login, and Finish. Names from the card
   and network names are always set as text (textContent), never as HTML. Every change of a setting carries the header X-Implab (lib/web/api.c).
   Home, a node and Settings (what is set and the logs) are read again every 10 s, but only while the browser shows the
@@ -47,6 +47,8 @@ input[type=checkbox]{width:auto;margin-top:.2em}
 .pw button{padding:.25em .6em}
 .small{color:#555;font-size:.9em;margin:.3em 0}
 /* The nodes' tiles, as on the screen: red an error, orange a warning, grey silent or offline. */
+/* A section's own button, at its top right. */
+.head{display:flex;justify-content:flex-end;margin:0 0 .5em}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:.6em}
 .tile{border:1px solid #ccc;border-radius:.4em;padding:.5em .6em;cursor:pointer;background:#fafafa}
 .tile div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -195,12 +197,23 @@ saved.</div>
 </form>
 <div id="home" hidden>
 <fieldset><legend>Nodes</legend>
+<div class="head"><button id="addnode" type="button">Add node</button></div>
 <div id="tiles" class="tiles"></div>
-<p id="nonodes" class="small" hidden>No nodes yet. With a screen: Settings, Nodes, Add node.</p>
+<p id="nonodes" class="small" hidden>No nodes yet.</p>
 </fieldset>
 <fieldset><legend>Card files</legend>
 <p id="where" class="small"></p>
 <table id="list"></table>
+</fieldset>
+</div>
+<div id="join" hidden>
+<fieldset><legend>Add node</legend>
+<p class="small">A node without a key asks to join by itself (its LED blinks); a joined one after BOOT held for 5 s on
+it. Its node_uuid is in the node's log at its start: it tells which node it is (the type is only a label).</p>
+<p id="joinstate"></p>
+<table id="joinlist"></table>
+<div class="buttons"><button id="joinagain" type="button" hidden>Look again</button>
+<button id="joinclose" type="button">Close</button></div>
 </fieldset>
 </div>
 <div id="node" hidden>
@@ -282,12 +295,16 @@ function show(view) {
 	$("settings").hidden = view !== "settings" || !form;
 	$("home").hidden = view !== "home";
 	$("node").hidden = view !== "node";
+	$("join").hidden = view !== "join";
 	$("nav").hidden = setup || view === "";
 	$("nav").textContent = view === "home" ? "Settings" : "Home";
 }
 
 $("nav").onclick = () => {
 	message("");
+	if (!$("join").hidden) {
+		post("/local/v1/join/close"); /* as on the screen: leaving Add node ends the join window */
+	}
 	editing = false;
 	if (!$("home").hidden) {
 		show("settings");
@@ -786,6 +803,64 @@ async function node(id) {
 		["Interval", n.interval_s !== null ? n.interval_s + " s (silent after " + n.silent_s + " s)" : "not known yet"],
 	]);
 }
+
+/* Add node, as on the screen (ui/screens/node_join.c): the 2 min window, the nodes asking, a click accepts one. */
+function joined(r) {
+	if (r.status === 401 || r.status === 409 && r.json && r.json.error === "busy") {
+		return start();
+	}
+	if (r.status === 404) {
+		message("The node does not ask any more: look again.");
+	} else if (r.status === 409) {
+		message("The join window is not open: look again.");
+	}
+	if (r.status !== 200 || !r.json) {
+		return;
+	}
+	const j = r.json;
+	$("joinstate").textContent = j.state === "open" ? (j.requests.length > 0 ? "Click the node to add" :
+		"Looking for nodes...") + " (" + j.left_s + " s left)" : j.state === "joining" ? "Joining..." :
+		j.state === "done" ? "✓ Joined as node " + j.node_id : j.state === "failed" ?
+		"⚠ " + j.error.code + " " + j.error.text : "Closed (2 minutes passed)";
+	$("joinstate").className = j.state === "failed" ? "err" : "";
+	$("joinagain").hidden = j.state === "open" || j.state === "joining";
+	const t = $("joinlist");
+	t.textContent = "";
+	for (const q of j.requests) {
+		const row = t.insertRow();
+		const b = document.createElement("button");
+		b.type = "button";
+		b.textContent = q.type;
+		b.onclick = async () => joined(await post("/local/v1/join/accept", "uuid=" + encodeURIComponent(q.uuid)));
+		row.insertCell().append(b);
+		row.insertCell().textContent = q.uuid + (q.known ? "  (known)" : "");
+		const c = row.insertCell();
+		c.className = "n";
+		c.textContent = q.rssi + " dBm";
+	}
+}
+
+async function join() {
+	joined(await api("/local/v1/join"));
+}
+
+$("addnode").onclick = async () => {
+	message("");
+	show("join");
+	joined(await post("/local/v1/join/open"));
+};
+$("joinagain").onclick = async () => { message(""); joined(await post("/local/v1/join/open")); };
+$("joinclose").onclick = async () => {
+	await post("/local/v1/join/close");
+	show("home");
+	home();
+};
+/* The window changes quickly (a node asks, joining takes seconds): every 2 s while it is shown. */
+setInterval(() => {
+	if (!$("join").hidden && document.visibilityState === "visible") {
+		join();
+	}
+}, 2000);
 
 /*
  * Every 10 s what is shown is read again, as the screen does it, only while the browser shows the page (not in a

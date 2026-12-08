@@ -47,6 +47,9 @@ ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście
   `/recent/log`, `/nodes`, `/node`; [endpointy](communication.md#endpointy)). To, co widać, jest czytane ponownie co
   10 s, tylko gdy przeglądarka pokazuje stronę. Nazwy, krótkie nazwy i jednostki wielkości oraz czas pracy `ALM` to
   jedna tabela dla ekranu i strony (`implab_quantity_*()` w `lib/value`).
+- *Add node* na stronie lokalnej, w sekcji węzłów na *Home*: to samo okno dołączania i te same funkcje co na ekranie
+  (`GET /local/v1/join`, `POST /local/v1/join/open`, `/join/close`, `/join/accept`), po zalogowaniu, nie w trybie
+  konfiguracji; dzięki temu Imp Nexus bez ekranu może dodawać węzły ([dołączanie węzła](devices.md#dołączanie-węzła)).
 - Tabela wariantów Imp Nexus: jakie funkcje są z ekranem, a jakie bez niego ([warianty](devices.md#warianty));
   tabela płytek podaje warianty każdej płytki.
 

@@ -19,6 +19,8 @@
  *   GET  /local/v1/recent/events, /recent/log   the latest events and log lines in RAM, as text (the files: on the card)
  *   GET  /local/v1/nodes                   the nodes' tiles of Home, in the screen order (one node per part)
  *   GET  /local/v1/node?id=N               one node: its screen and Node info (in parts)
+ *   GET  /local/v1/join                    the join window of Add node: its state and the nodes asking to join
+ *   POST /local/v1/join/open, /join/close, /join/accept (uuid=...)   Add node, as on the screen
  *
  * Files and settings need the session (include/implab/websession.h): 401 without one, 409 while another device
  * has it. A request that changes a setting must also carry the header "X-Implab: 1" (403 without it): a page of
@@ -1238,16 +1240,23 @@ static int nodes_handler(struct http_client_ctx *client, enum http_transaction_s
 /* The node of GET /local/v1/node, read once when the answer starts (without its key), so its parts fit together. */
 static struct implab_node shown;
 
+/* A node_uuid as JSON text: "41e0e09e-1c2d-4e5f-8a9b-0c1d2e3f4a5b". */
+static void out_uuid(size_t *len, const uint8_t *u)
+{
+	out_fmt(len, "\"%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x\"", u[0], u[1], u[2], u[3], u[4],
+		u[5], u[6], u[7], u[8], u[9], u[10], u[11], u[12], u[13], u[14], u[15]);
+}
+
 /* Part 0: what the node told about itself (Node info: Type, Firmware, the identifiers). */
 static void node_about(size_t *len)
 {
 	struct implab_imptalk_node_info info;
-	const uint8_t *u = shown.uuid;
 
 	out_fmt(len, "{\"id\":%u,\"name\":", shown.id);
 	out_text(len, shown.name);
-	out_fmt(len, ",\"uuid\":\"%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x\",\"info\":", u[0],
-		u[1], u[2], u[3], u[4], u[5], u[6], u[7], u[8], u[9], u[10], u[11], u[12], u[13], u[14], u[15]);
+	out_add(len, ",\"uuid\":");
+	out_uuid(len, shown.uuid);
+	out_add(len, ",\"info\":");
 	if (implab_nodes_info_get(shown.id, &info) != 0) {
 		out_add(len, "null"); /* the node tells it after its next start */
 		return;
@@ -1508,6 +1517,161 @@ static int node_handler(struct http_client_ctx *client, enum http_transaction_st
 	return 0;
 }
 
+#if defined(CONFIG_IMPLAB_NODES)
+static const char *const join_states[] = {
+	[IMPLAB_JOIN_CLOSED] = "closed", [IMPLAB_JOIN_OPEN] = "open",     [IMPLAB_JOIN_JOINING] = "joining",
+	[IMPLAB_JOIN_DONE] = "done",     [IMPLAB_JOIN_FAILED] = "failed",
+};
+
+/*
+ * The join window, as Settings -> Nodes -> Add node shows it (ui/screens/node_join.c): {"state":..,"left_s":..,
+ * "node_id":N|null,"error":{"code","text"}|null,"requests":[{"uuid","type","rssi","known"}]}; the requests only
+ * while it is open. The type code comes from the request, which is not signed: a label only.
+ */
+static void out_join(size_t *len)
+{
+	struct implab_join_request requests[IMPLAB_NODES_BLE_REQUESTS_MAX];
+	uint16_t node_id = 0;
+	enum implab_join_state state = implab_nodes_ble_join_state(&node_id);
+	size_t n = state == IMPLAB_JOIN_OPEN ? implab_nodes_ble_join_requests(requests, ARRAY_SIZE(requests)) : 0;
+
+	out_fmt(len, "{\"state\":\"%s\",\"left_s\":%u,\"node_id\":",
+		(size_t)state < ARRAY_SIZE(join_states) ? join_states[state] : "closed",
+		(unsigned int)implab_nodes_ble_join_left_s());
+	if (state == IMPLAB_JOIN_DONE) {
+		out_fmt(len, "%u", node_id);
+	} else {
+		out_add(len, "null");
+	}
+	out_add(len, ",\"error\":");
+	if (state == IMPLAB_JOIN_FAILED) {
+		out_code(len, implab_nodes_ble_join_error()); /* the causes: doc/devices.md, "Join errors" */
+		out_add(len, "}");
+	} else {
+		out_add(len, "null");
+	}
+	out_add(len, ",\"requests\":[");
+	for (size_t i = 0; i < n; i++) {
+		out_add(len, i > 0 ? ",{\"uuid\":" : "{\"uuid\":");
+		out_uuid(len, requests[i].uuid);
+		out_add(len, ",\"type\":");
+		out_text(len, requests[i].type);
+		out_fmt(len, ",\"rssi\":%d,\"known\":%s}", requests[i].rssi, requests[i].known ? "true" : "false");
+	}
+	out_add(len, "]}");
+}
+
+/* "41e0e09e-1c2d-4e5f-8a9b-0c1d2e3f4a5b" (36 characters, hex in either case) into 16 bytes. */
+static bool uuid_parse(const char *text, uint8_t *uuid)
+{
+	size_t k = 0;
+
+	if (strlen(text) != 36) {
+		return false;
+	}
+	for (size_t i = 0; i < 36;) {
+		if (i == 8 || i == 13 || i == 18 || i == 23) {
+			if (text[i] != '-') {
+				return false;
+			}
+			i++;
+			continue;
+		}
+		int hi = hex_value(text[i]);
+		int lo = hex_value(text[i + 1]);
+
+		if (hi < 0 || lo < 0) {
+			return false;
+		}
+		uuid[k++] = (uint8_t)(hi * 16 + lo);
+		i += 2;
+	}
+	return k == IMPLAB_IMPTALK_UUID_LEN;
+}
+#endif
+
+/* GET /local/v1/join: the join window (out_join()); 404 without the nodes in the firmware. */
+static int join_handler(struct http_client_ctx *client, enum http_transaction_status status,
+			const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
+{
+	ARG_UNUSED(user_data);
+	if (status != HTTP_SERVER_REQUEST_DATA_FINAL || files_refused(client, rq, rsp)) {
+		return 0;
+	}
+#if defined(CONFIG_IMPLAB_NODES)
+	size_t len = 0;
+
+	out_join(&len);
+	reply(rsp, HTTP_200_OK, (const char *)chunk);
+#else
+	reply(rsp, HTTP_404_NOT_FOUND, "{\"error\":\"not_found\"}");
+#endif
+	return 0;
+}
+
+enum join_action {
+	JOIN_OPEN,
+	JOIN_CLOSE,
+	JOIN_ACCEPT,
+};
+
+/*
+ * POST /local/v1/join/open, /join/close, /join/accept (uuid=...): the functions of the screen's Add node, so the
+ * events are the same (node_joined). A change like a setting: the session and the header X-Implab; refused in the
+ * setup mode, which is for the settings only. The answer is the join window as after GET. Accepting: 400 a bad uuid,
+ * 404 a node that does not ask (any more), 409 {"error":"not_open"} when the window is not open.
+ */
+static int join_action_handler(struct http_client_ctx *client, enum http_transaction_status status,
+			       const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
+{
+	if (!form_ready(client, status, rq, rsp)) {
+		return 0;
+	}
+	if (implab_setup_active()) {
+		form_clear();
+		reply(rsp, HTTP_403_FORBIDDEN, "{\"error\":\"setup\"}");
+		return 0;
+	}
+#if defined(CONFIG_IMPLAB_NODES)
+	size_t len = 0;
+	int err = 0;
+
+	switch ((enum join_action)(uintptr_t)user_data) {
+	case JOIN_OPEN:
+		implab_nodes_ble_join_open();
+		break;
+	case JOIN_CLOSE:
+		implab_nodes_ble_join_close();
+		break;
+	default: {
+		char text[36 + 2];
+		uint8_t uuid[IMPLAB_IMPTALK_UUID_LEN];
+
+		if (!field("uuid", text, sizeof(text)) || !uuid_parse(text, uuid)) {
+			not_valid(rsp, "uuid");
+			return 0;
+		}
+		err = implab_nodes_ble_join_accept(uuid);
+		break;
+	}
+	}
+	form_clear();
+	if (err == -EBUSY) {
+		reply(rsp, HTTP_409_CONFLICT, "{\"error\":\"not_open\"}");
+	} else if (err != 0) {
+		reply(rsp, HTTP_404_NOT_FOUND, "{\"error\":\"not_found\"}");
+	} else {
+		out_join(&len);
+		reply(rsp, HTTP_200_OK, (const char *)chunk);
+	}
+#else
+	ARG_UNUSED(user_data);
+	form_clear();
+	reply(rsp, HTTP_404_NOT_FOUND, "{\"error\":\"not_found\"}");
+#endif
+	return 0;
+}
+
 static int setup_end_handler(struct http_client_ctx *client, enum http_transaction_status status,
 			     const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
 {
@@ -1546,5 +1710,12 @@ API(info, "/local/v1/info", BIT(HTTP_GET), "application/json", info_handler);
 API(seclog, "/local/v1/seclog", BIT(HTTP_GET), "application/json", seclog_handler);
 API(nodes, "/local/v1/nodes", BIT(HTTP_GET), "application/json", nodes_handler);
 API(node, "/local/v1/node", BIT(HTTP_GET), "application/json", node_handler);
+API(join, "/local/v1/join", BIT(HTTP_GET), "application/json", join_handler);
+API_DATA(join_open, "/local/v1/join/open", BIT(HTTP_POST), "application/json", join_action_handler,
+	 (void *)(uintptr_t)JOIN_OPEN);
+API_DATA(join_close, "/local/v1/join/close", BIT(HTTP_POST), "application/json", join_action_handler,
+	 (void *)(uintptr_t)JOIN_CLOSE);
+API_DATA(join_accept, "/local/v1/join/accept", BIT(HTTP_POST), "application/json", join_action_handler,
+	 (void *)(uintptr_t)JOIN_ACCEPT);
 API_DATA(recent_events, "/local/v1/recent/events", BIT(HTTP_GET), "text/plain; charset=utf-8", recent_handler, NULL);
 API_DATA(recent_log, "/local/v1/recent/log", BIT(HTTP_GET), "text/plain; charset=utf-8", recent_handler, (void *)1);

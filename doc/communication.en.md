@@ -42,6 +42,8 @@ The answers are in JSON.
 | `GET /local/v1/recent/events`, `/recent/log` | the latest events or log lines in RAM, newest first, as text (`text/plain`); the whole files: the card's file list |
 | `GET /local/v1/nodes` | the nodes' tiles of *Home*, in the screen order: `[{"id":…,"name":…,"offline":…,"active":…,"interval_s":…\|null,"last":moment\|null,"contact_s":…\|null,"error":{"code":"E1201","text":…}\|null,"warnings":[{"quantity":0,"short":"Temp","kind":"above"\|"below"}],"quantities":[quantity, quantity]}]`: `active` not silent, `contact_s` the contact without a break, `quantities` the first two |
 | `GET /local/v1/node?id=N` | one node, what its screen and *Node info* show: `{"id","name","uuid","info":{"type","description","firmware","build","board","link","power"}\|null,"last","rssi","received","counter","contact_s","report":{"up","down","sent","unacked","at"}\|null,"status":{"firmware","uptime_s","interval_s","power","rssi","at"}\|null,"command_waiting","command_result":{"command","result":{"code","text"}}\|null,"interval_s","silent_s","no_data_n","offline","error":{"code","text","since"}\|null,"past_error":{…,"since","end"}\|null,"past_warning":{"quantity","kind","limit","since","end"}\|null,"quantities":[…]}`; 400 a bad `id`, 404 a node not known |
+| `GET /local/v1/join` | the join window of *Add node*: `{"state":"closed"\|"open"\|"joining"\|"done"\|"failed","left_s":…,"node_id":…\|null,"error":{"code","text"}\|null,"requests":[{"uuid":…,"type":"IL-TH1","rssi":…,"known":…}]}`; the requests only while it is open; `type` comes from the request, which is not signed: a label |
+| `POST /local/v1/join/open`, `/join/close`, `/join/accept` (`uuid=…`) | *Add node* as on the screen: opens the 2 min window, closes it, accepts the node with this `node_uuid`; the answer is the window as after `GET`; 400 a bad `uuid`, 404 the node does not ask (any more), 409 `not_open` |
 
 - The nodes' answers:
   - a moment is `{"time":"2026-12-08T16:05:12+01:00"|null,"ago_s":5}`: the local time of Imp Nexus (`null` while its
@@ -55,7 +57,7 @@ The answers are in JSON.
 - The settings and the files need the session: 401 without one, 409 while another device has it. Without a PIN
   the page is open and needs none.
 - In the setup mode (Imp Nexus without a screen, BOOT 5 s, [first setup](devices.en.md#first-setup)) the settings
-  need no session, and the files, *Info*, the logs and the nodes get 403 `{"error":"setup"}`.
+  need no session, and the files, *Info*, the logs, the nodes and *Add node* get 403 `{"error":"setup"}`.
 - **Every `POST` of the settings must carry the header `X-Implab: 1`** (403 without it). A page of another site
   cannot add it without asking Imp Nexus first (CORS), which Imp Nexus never allows. So such a page cannot change the
   settings through the browser of someone in Imp Nexus's network, also when there is no PIN.

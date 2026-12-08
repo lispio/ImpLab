@@ -21,7 +21,8 @@ of [boards](hardware.en.md#boards); building: [firmware](firmware.en.md#firmware
 | Settings on the page: Wi-Fi, PIN, date, time, time zone, name | with `web.conf` | ✓ |
 | *Info* and *Logs* on the page ([logs](#logs)) | with `web.conf` | ✓ |
 | The nodes on the page: the tiles of *Home* and each node's screen and *Node info*, read only ([local page](#local-page)) | with `web.conf` | ✓ |
-| The other settings of the screen (adding and managing nodes, order, warnings) | on the screen | not yet: only on the screen, which is not there |
+| Adding a node on the page (*Add node*, [joining a node](#joining-a-node)) | with `web.conf` (and on the screen) | ✓ |
+| The other settings of the screen (managing nodes, order, warnings) | on the screen | not yet: only on the screen, which is not there |
 | First setup | on the screen | the setup mode: BOOT 5 s ([first setup](#first-setup)) |
 | Forgotten PIN | only `west flash --erase` (removes all settings) | the setup mode |
 | The page's certificate fingerprint | on the screen and in the log | in the log |
@@ -391,7 +392,7 @@ Measurements and tests on several XIAO ESP32-C6 boards:
     *up* or the short warning; red with an error, orange with a threshold warning, grey when silent. A tile opens its
     node: what the node's screen shows (the readings with names and units, the error, the active warnings, the last
     warning and error that ended, the last data with RSSI, the contact without a break) and its *Node info* (type,
-    firmware, `node_id`, `node_uuid`, sensors, warnings set, link, status, interval), read only. Under the tiles the
+    firmware, `node_id`, `node_uuid`, sensors, warnings set, link, status, interval), read only. At the top right of the section the button *Add node* ([joining a node](#joining-a-node)). Under the tiles the
     list of the card's files with their sizes (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, and in
     `DATA/<year>/` the `.CSV` and `.SUM` files) and a download of each file; today's file ends at the last complete
     line as it was when the download began;
@@ -975,8 +976,9 @@ Imp Lab implements ImpTalk version 1 ([specification](imptalk.en.md)); below is 
 ### Joining a node
 
 - A node without a key sends a join request with its `node_uuid` and its **type code** (e.g. `IL-TH1`; the
-  LED blinks). The user opens *Settings → Nodes → Add node* on Imp Nexus (a 2 min window) and picks the node from the
-  list: each entry has the type code in a large font, under it the `node_uuid` (as in the node's log at its start)
+  LED blinks). The user opens *Settings → Nodes → Add node* on Imp Nexus, or *Add node* in the nodes' section on *Home* of
+  the local page (the same window and the same functions; on the page with the login, not in the setup mode), a 2 min
+  window, and picks the node from the list: each entry has the type code in a large font, under it the `node_uuid` (as in the node's log at its start)
   and the signal strength. The type code in the request is not signed (there is no key yet), so it is only a label;
   the `node_uuid` shows which node it is. A request without a valid type code (other firmware on the node) is not
   listed. Imp Nexus connects to it briefly over BLE (GATT): it reads the join information (version, message types,
@@ -1004,7 +1006,7 @@ Imp Lab implements ImpTalk version 1 ([specification](imptalk.en.md)); below is 
 
 ### Join errors
 
-When joining fails, the *Add node* screen shows a code and a short text, e.g.
+When joining fails, *Add node* (on the screen and on the page) shows a code and a short text, e.g.
 `⚠ E3201 node firmware not supported, update the node`, and Imp Nexus's log the same with the system error
 code, e.g. `joining failed: E3201 node firmware not supported, update the node (-2)`. The node's data (keys,
 `node_uuid`) never goes into this message.

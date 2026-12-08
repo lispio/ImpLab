@@ -73,7 +73,9 @@ Ta sama płytka bez modułu ekranu: moduł czytnika kart SD na SPI i czujnik **A
 Imp Nexus (devicetree: [`app/nexus/headless.overlay`](../app/nexus/headless.overlay), nakładany na ten płytki; build:
 [firmware](firmware.md#dodatki-firmwareu)). Karta jest wymagana, tak jak z ekranem. Na sprzęcie sprawdzona goła płytka (bez
 czytnika i czujnika, 2026-12-08): tryb konfiguracji, dioda, strona lokalna, ustawienia na stronie, czas i odcisk
-certyfikatu w logu; czytnik kart i AHT10 jeszcze niesprawdzone.
+certyfikatu w logu. Czytnik kart sprawdzony 2026-12-08 (moduł microSD na 3,3 V bez stabilizatora: piny `3v3`, `CS`,
+`MOSI`, `CLK`, `MISO`, `GND`): na płytce stykowej karta nie odpowiadała (`no card at start`), na pewnych połączeniach
+działa, a pliki karty widać na stronie. AHT10 jeszcze niesprawdzony.
 
 | Pin modułu | XIAO | GPIO | Funkcja |
 |---|---|---|---|

@@ -74,8 +74,10 @@ The same board without the display module: an SD card reader module on SPI and t
 **0x38**) directly on Imp Nexus (devicetree: [`app/nexus/headless.overlay`](../app/nexus/headless.overlay), over the
 board one; build: [firmware](firmware.en.md#firmware-add-ons)). The card is required, as with the screen. Checked on
 hardware: the bare board (without the reader and the sensor, 2026-12-08): the setup mode, the LED, the local page,
-the settings on the page, the time and the certificate's fingerprint in the log; the card reader and the AHT10 not
-checked yet.
+the settings on the page, the time and the certificate's fingerprint in the log. The card reader checked 2026-12-08 (a
+microSD module for 3.3 V without a regulator: pins `3v3`, `CS`, `MOSI`, `CLK`, `MISO`, `GND`): on a breadboard the
+card did not answer (`no card at start`), with solid connections it works and the card's files are on the page. The
+AHT10 not checked yet.
 
 | Module pin | XIAO | GPIO | Function |
 |---|---|---|---|

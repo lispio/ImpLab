@@ -32,7 +32,8 @@ Result codes are given as codes (e.g. `E3103`), as in the [list of codes](doc/co
   (`CONFIG_IMPLAB_WEB_ALWAYS_ON`); BOOT held for 5 s starts the setup mode (`lib/setup`): an open network with its own name
   (`implab-xxxx-setup`) and the settings without a login for 10 minutes, ended with *Finish* or after its time, events `setup_started` and
   `setup_ended`; the status LED shows the state ([first setup](doc/devices.en.md#first-setup)). The certificate's fingerprint is
-  in the log at every start of the page, to compare with the browser without a screen.
+  in the log at every start of the page, to compare with the browser without a screen. Its kernel heap is 112 KB
+  (80 KB with a screen): in the own network the Wi-Fi driver needs more buffers ([firmware](doc/firmware.en.md)).
 - Settings on the local page: the Wi-Fi mode, the network to join (typed by hand), the own network's password,
   the PIN, the date and time (this device's time, or typed), the time zone and the name, in one form saved at once (`POST /local/v1/settings`: every field checked first, Wi-Fi starts again once),
   with the same functions and events as the screen; the views *Home* (the card's files) and *Settings*; passwords

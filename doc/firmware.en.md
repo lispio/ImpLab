@@ -442,6 +442,11 @@ Node stage (BLE, first node):
     may have 32 dynamic RX and 32 TX buffers, about 100 KB at worst, more than the whole heap.
   - **Upper bound:** `CONFIG_ESP32_WIFI_DYNAMIC_RX_BUFFER_NUM=16` and `CONFIG_ESP32_WIFI_DYNAMIC_TX_BUFFER_NUM=16`, at
     most about 51 KB, with room for Bluetooth. RX must not be fewer than the static RX buffers (10).
+  - **Imp Nexus without a screen: 112 KB** (`app/nexus/headless.conf`). There the page is the only way in, usually in
+    the own network. Measured 2026-12-08 (one browser, the page read every 2 s, one node): `kheap_peak` 79.3 KB of
+    80 KB and `memory allocation failed` again; the libc heap had room (`heap_free` 130.8 KB of 149 KB, `heap_peak`
+    23.3 KB), as there is no LVGL. The extra 32 KB come from it, about 117 KB stay for TLS. A first step, to be
+    measured again in longer tests with the page.
 - **LVGL memory of the tiles:** a style property set on one object takes that object's memory (about 2.5 KB per
   tile). With shared `lv_style_t` it is about 0.84 KB, and pages of 6 tiles bound the memory whatever the number of
   nodes.

@@ -32,7 +32,8 @@ ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście
   (`CONFIG_IMPLAB_WEB_ALWAYS_ON`); BOOT przytrzymany przez 5 s włącza tryb konfiguracji (`lib/setup`): otwarta sieć
   z osobną nazwą (`implab-xxxx-setup`) i ustawienia bez logowania przez 10 minut, koniec po *Finish* albo po czasie, zdarzenia `setup_started`
   i `setup_ended`; dioda stanu pokazuje stan ([pierwsza konfiguracja](devices.md#pierwsza-konfiguracja)). Odcisk
-  certyfikatu jest w logu przy każdym starcie strony, do porównania z przeglądarką bez ekranu.
+  certyfikatu jest w logu przy każdym starcie strony, do porównania z przeglądarką bez ekranu. Sterta jądra ma tu
+  112 KB (z ekranem 80 KB): we własnej sieci sterownik Wi-Fi potrzebuje więcej buforów ([firmware](firmware.md)).
 - Ustawienia na stronie lokalnej: tryb Wi-Fi, sieć do połączenia (wpisana ręcznie), hasło własnej sieci, PIN, data i
   czas (czas tego urządzenia albo wpisany), strefa czasowa i nazwa, w jednym
   formularzu zapisywanym naraz (`POST /local/v1/settings`: najpierw sprawdzenie wszystkich pól, Wi-Fi startuje od

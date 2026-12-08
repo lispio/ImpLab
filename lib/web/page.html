@@ -3,8 +3,9 @@
   SPDX-License-Identifier: GPL-3.0-or-later
 
   The local page of the nexus (lib/web), built into the firmware as it is. It only calls the API
-  (/local/v1/..., lib/web/api.c): the login with the PIN, the list of the card's files and their download.
-  Names from the card are always set as text (textContent), never as HTML.
+  (/local/v1/..., lib/web/api.c): the login with the PIN, the settings (Wi-Fi, the own network, the PIN), the
+  list of the card's files and their download. Names from the card and network names are always set as text
+  (textContent), never as HTML. Every change of a setting carries the header X-Implab (lib/web/api.c).
 -->
 <html lang="en">
 <head>
@@ -14,28 +15,91 @@
 <style>
 body{font-family:system-ui,sans-serif;max-width:42em;margin:1em auto;padding:0 1em;color:#222;background:#fff}
 h1{font-size:1.4em;margin:.4em 0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:1em}
 .warn{background:#fb8c00;color:#000;padding:.5em .7em;margin:.5em 0}
-#msg{color:#c62828;min-height:1.2em}
+#msg{color:#c62828;min-height:1.2em;margin:.5em 0}
+fieldset{border:1px solid #ccc;border-radius:.4em;margin:0 0 1em;padding:.6em .9em .8em}
+legend{font-weight:600;padding:0 .3em}
+/* A label and its field side by side; one column on a narrow screen. */
+.f{display:grid;grid-template-columns:8em minmax(0,1fr);gap:.5em .7em;align-items:center;margin:.5em 0}
+@media (max-width:30em){.f{grid-template-columns:1fr}}
+.buttons{display:flex;flex-wrap:wrap;gap:.5em;margin:.6em 0 .3em}
+.check{display:flex;gap:.5em;align-items:flex-start;margin:.6em 0}
+.sep{border-top:1px solid #ddd;margin-top:.8em;padding-top:.3em}
 table{border-collapse:collapse;width:100%}
 td{padding:.35em .2em;border-bottom:1px solid #ddd}
 td.n{text-align:right;white-space:nowrap;color:#555}
 button{font-size:1em;padding:.4em 1em}
-input{font-size:1.2em;width:8em}
-.small{color:#555;font-size:.9em}
+input,select{font-size:1.1em;padding:.25em;box-sizing:border-box;width:100%;max-width:16em}
+input[type=checkbox]{width:auto;margin-top:.2em}
+.small{color:#555;font-size:.9em;margin:.3em 0}
 </style>
 </head>
 <body>
-<h1>Imp Lab</h1>
+<div class="top"><h1>Imp Lab</h1><button id="out" type="button" hidden>Log out</button></div>
+<div id="fw" class="small"></div>
 <div id="open" class="warn" hidden>No PIN on the nexus: anyone in this network can open this page.</div>
 <p id="msg"></p>
 <form id="login" hidden>
-<label>PIN <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8"></label>
-<button>Log in</button>
+<fieldset><legend>Log in</legend>
+<div class="f"><label for="pin">PIN</label>
+<input id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8"></div>
+<div class="buttons"><button>Log in</button></div>
+</fieldset>
 </form>
+<div id="settings" hidden>
+<form id="wifi">
+<fieldset><legend>Wi-Fi</legend>
+<div class="f"><label for="mode">Mode</label>
+<select id="mode">
+<option value="off">Off</option>
+<option value="client">Joins a network</option>
+<option value="ap">Own network</option>
+</select></div>
+<div class="buttons"><button>Save</button></div>
+</fieldset>
+</form>
+<form id="net">
+<fieldset><legend>Network to join</legend>
+<div class="small">Now: <span id="netname"></span></div>
+<div class="f"><label for="ssid">Name</label><input id="ssid" maxlength="32" autocomplete="off"></div>
+<div class="f"><label for="netpw">Password</label>
+<input id="netpw" type="password" maxlength="63" autocomplete="off"></div>
+<div class="buttons"><button>Save</button><button id="forget" type="button">Forget</button></div>
+<div class="small">Leave the password empty for an open network. A network with WPA3 only cannot be joined this way.</div>
+</fieldset>
+</form>
+<form id="ap" hidden>
+<fieldset><legend>Own network</legend>
+<div class="small"><b id="apname"></b>: <span id="apstate"></span></div>
+<div class="f"><label for="appw">New password</label>
+<input id="appw" type="password" maxlength="63" autocomplete="new-password"></div>
+<div class="buttons"><button>Save</button></div>
+<div class="small">8 to 63 characters; write it down: Imp Nexus never shows it. Every device in the own network has
+to join again with the new one.</div>
+</fieldset>
+</form>
+<fieldset><legend>PIN</legend>
+<form id="pinset">
+<div class="f"><label for="pin1">New PIN</label>
+<input id="pin1" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8"></div>
+<div class="f"><label for="pin2">Repeat</label>
+<input id="pin2" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8"></div>
+<div class="buttons"><button>Save PIN</button></div>
+<div class="small">4 to 8 digits. After a change, log in with the new PIN.</div>
+</form>
+<div id="pinrm" class="sep" hidden>
+<label class="check"><input id="pinok" type="checkbox"><span>I understand: without a PIN anyone in this network can
+open this page, read the card files and change the settings.</span></label>
+<div class="buttons"><button id="rm" type="button">Remove PIN</button></div>
+</div>
+</fieldset>
+</div>
 <div id="files" hidden>
-<p><button id="out" type="button" hidden>Log out</button> <span id="fw" class="small"></span></p>
+<fieldset><legend>Card files</legend>
 <p id="where" class="small"></p>
 <table id="list"></table>
+</fieldset>
 </div>
 <script>
 "use strict";
@@ -64,6 +128,42 @@ function link(text, onclick, href) {
 		a.onclick = e => { e.preventDefault(); onclick(); };
 	}
 	return a;
+}
+
+/* A change of a setting: a form, with the header the nexus asks for (lib/web/api.c). */
+function post(path, body) {
+	return api(path, {
+		method: "POST",
+		headers: {"Content-Type": "application/x-www-form-urlencoded", "X-Implab": "1"},
+		body: body || "",
+	});
+}
+
+/* After a save: the message, then the settings again (or the login, if the session ended). */
+async function done(r, text) {
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	$("msg").textContent = r.status === 200 ? "" :
+		r.status === 400 ? "Not valid: " + text + "." : "Not saved (" + r.status + ").";
+	await settings();
+}
+
+async function settings() {
+	const r = await api("/local/v1/settings");
+	if (r.status !== 200 || !r.json) {
+		return;
+	}
+	const s = r.json;
+	$("mode").value = s.wifi;
+	$("mode").options[2].disabled = !s.ap;
+	$("netname").textContent = s.network === null ? "none" : s.network;
+	$("ap").hidden = !s.ap;
+	$("apname").textContent = s.ap_name;
+	$("apstate").textContent = s.ap_password ? "password set" : "no password yet: set one before you switch it on";
+	$("pinrm").hidden = !s.pin;
+	$("pinok").checked = false;
+	screen = s.screen;
 }
 
 async function list(dir) {
@@ -104,12 +204,14 @@ async function start() {
 	const access = r.json ? r.json.access : "";
 	$("open").hidden = access !== "open";
 	$("login").hidden = access !== "login";
-	$("files").hidden = access !== "ok" && access !== "open";
+	$("settings").hidden = access !== "ok" && access !== "open";
+	$("files").hidden = $("settings").hidden;
 	$("out").hidden = access !== "ok";
 	$("fw").textContent = r.json && r.json.firmware ? "Firmware " + r.json.firmware : "";
 	$("msg").textContent = access === "busy" ? "The page is in use by another device." :
 		access === "" ? "Imp Nexus does not answer (" + r.status + ")." : "";
 	if (access === "ok" || access === "open") {
+		await settings();
 		list("");
 	}
 }
@@ -127,6 +229,81 @@ $("login").onsubmit = async e => {
 	}
 	$("msg").textContent = r.status === 429 ? "Too many wrong PINs: wait " + r.json.wait_s + " s." :
 		r.status === 409 ? "The page is in use by another device." : "Wrong PIN.";
+};
+
+let screen = true; /* from the settings: without a screen the page is the only way in */
+
+const moving = "Imp Nexus changes its Wi-Fi now: this page may lose its connection and you may have to join " +
+	"another network to open it again.";
+
+$("wifi").onsubmit = async e => {
+	e.preventDefault();
+	if ($("mode").value === "off" && !confirm(screen ? "Without Wi-Fi this page cannot be opened. Switch Wi-Fi off?" :
+		"This Imp Nexus has no screen: with Wi-Fi off nothing can open this page until its settings are erased. " +
+		"Switch Wi-Fi off?")) {
+		return;
+	}
+	if ($("mode").value !== "off" && !confirm(moving)) {
+		return;
+	}
+	done(await post("/local/v1/wifi", "mode=" + encodeURIComponent($("mode").value)),
+		"set the own network's password first");
+};
+
+$("net").onsubmit = async e => {
+	e.preventDefault();
+	if ($("mode").value === "client" && !confirm(moving)) {
+		return;
+	}
+	const r = await post("/local/v1/wifi/network",
+		"ssid=" + encodeURIComponent($("ssid").value) + "&password=" + encodeURIComponent($("netpw").value));
+	$("netpw").value = "";
+	if (r.status === 200) {
+		$("ssid").value = "";
+	}
+	done(r, "a name of 1 to 32 bytes, and no password or 8 to 63 characters");
+};
+
+$("forget").onclick = async () => {
+	if (confirm("Forget the network to join?" + ($("mode").value === "client" ? " " + moving : ""))) {
+		done(await post("/local/v1/wifi/forget"), "");
+	}
+};
+
+$("ap").onsubmit = async e => {
+	e.preventDefault();
+	const r = await post("/local/v1/wifi/ap-password", "password=" + encodeURIComponent($("appw").value));
+	$("appw").value = "";
+	done(r, "8 to 63 characters");
+};
+
+$("pinset").onsubmit = async e => {
+	e.preventDefault();
+	const pin = $("pin1").value;
+	const same = pin === $("pin2").value;
+	$("pin1").value = "";
+	$("pin2").value = "";
+	if (!same) {
+		$("msg").textContent = "The PINs differ.";
+		return;
+	}
+	const r = await post("/local/v1/pin", "pin=" + encodeURIComponent(pin));
+	if (r.status === 200) {
+		return start(); /* the session ended: log in with the new PIN */
+	}
+	done(r, "4 to 8 digits");
+};
+
+$("rm").onclick = async () => {
+	if (!$("pinok").checked) {
+		$("msg").textContent = "Tick the box first: the page is open to everyone without a PIN.";
+		return;
+	}
+	const r = await post("/local/v1/pin/remove", "confirm=yes");
+	if (r.status === 200) {
+		return start();
+	}
+	done(r, "");
 };
 
 $("out").onclick = async () => {

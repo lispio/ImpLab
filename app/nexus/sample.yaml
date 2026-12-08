@@ -20,6 +20,16 @@ tests:
       - xiao_esp32c6/esp32c6/hpcore
     integration_platforms:
       - xiao_esp32c6/esp32c6/hpcore
+  implab.nexus.headless:
+    # Imp Nexus without a screen (a trimmed version): the local page, a card reader and the AHT10 on the bare board.
+    build_only: true
+    extra_args:
+      - EXTRA_CONF_FILE="web.conf;headless.conf"
+      - EXTRA_DTC_OVERLAY_FILE=headless.overlay
+    platform_allow:
+      - xiao_esp32c6/esp32c6/hpcore
+    integration_platforms:
+      - xiao_esp32c6/esp32c6/hpcore
   implab.nexus.budget:
     # Stage 2 Wi-Fi dry run: full-nexus memory budget (Wi-Fi, TLS, BLE, the local page), build only, never
     # flashed.

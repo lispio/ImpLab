@@ -3,7 +3,8 @@
  *
  * The nexus's local page: the Zephyr HTTPS server on port CONFIG_IMPLAB_WEB_PORT (443), HTTP/1.1, one
  * connection at a time, with the nexus's own certificate (include/implab/webcert.h). It runs while the
- * setting is on (implab_config_web()); with Wi-Fi off it simply cannot be reached. The page itself
+ * setting is on (implab_config_web()), always with CONFIG_IMPLAB_WEB_ALWAYS_ON (no screen); with Wi-Fi off it
+ * simply cannot be reached. The page itself
  * (lib/web/page.html) only calls the API (lib/web/api.c): the login with the PIN and the card's files.
  */
 

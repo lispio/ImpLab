@@ -25,6 +25,20 @@ ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście
   [lista zmian](../familiar/doc/CHANGELOG.pl.md)); jego konfiguracja dla Imp Lab w `familiar.toml`
   ([pierwsze kroki](getting-started.md#11-impfamiliar-opcjonalnie)).
 - `scripts/check-variants.py`: warianty builda zadania Build i `familiar.toml` muszą być te same.
+- Imp Nexus bez ekranu, okrojona wersja tej samej aplikacji (`app/nexus/headless.conf`, `headless.overlay`): strona
+  lokalna, czytnik kart SD na SPI i AHT10 na I²C; jego pozycja Build, scenariusz Twister `implab.nexus.headless`,
+  wariant familiar `nexus-headless` i rola ([warianty builda](firmware.md#warianty-builda),
+  [podłączenie](hardware.md#imp-nexus-bez-ekranu)). Bez ekranu strona lokalna jest zawsze włączona
+  (`CONFIG_IMPLAB_WEB_ALWAYS_ON`), a przed wyłączeniem Wi-Fi ostrzega, że nic jej nie otworzy aż do wymazania
+  ustawień.
+- Ustawienia na stronie lokalnej: tryb Wi-Fi, sieć do połączenia (wpisana ręcznie), hasło własnej sieci i PIN, tymi
+  samymi funkcjami i zdarzeniami co ekran; hasła tylko zapisywane, nigdy odsyłane; każda zmiana wymaga nagłówka
+  `X-Implab: 1` przeciw żądaniom z innych witryn ([endpointy](communication.md#endpointy)).
+
+### Zmienione
+
+- Każda pozycja Build i wariant familiar podaje też `EXTRA_DTC_OVERLAY_FILE` (pusty bez overlay; `overlay`
+  w `familiar.toml`), a `scripts/check-variants.py` porównuje i jego.
 
 ## v0.1.0 — 2026-12-06
 

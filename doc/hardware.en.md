@@ -66,6 +66,26 @@ The assignment is checked on hardware (as in the [display module](#display-modul
 - Backlight without a separate pin (to 3.3 V).
 - **GPIO9 (BOOT) is a strapping pin**: held during reset, it switches the chip into firmware download mode.
 
+### Imp Nexus without a screen
+
+The same board without the display module: an SD card reader module on SPI and the **AHT10** sensor (I²C, address
+**0x38**) directly on Imp Nexus (devicetree: [`app/nexus/headless.overlay`](../app/nexus/headless.overlay), over the
+board one; build: [firmware](firmware.en.md#firmware-add-ons)). The card is required, as with the screen. Not yet checked
+on hardware.
+
+| Module pin | XIAO | GPIO | Function |
+|---|---|---|---|
+| card reader CS | D7 | 17 | SD card chip select |
+| card reader SCK | D8 | 19 | SPI clock |
+| card reader MISO | D9 | 20 | SPI MISO (the pull-up is on in the chip) |
+| card reader MOSI | D10 | 18 | SPI MOSI |
+| AHT10 SDA | D4 | 22 | I²C SDA |
+| AHT10 SCL | D5 | 23 | I²C SCL |
+| VCC (both) | 3V3 | — | power (a module for 3.3 V logic) |
+| GND (both) | GND | — | ground |
+
+D0–D3 and D6 stay free. The status LED and the BOOT button are the same as in the [pin assignment](#pin-assignment-on-the-xiao-esp32-c6).
+
 ## Node IL-TH1
 
 The `IL-TH1` node on the XIAO ESP32-C6 with an AHT10 sensor (devicetree:

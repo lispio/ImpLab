@@ -345,8 +345,16 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
   - kto używa strony: *In use from 192.168.x.x for 3 min* albo *Not in use*;
   - odcisk SHA-256 certyfikatu w 2 liniach;
   - przyciski *End session* (wylogowuje urządzenie, które używa strony) i *New certificate* (dwa dotknięcia).
-- Strona jest domyślnie wyłączona. Gdy Wi-Fi jest wyłączone, nie da się jej otworzyć.
+- Strona jest domyślnie wyłączona; w Imp Nexus bez ekranu zawsze włączona
+  ([firmware](firmware.md#dodatki-firmwareu)). Gdy Wi-Fi jest wyłączone, nie da się jej otworzyć.
 - Na stronie:
+  - **Settings**: tryb Wi-Fi (*Off*, *Joins a network*, *Own network*), sieć do połączenia wpisana ręcznie (nazwa
+    i hasło, *Forget*), hasło własnej sieci (wpisane przez użytkownika, 8–63 znaki), PIN (ustawienie, zmiana,
+    usunięcie). Zmiana trybu Wi-Fi albo sieci wymaga potwierdzenia, bo strona może stracić połączenie; wyłączenie
+    Wi-Fi ostrzega, że strony nie będzie można otworzyć, a bez ekranu, że nic jej nie otworzy aż do wymazania
+    ustawień. Usunięcie PIN-u wymaga zaznaczenia pola przy opisie skutków.
+    Hasła nigdy nie są pokazywane: hasło własnej sieci trzeba zapisać. *Own network* da się wybrać dopiero po
+    ustawieniu jej hasła. Po zmianie PIN-u loguje się nowym PIN-em.
   - lista plików karty z rozmiarami: `EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, a w `DATA/<rok>/` pliki `.CSV`
     i `.SUM`;
   - pobieranie każdego pliku; dzisiejszy plik kończy się na ostatniej pełnej linii z chwili rozpoczęcia pobierania;

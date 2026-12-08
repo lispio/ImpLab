@@ -133,7 +133,8 @@ static void remove_credentials(void)
 /* With the lock held. */
 static int apply_locked(void)
 {
-	bool want = implab_config_web();
+	/* Without a screen there is no switch: the page is the only way in (CONFIG_IMPLAB_WEB_ALWAYS_ON). */
+	bool want = IS_ENABLED(CONFIG_IMPLAB_WEB_ALWAYS_ON) || implab_config_web();
 	int err = 0;
 
 	if (want && !running) {

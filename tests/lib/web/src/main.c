@@ -4,7 +4,7 @@
  * Key and certificate of the local page (include/implab/webcert.h): made on empty flash, a valid
  * self-signed certificate that matches the key, the same after a restart, a new one on request.
  * With server.conf also the page itself (include/implab/web.h): fetched over TLS on loopback, gone when
- * the setting is off.
+ * the setting is off; its API: the login, the files and the settings.
  */
 
 #include <string.h>
@@ -146,11 +146,15 @@ ZTEST_SUITE(implab_webcert, NULL, test_web_start, NULL, NULL, NULL);
 
 #if defined(CONFIG_IMPLAB_WEB)
 #include <zephyr/net/socket.h>
+#include <zephyr/net/wifi.h>
 
 #include <implab/web.h>
 
 #include <implab/pin.h>
 #include <implab/websession.h>
+
+/* Sent with every request, as the page does with a change of a setting; "" to see the refusal without it. */
+static const char *write_header = "X-Implab: 1\r\n";
 
 /*
  * One request over TLS from 127.0.0.1 (@p cookie: the token, or NULL); the whole answer, headers and body,
@@ -159,17 +163,17 @@ ZTEST_SUITE(implab_webcert, NULL, test_web_start, NULL, NULL, NULL);
 static int request(const char *method, const char *path, const char *body, const char *cookie, char *buf,
 		   size_t size)
 {
-	static char text[256];
+	static char text[512];
 	struct net_sockaddr_in addr = {.sin_family = NET_AF_INET, .sin_port = net_htons(CONFIG_IMPLAB_WEB_PORT)};
 	int verify = ZSOCK_TLS_PEER_VERIFY_NONE; /* the test does not check the certificate here: check_pair() does */
 	int fd = zsock_socket(NET_AF_INET, NET_SOCK_STREAM, NET_IPPROTO_TLS_1_2);
 	size_t len = 0;
 	int ret;
 	int n = snprintf(text, sizeof(text),
-			 "%s %s HTTP/1.1\r\nHost: implab\r\nConnection: close\r\n%s%s%s"
+			 "%s %s HTTP/1.1\r\nHost: implab\r\nConnection: close\r\n%s%s%s%s"
 			 "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: %u\r\n\r\n%s",
 			 method, path, cookie != NULL ? "Cookie: implab=" : "", cookie != NULL ? cookie : "",
-			 cookie != NULL ? "\r\n" : "", (unsigned int)strlen(body), body);
+			 cookie != NULL ? "\r\n" : "", write_header, (unsigned int)strlen(body), body);
 
 	zassert_true(fd >= 0, "socket %d", errno);
 	zassert_equal(zsock_inet_pton(NET_AF_INET, "127.0.0.1", &addr.sin_addr), 1);
@@ -289,6 +293,135 @@ ZTEST(implab_web, test_api)
 	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
 
 	zassert_ok(implab_pin_remove());
+	page_off();
+}
+
+/* The token from the answer to a login. */
+static void login(const char *pin, char token[IMPLAB_WEB_TOKEN_TEXT])
+{
+	static char answer[1024];
+	const char *set;
+
+	request("POST", "/local/v1/login", pin, NULL, answer, sizeof(answer));
+	set = strstr(answer, "Set-Cookie: implab=");
+	zassert_not_null(set, "%s", answer);
+	memcpy(token, set + strlen("Set-Cookie: implab="), IMPLAB_WEB_TOKEN_TEXT - 1);
+	token[IMPLAB_WEB_TOKEN_TEXT - 1] = '\0';
+}
+
+/*
+ * The settings through the API: saved with the functions of the screen (read back from lib/config), refused
+ * without the header, network names as JSON text, the PIN set (the session ends) and removed only on a clear yes.
+ * No Wi-Fi on native_sim: no own network here (no "ap" mode, no own network's password). No password is ever
+ * sent back.
+ */
+ZTEST(implab_web, test_settings)
+{
+	static char answer[2048];
+	char token[IMPLAB_WEB_TOKEN_TEXT];
+	char ssid[IMPLAB_WIFI_SSID_MAX + 1];
+	char pw[IMPLAB_WIFI_PASSWORD_MAX + 1];
+	uint8_t security;
+
+	if (implab_pin_is_set()) {
+		zassert_ok(implab_pin_remove());
+	}
+	zassert_ok(implab_config_set_wifi_mode(IMPLAB_WIFI_MODE_OFF));
+	zassert_ok(implab_config_forget_wifi_network());
+	page_on();
+
+	request("GET", "/local/v1/settings", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"wifi\":\"off\",\"network\":null,\"ap\":false,\"ap_name\":\"implab"),
+			 "%s", answer);
+	zassert_not_null(strstr(answer, "\"ap_password\":false,\"pin\":false,\"screen\":false}"), "%s", answer);
+
+	/* Without the header nothing changes, even on an open page. */
+	write_header = "";
+	request("POST", "/local/v1/wifi", "mode=client", NULL, answer, sizeof(answer));
+	write_header = "X-Implab: 1\r\n";
+	zassert_not_null(strstr(answer, "HTTP/1.1 403"), "%s", answer);
+	zassert_equal(implab_config_wifi_mode(), IMPLAB_WIFI_MODE_OFF);
+
+	/* The Wi-Fi mode. */
+	request("POST", "/local/v1/wifi", "mode=client", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	zassert_equal(implab_config_wifi_mode(), IMPLAB_WIFI_MODE_CLIENT);
+	request("POST", "/local/v1/wifi", "mode=ap", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "no own network in this build: %s", answer);
+	request("POST", "/local/v1/wifi", "mode=fast", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "%s", answer);
+	zassert_equal(implab_config_wifi_mode(), IMPLAB_WIFI_MODE_CLIENT);
+	request("POST", "/local/v1/wifi/ap-password", "password=12345678", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 404"), "%s", answer);
+
+	/* A network typed by hand: with a password WPA2, the name as JSON text. */
+	request("POST", "/local/v1/wifi/network", "ssid=Caf%C3%A9+%22x%22%01&password=secret%2612", NULL, answer,
+		sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	zassert_true(implab_config_wifi_network(ssid, sizeof(ssid), &security));
+	zassert_str_equal(ssid, "Caf\xc3\xa9 \"x\"\x01");
+	zassert_equal(security, WIFI_SECURITY_TYPE_PSK);
+	implab_config_wifi_password(pw, sizeof(pw));
+	zassert_str_equal(pw, "secret&12");
+	request("GET", "/local/v1/settings", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "\"network\":\"Caf\xc3\xa9 \\\"x\\\"\\u0001\""), "%s", answer);
+	zassert_is_null(strstr(answer, "secret"), "the network's password is never sent back: %s", answer);
+
+	/* Not valid: nothing changes. */
+	request("POST", "/local/v1/wifi/network", "ssid=Home&password=short", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "%s", answer);
+	request("POST", "/local/v1/wifi/network", "ssid=123456789012345678901234567890123&password=", NULL, answer,
+		sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "a name of 33 bytes, not cut to 32: %s", answer);
+	request("POST", "/local/v1/wifi/network", "ssid=&password=", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "%s", answer);
+	implab_config_wifi_network(ssid, sizeof(ssid), NULL);
+	zassert_str_equal(ssid, "Caf\xc3\xa9 \"x\"\x01");
+
+	/* An open network, then forgotten. */
+	request("POST", "/local/v1/wifi/network", "ssid=Open&password=", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	zassert_true(implab_config_wifi_network(ssid, sizeof(ssid), &security));
+	zassert_equal(security, WIFI_SECURITY_TYPE_NONE);
+	request("POST", "/local/v1/wifi/forget", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	zassert_false(implab_config_wifi_network(ssid, sizeof(ssid), NULL));
+
+	/* The PIN: set from the open page, then the settings need the login. */
+	request("POST", "/local/v1/pin", "pin=12ab", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "%s", answer);
+	request("POST", "/local/v1/pin", "pin=123456789", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "9 digits, not cut to 8: %s", answer);
+	zassert_false(implab_pin_is_set());
+	request("POST", "/local/v1/pin", "pin=4829", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	zassert_true(implab_pin_is_set());
+	request("GET", "/local/v1/settings", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
+	request("POST", "/local/v1/wifi", "mode=off", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "%s", answer);
+
+	/* A change of the PIN ends the session. */
+	login("pin=4829", token);
+	request("GET", "/local/v1/settings", "", token, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "\"pin\":true,"), "%s", answer);
+	request("POST", "/local/v1/pin", "pin=5930", token, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	request("GET", "/local/v1/settings", "", token, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 401"), "the session of the old PIN: %s", answer);
+
+	/* Removed only on a clear yes. */
+	login("pin=5930", token);
+	request("POST", "/local/v1/pin/remove", "", token, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "%s", answer);
+	request("POST", "/local/v1/pin/remove", "confirm=no", token, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 400"), "%s", answer);
+	zassert_true(implab_pin_is_set());
+	request("POST", "/local/v1/pin/remove", "confirm=yes", token, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	zassert_false(implab_pin_is_set());
+
+	zassert_ok(implab_config_set_wifi_mode(IMPLAB_WIFI_MODE_OFF));
 	page_off();
 }
 

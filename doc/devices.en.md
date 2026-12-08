@@ -343,8 +343,16 @@ Measurements and tests on several XIAO ESP32-C6 boards:
   - who uses the page: *In use from 192.168.x.x for 3 min* or *Not in use*;
   - the SHA-256 fingerprint of the certificate in 2 lines;
   - the buttons *End session* (logs out the device that uses the page) and *New certificate* (two taps).
-- The page is off by default. With Wi-Fi off it cannot be reached.
+- The page is off by default; in Imp Nexus without a screen always on
+  ([firmware](firmware.en.md#firmware-add-ons)). With Wi-Fi off it cannot be reached.
 - On the page:
+  - **Settings**: the Wi-Fi mode (*Off*, *Joins a network*, *Own network*), the network to join typed by hand (name
+    and password, *Forget*), the own network's password (typed by the user, 8–63 characters), the PIN (set, change,
+    remove). A change of the Wi-Fi mode or of the network asks first, because the page may lose its connection;
+    switching Wi-Fi off warns that the page then cannot be opened, and without a screen that nothing can open it until
+    the settings are erased. Removing the PIN needs a ticked box next to what it
+    means. Passwords are never shown: write the own network's password down. *Own network* can be chosen only once
+    its password is set. After a PIN change, log in with the new PIN.
   - the list of the card's files with their sizes: `EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, and in
     `DATA/<year>/` the `.CSV` and `.SUM` files;
   - a download of each file; today's file ends at the last complete line as it was when the download began;

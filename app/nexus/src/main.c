@@ -4,8 +4,9 @@
  * Imp Lab nexus: assembles the parts (doc/firmware.en.md, "Code structure").
  *
  * Logs the firmware version and hw_id, starts the clock (optional RTC), the SD card thread (lib/storage)
- * and the device state readings (lib/sysmon), shows the screens (ui/) and blinks the status LED. Board features come from devicetree, not from
- * board names in the code (doc/firmware.en.md, "Portability across boards").
+ * and the device state readings (lib/sysmon), shows the screens (ui/; not in the build without a screen,
+ * headless.conf) and blinks the status LED. Board features come from devicetree, not from board names in the code
+ * (doc/firmware.en.md, "Portability across boards").
  */
 
 #include <stdint.h>
@@ -100,7 +101,9 @@ int main(void)
 {
 	/* static: the UI keeps a pointer to it (Info screen) */
 	static char hw_id[2 * 16 + 1];
+#if defined(CONFIG_IMPLAB_UI)
 	static const struct implab_ui_info info = {APP_VERSION_STRING, IMPLAB_BUILD_ID, hw_id};
+#endif
 
 	get_hw_id(hw_id, sizeof(hw_id));
 	LOG_INF("Imp Nexus %s (build %s)", APP_VERSION_STRING, IMPLAB_BUILD_ID);
@@ -120,18 +123,23 @@ int main(void)
 	/* Settings before the card and the screen: the nexus name goes into the readings. */
 	implab_config_init();
 
-#if defined(CONFIG_IMPLAB_STORAGE_CARD)
+#if defined(CONFIG_IMPLAB_STORAGE_CARD) && defined(CONFIG_IMPLAB_UI)
 	/*
 	 * The SD card shares the SPI bus with the display: drawing is paused only while a card is started
 	 * (lib/storage/card.c).
 	 */
 	implab_storage_start(implab_ui_pause, implab_ui_resume);
+#elif defined(CONFIG_IMPLAB_STORAGE_CARD)
+	/* Without a screen the card reader is alone on its SPI bus: nothing to pause. */
+	implab_storage_start(NULL, NULL);
 #endif
 #if defined(CONFIG_IMPLAB_SYSMON)
 	implab_sysmon_start();
 #endif
 
+#if defined(CONFIG_IMPLAB_UI)
 	implab_ui_init(&info);
+#endif
 #if defined(CONFIG_IMPLAB_NODES_BLE)
 	/* Listening for nodes (needs the settings: the known nodes and their keys). */
 	implab_nodes_ble_start();
@@ -147,7 +155,9 @@ int main(void)
 
 	for (uint32_t tick = 1;; tick++) {
 		k_msleep(TICK_MS);
+#if defined(CONFIG_IMPLAB_UI)
 		implab_ui_tick();
+#endif
 		if (tick % TICKS_PER_SECOND != 0) {
 			continue;
 		}
@@ -157,9 +167,13 @@ int main(void)
 			status_led_toggle();
 		}
 
+#if defined(CONFIG_IMPLAB_UI)
 		if (seconds == MEMORY_REPORT_AFTER) {
 			implab_ui_log_memory();
 		}
+#else
+		ARG_UNUSED(seconds);
+#endif
 	}
 
 	return 0;

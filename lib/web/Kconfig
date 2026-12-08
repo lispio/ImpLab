@@ -64,6 +64,14 @@ config IMPLAB_WEB
 	  app/nexus/web.conf, which also sets the TLS versions, ciphersuites
 	  and memory). See include/implab/web.h.
 
+config IMPLAB_WEB_ALWAYS_ON
+	bool "The local page always on (no screen)"
+	depends on IMPLAB_WEB && !IMPLAB_UI
+	help
+	  The page runs whatever the stored setting says: without a screen
+	  there is no switch and the page is the only way to set Imp Nexus
+	  up (app/nexus/headless.conf).
+
 config IMPLAB_WEB_PORT
 	int "Port of the local page"
 	depends on IMPLAB_WEB

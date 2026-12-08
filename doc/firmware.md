@@ -158,6 +158,10 @@ w plikach `.conf` ma komentarz z powodem albo pomiarem.
 dlatego każda pozycja listy **Build** podaje go jawnie, także pusty; inaczej build bez niego zostawiłby dodatek
 z poprzedniego buildu. Przy ręcznym `west build` zmiana wariantu potrzebuje `-p always`.
 
+**`EXTRA_DTC_OVERLAY_FILE`** działa tak samo dla devicetree: pliki overlay aplikacji nakładane po
+`boards/<płytka>.overlay`, pusty bez nich. Ma go Imp Nexus bez ekranu (`headless.overlay`). CMake też go pamięta,
+dlatego każda pozycja listy **Build** podaje go jawnie, także pusty.
+
 ### Pliki konfiguracji
 
 **Imp Nexus** ([`app/nexus/`](../app/nexus/)):
@@ -169,6 +173,8 @@ z poprzedniego buildu. Przy ręcznym `west build` zmiana wariantu potrzebuje `-p
 | `boards/native_sim_native_64.conf` | płytka (PC) | większa pula LVGL do podglądu UI na PC (64-bitowe wskaźniki) |
 | `boards/<płytka>.overlay` | devicetree | piny ekranu, dotyku, karty i aliasy Imp Lab ([sprzęt](hardware.md#imp-nexus)) |
 | `web.conf` | dodatek | strona lokalna HTTPS i własna sieć: TLS (wersje, szyfry), serwer HTTP, nazwa `implab-xxxx.local` (mDNS), więcej buforów sieci, większe stosy ([dodatki](#dodatki-firmwareu)) |
+| `headless.conf` | dodatek, z `web.conf` i `headless.overlay` | Imp Nexus bez ekranu: bez wyświetlacza, dotyku, LVGL i ekranów (`ui/`), strona zawsze włączona ([dodatki](#dodatki-firmwareu)) |
+| `headless.overlay` | dodatek devicetree | bez modułu ekranu: czytnik kart sam na SPI (CS D7), AHT10 na I2C ([sprzęt](hardware.md#imp-nexus-bez-ekranu)) |
 | `budget.conf` | tylko build, nigdy nie wgrywany | razem z `web.conf` dokłada klienta TLS serwera, DNS, SNTP i pełne BLE, żeby raport buildu pokazał RAM i flash pełnego Imp Nexus (`CONFIG_IMPLAB_BUDGET_PROBE`, [bilans pamięci](#testy-i-analiza)) |
 | `stacks.conf` | pomiar | co 10 min zużycie stosów wszystkich wątków w logu; większe bufory logu |
 | `web_probe.conf` | pomiar, z `stacks.conf` i `web.conf` | co 30 s sterta libc (mbedTLS) i bufory sieci w logu; stosy co minutę |
@@ -190,17 +196,18 @@ z poprzedniego buildu. Przy ręcznym `west build` zmiana wariantu potrzebuje `-p
 
 ### Warianty builda
 
-| Aplikacja | `EXTRA_CONF_FILE` | Pozycja listy **Build** | Scenariusz Twister | Do czego | Uwagi |
-|---|---|---|---|---|---|
-| Imp Nexus | pusty | *Imp Nexus* | `implab.nexus` (XIAO i native_sim) | zwykły firmware | na PC to samo w zadaniu **UI on PC** |
-| Imp Nexus | `web.conf` | *Imp Nexus + web page and own network (web.conf)* | `implab.nexus.web` | firmware ze stroną lokalną i własną siecią | dodatek, więcej RAM-u ([dodatki](#dodatki-firmwareu)) |
-| Imp Nexus | `stacks.conf;web.conf;web_probe.conf` | *Imp Nexus + web.conf, measurement: memory and stacks in the log (…)* | `implab.nexus.web_probe` | pomiar pamięci strony | pomiar: wgrywany tylko na czas testu |
-| Imp Nexus | `stacks.conf` | *Imp Nexus, measurement: stacks in the log (stacks.conf)* | `implab.nexus.stacks` | pomiar stosów | pomiar: tylko na czas testu, po zmianach wątków, Wi-Fi albo BLE |
-| Imp Nexus | `tls_probe.conf` | *Imp Nexus, measurement: TLS client memory (tls_probe.conf)* | `implab.nexus.tls_probe` | pomiar pamięci TLS klienta | pomiar: tylko na czas testu; potrzebuje Wi-Fi z internetem |
-| Imp Nexus | `web.conf;budget.conf` | brak | `implab.nexus.budget` | bilans pamięci | tylko build przy zadaniu **Test**, nigdy nie wgrywany, dlatego bez pozycji **Build** |
-| węzeł | pusty | *node IL-TH1 (temperature and humidity, AHT10)* | `implab.node.IL-TH1` | zwykły firmware | |
-| węzeł | `link.conf` | *node IL-TH1, measurement: link every minute (link.conf)* | `implab.node.IL-TH1.link` | raport łącza co minutę | pomiar: do sprawdzenia łącza w danym miejscu |
-| węzeł | `stacks.conf` | *node IL-TH1, measurement: stacks in the log (stacks.conf)* | `implab.node.IL-TH1.stacks` | pomiar stosów | pomiar: tylko na czas testu |
+| Aplikacja | `EXTRA_CONF_FILE` | `EXTRA_DTC_OVERLAY_FILE` | Pozycja listy **Build** | Scenariusz Twister | Do czego | Uwagi |
+|---|---|---|---|---|---|---|
+| Imp Nexus | pusty | pusty | *Imp Nexus* | `implab.nexus` (XIAO i native_sim) | zwykły firmware | na PC to samo w zadaniu **UI on PC** |
+| Imp Nexus | `web.conf` | pusty | *Imp Nexus + web page and own network (web.conf)* | `implab.nexus.web` | firmware ze stroną lokalną i własną siecią | dodatek, więcej RAM-u ([dodatki](#dodatki-firmwareu)) |
+| Imp Nexus | `web.conf;headless.conf` | `headless.overlay` | *Imp Nexus without a screen: web page, card reader and AHT10 (…)* | `implab.nexus.headless` | Imp Nexus bez ekranu | okrojona wersja tej samej aplikacji, ten sam numer wersji; inny sprzęt, więc własna rola w familiar (`nexus-headless`) |
+| Imp Nexus | `stacks.conf;web.conf;web_probe.conf` | pusty | *Imp Nexus + web.conf, measurement: memory and stacks in the log (…)* | `implab.nexus.web_probe` | pomiar pamięci strony | pomiar: wgrywany tylko na czas testu |
+| Imp Nexus | `stacks.conf` | pusty | *Imp Nexus, measurement: stacks in the log (stacks.conf)* | `implab.nexus.stacks` | pomiar stosów | pomiar: tylko na czas testu, po zmianach wątków, Wi-Fi albo BLE |
+| Imp Nexus | `tls_probe.conf` | pusty | *Imp Nexus, measurement: TLS client memory (tls_probe.conf)* | `implab.nexus.tls_probe` | pomiar pamięci TLS klienta | pomiar: tylko na czas testu; potrzebuje Wi-Fi z internetem |
+| Imp Nexus | `web.conf;budget.conf` | pusty | brak | `implab.nexus.budget` | bilans pamięci | tylko build przy zadaniu **Test**, nigdy nie wgrywany, dlatego bez pozycji **Build** |
+| węzeł | pusty | pusty | *node IL-TH1 (temperature and humidity, AHT10)* | `implab.node.IL-TH1` | zwykły firmware | |
+| węzeł | `link.conf` | pusty | *node IL-TH1, measurement: link every minute (link.conf)* | `implab.node.IL-TH1.link` | raport łącza co minutę | pomiar: do sprawdzenia łącza w danym miejscu |
+| węzeł | `stacks.conf` | pusty | *node IL-TH1, measurement: stacks in the log (stacks.conf)* | `implab.node.IL-TH1.stacks` | pomiar stosów | pomiar: tylko na czas testu |
 
 ### Dodatki firmware'u
 
@@ -218,11 +225,24 @@ pokazują wszystko. Twister buduje oba warianty (`implab.nexus`, `implab.nexus.w
 (`implab.ui.screens.basic`, `implab.lib.wifi.no_ap`). Bilans pamięci (`implab.nexus.budget`) liczy pełnego Imp Nexus,
 czyli z `web.conf`.
 
+**Imp Nexus bez ekranu** to okrojona wersja tej samej aplikacji, z tym samym numerem wersji: dodatki `web.conf`
+i `headless.conf` oraz devicetree `headless.overlay`. `headless.conf` wyłącza wyświetlacz, dotyk, LVGL i ekrany
+(`CONFIG_IMPLAB_UI`); `main.c` uruchamia wtedy kartę bez wstrzymywania ekranu (karta jest sama na swojej magistrali).
+Reszta jest taka sama jak w Imp Nexus ze stroną, ale strona jest zawsze włączona (`CONFIG_IMPLAB_WEB_ALWAYS_ON`):
+bez ekranu nie ma przełącznika, a strona to jedyna droga do ustawień. Linie LVGL z `prj.conf` nic tam nie zmieniają: Kconfig ostrzega, że
+dostały wartość, a wyszło `n`; to oczekiwane i nie przerywa buildu.
+
+```
+west build -p always -b xiao_esp32c6/esp32c6/hpcore ImpLab/app/nexus -d build/xiao -- \
+  "-DEXTRA_CONF_FILE=web.conf;headless.conf" -DEXTRA_DTC_OVERLAY_FILE=headless.overlay
+```
+
 **Nowy dodatek albo wariant builda** zawsze dostaje: plik `.conf` w aplikacji, pozycję na liście zadania **Build** (z
-jawnym `EXTRA_CONF_FILE`; bez niej tylko build, którego nigdy się nie wgrywa, jak `budget.conf`), scenariusz Twister,
+jawnym `EXTRA_CONF_FILE` i `EXTRA_DTC_OVERLAY_FILE`; bez niej tylko build, którego nigdy się nie wgrywa, jak
+`budget.conf`), scenariusz Twister,
 wiersz w tabelach wyżej, opis w dokumentacji (co włącza, ile kosztuje RAM-u i flasha, co znika z ekranów bez niego, jak
 go zbudować) i wpis `[[variants.app]]` w [`familiar.toml`](../familiar.toml) z tym samym katalogiem, `EXTRA_CONF_FILE`
-i opisem co pozycja listy Build (`scripts/check-variants.py` porównuje obie listy).
+(`conf`), `EXTRA_DTC_OVERLAY_FILE` (`overlay`) i opisem co pozycja listy Build (`scripts/check-variants.py` porównuje obie listy).
 
 ### Opcje Imp Lab do zmiany
 

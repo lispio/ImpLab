@@ -161,6 +161,10 @@ application. Every Zephyr option in the `.conf` files has a comment with its rea
 directory, so every entry of the **Build** list names it, also when empty; otherwise a build without it would keep the
 add-on of the build before. With a plain `west build` by hand, switching the variant needs `-p always`.
 
+**`EXTRA_DTC_OVERLAY_FILE`** is the same for the devicetree: overlay files of the application applied after
+`boards/<board>.overlay`, empty without one. Imp Nexus without a screen has one (`headless.overlay`). CMake remembers
+it too, so every entry of the **Build** list names it, also when empty.
+
 ### Configuration files
 
 **Imp Nexus** ([`app/nexus/`](../app/nexus/)):
@@ -172,6 +176,8 @@ add-on of the build before. With a plain `west build` by hand, switching the var
 | `boards/native_sim_native_64.conf` | board (PC) | a larger LVGL pool for the UI preview on the PC (64-bit pointers) |
 | `boards/<board>.overlay` | devicetree | pins of the screen, touch, card and the Imp Lab aliases ([hardware](hardware.en.md#imp-nexus)) |
 | `web.conf` | add-on | the local HTTPS page and the own network: TLS (versions, ciphers), HTTP server, the name `implab-xxxx.local` (mDNS), more network buffers, larger stacks ([add-ons](#firmware-add-ons)) |
+| `headless.conf` | add-on, with `web.conf` and `headless.overlay` | Imp Nexus without a screen: no display, touch, LVGL and screens (`ui/`), the page always on ([add-ons](#firmware-add-ons)) |
+| `headless.overlay` | devicetree add-on | without the display module: the card reader alone on SPI (CS D7), the AHT10 on I2C ([hardware](hardware.en.md#imp-nexus-without-a-screen)) |
 | `budget.conf` | build only, never flashed | with `web.conf` adds the server's TLS client, DNS, SNTP and full BLE, so the build report shows the RAM and flash of the full Imp Nexus (`CONFIG_IMPLAB_BUDGET_PROBE`, [memory budget](#tests-and-analysis)) |
 | `stacks.conf` | measurement | every 10 min the stack use of every thread in the log; larger log buffers |
 | `web_probe.conf` | measurement, with `stacks.conf` and `web.conf` | every 30 s the libc heap (mbedTLS) and the network buffers in the log; stacks every minute |
@@ -193,17 +199,18 @@ add-on of the build before. With a plain `west build` by hand, switching the var
 
 ### Build variants
 
-| Application | `EXTRA_CONF_FILE` | Entry of the **Build** list | Twister scenario | What for | Notes |
-|---|---|---|---|---|---|
-| Imp Nexus | empty | *Imp Nexus* | `implab.nexus` (XIAO and native_sim) | the normal firmware | on the PC the same in the **UI on PC** task |
-| Imp Nexus | `web.conf` | *Imp Nexus + web page and own network (web.conf)* | `implab.nexus.web` | firmware with the local page and the own network | an add-on, more RAM ([add-ons](#firmware-add-ons)) |
-| Imp Nexus | `stacks.conf;web.conf;web_probe.conf` | *Imp Nexus + web.conf, measurement: memory and stacks in the log (…)* | `implab.nexus.web_probe` | memory of the page | a measurement: flashed only for the test |
-| Imp Nexus | `stacks.conf` | *Imp Nexus, measurement: stacks in the log (stacks.conf)* | `implab.nexus.stacks` | stack use | a measurement: only for the test, after changes to threads, Wi-Fi or BLE |
-| Imp Nexus | `tls_probe.conf` | *Imp Nexus, measurement: TLS client memory (tls_probe.conf)* | `implab.nexus.tls_probe` | memory of the TLS client | a measurement: only for the test; needs Wi-Fi with internet |
-| Imp Nexus | `web.conf;budget.conf` | none | `implab.nexus.budget` | memory budget | build only, in the **Test** task, never flashed, so no **Build** entry |
-| node | empty | *node IL-TH1 (temperature and humidity, AHT10)* | `implab.node.IL-TH1` | the normal firmware | |
-| node | `link.conf` | *node IL-TH1, measurement: link every minute (link.conf)* | `implab.node.IL-TH1.link` | the link report every minute | a measurement: to check the link at a place |
-| node | `stacks.conf` | *node IL-TH1, measurement: stacks in the log (stacks.conf)* | `implab.node.IL-TH1.stacks` | stack use | a measurement: only for the test |
+| Application | `EXTRA_CONF_FILE` | `EXTRA_DTC_OVERLAY_FILE` | Entry of the **Build** list | Twister scenario | What for | Notes |
+|---|---|---|---|---|---|---|
+| Imp Nexus | empty | empty | *Imp Nexus* | `implab.nexus` (XIAO and native_sim) | the normal firmware | on the PC the same in the **UI on PC** task |
+| Imp Nexus | `web.conf` | empty | *Imp Nexus + web page and own network (web.conf)* | `implab.nexus.web` | firmware with the local page and the own network | an add-on, more RAM ([add-ons](#firmware-add-ons)) |
+| Imp Nexus | `web.conf;headless.conf` | `headless.overlay` | *Imp Nexus without a screen: web page, card reader and AHT10 (…)* | `implab.nexus.headless` | Imp Nexus without a screen | a trimmed version of the same application, the same version number; other hardware, so its own role in familiar (`nexus-headless`) |
+| Imp Nexus | `stacks.conf;web.conf;web_probe.conf` | empty | *Imp Nexus + web.conf, measurement: memory and stacks in the log (…)* | `implab.nexus.web_probe` | memory of the page | a measurement: flashed only for the test |
+| Imp Nexus | `stacks.conf` | empty | *Imp Nexus, measurement: stacks in the log (stacks.conf)* | `implab.nexus.stacks` | stack use | a measurement: only for the test, after changes to threads, Wi-Fi or BLE |
+| Imp Nexus | `tls_probe.conf` | empty | *Imp Nexus, measurement: TLS client memory (tls_probe.conf)* | `implab.nexus.tls_probe` | memory of the TLS client | a measurement: only for the test; needs Wi-Fi with internet |
+| Imp Nexus | `web.conf;budget.conf` | empty | none | `implab.nexus.budget` | memory budget | build only, in the **Test** task, never flashed, so no **Build** entry |
+| node | empty | empty | *node IL-TH1 (temperature and humidity, AHT10)* | `implab.node.IL-TH1` | the normal firmware | |
+| node | `link.conf` | empty | *node IL-TH1, measurement: link every minute (link.conf)* | `implab.node.IL-TH1.link` | the link report every minute | a measurement: to check the link at a place |
+| node | `stacks.conf` | empty | *node IL-TH1, measurement: stacks in the log (stacks.conf)* | `implab.node.IL-TH1.stacks` | stack use | a measurement: only for the test |
 
 ### Firmware add-ons
 
@@ -221,11 +228,26 @@ preview and the tests, they show everything. Twister builds both variants (`impl
 tests both screens and Wi-Fi (`implab.ui.screens.basic`, `implab.lib.wifi.no_ap`). The memory budget
 (`implab.nexus.budget`) counts the full Imp Nexus, with `web.conf`.
 
+**Imp Nexus without a screen** is a trimmed version of the same application, with the same version number: the
+add-ons `web.conf` and `headless.conf` and the devicetree `headless.overlay`. `headless.conf` turns off the display,
+touch, LVGL and the screens (`CONFIG_IMPLAB_UI`); `main.c` then starts the card without pausing the screen (the card
+is alone on its bus). Everything else is the same as in Imp Nexus with the page, but the page is always on
+(`CONFIG_IMPLAB_WEB_ALWAYS_ON`): without a screen there is no switch, and the page is the only way to the settings.
+The LVGL lines of `prj.conf` have no
+effect there: Kconfig warns that they were assigned but got `n`, which is expected and does not stop the build.
+
+```
+west build -p always -b xiao_esp32c6/esp32c6/hpcore ImpLab/app/nexus -d build/xiao -- \
+  "-DEXTRA_CONF_FILE=web.conf;headless.conf" -DEXTRA_DTC_OVERLAY_FILE=headless.overlay
+```
+
 **A new add-on or build variant** always gets: a `.conf` file in the application, an entry in the list of the **Build**
-task (with `EXTRA_CONF_FILE` named; without one only a build that is never flashed, like `budget.conf`), a Twister
+task (with `EXTRA_CONF_FILE` and `EXTRA_DTC_OVERLAY_FILE` named; without one only a build that is never flashed, like
+`budget.conf`), a Twister
 scenario, a row in the tables above, a description in the docs (what it turns on, how much RAM and flash it costs,
 what is missing from the screens without it, how to build it) and an entry `[[variants.app]]` in
-[`familiar.toml`](../familiar.toml) with the same folder, `EXTRA_CONF_FILE` and description as the Build entry
+[`familiar.toml`](../familiar.toml) with the same folder, `EXTRA_CONF_FILE` (`conf`), `EXTRA_DTC_OVERLAY_FILE`
+(`overlay`) and description as the Build entry
 (`scripts/check-variants.py` compares the two lists).
 
 ### Imp Lab options to change

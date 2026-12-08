@@ -34,7 +34,7 @@ The answers are in JSON.
 | `POST /local/v1/logout` | ends the session |
 | `GET /local/v1/files[?dir=DATA/2026]` | the file list (JSON): `[{"path":…,"size":…}, {"path":"DATA/2026","dir":true}]` |
 | `GET /local/v1/file?path=…` | download of a file of the list |
-| `GET /local/v1/settings` | `{"wifi":"off"\|"client"\|"ap","network":…\|null,"ap":…,"ap_name":"implab-xxxx","ap_password":…,"pin":…,"screen":…}`: the Wi-Fi mode, the name of the network to join, whether this firmware has the own network, its name, whether its password and a PIN are set, whether Imp Nexus has a screen; never a password |
+| `GET /local/v1/settings` | `{"wifi":"off"\|"client"\|"ap","network":…\|null,"ap":…,"ap_name":"implab-xxxx","ap_password":…,"pin":…,"screen":…,"time":"2026-12-08T16:05:12+01:00"\|null,"utc_offset_min":60,"dst":"none"\|"eu"\|"us"}`: the Wi-Fi mode, the name of the network to join, whether this firmware has the own network, its name, whether its password and a PIN are set, whether Imp Nexus has a screen, the local time with its offset as in the files (`null` while the clock is not set), the time zone; never a password |
 | `POST /local/v1/settings` | the whole form at once (the fields below); `{"saved":true,"login":…}`, `login` true when the PIN changed and a login is needed; one field not valid: nothing is saved, 400 `{"error":"invalid","field":…}` |
 | `POST /local/v1/setup/end` | *Finish*: the setup mode ends, Wi-Fi as saved; 404 `not_setup` outside it |
 
@@ -55,9 +55,13 @@ The answers are in JSON.
   | `ap_password` | a new password of the own network, 8–63 characters, typed by the user; empty: the one set stays |
   | `pin` | a new PIN (4–8 digits); the session ends |
   | `pin_remove=yes` | removes the PIN (not together with `pin`) |
+  | `utc` | the browser's clock: seconds since 1970 UTC (years 2000–2099); empty: the clock as it is |
+  | `time` | or the local time typed by the user, `YYYY-MM-DDTHH:MM:SS`, in the time zone saved with it (not together with `utc`) |
+  | `utc_offset_min` | the time zone: minutes from UTC, −720 to 840 in steps of 15; empty: the one set stays |
+  | `dst` | the daylight saving rule: `none`, `eu`, `us`; empty: the one set stays |
 
-- Every field is checked first, then saved in this order: the network, the own network's password, the PIN, the
-  mode. Wi-Fi starts again once, after the answer, and only if what it uses changed (the mode, the network in the
+- Every field is checked first, then saved in this order: the time zone, the time (event `time_set by=web ip=…
+  uptime=N`, the clock's source: the user), the network, the own network's password, the PIN, the mode. Wi-Fi starts again once, after the answer, and only if what it uses changed (the mode, the network in the
   mode `client`, the password in the mode `ap`). A flash write that failed gives 500 (`{"error":"not_saved"}`);
   what was saved before stays.
 - Passwords are only written, never sent back. The own network's password is typed by the user: the page has no

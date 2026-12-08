@@ -184,7 +184,7 @@ Dotyczą plików `.CSV` i `.SUM`; `CURRENT.TXT` ma sumę tak samo ([6](#6-curren
 | Zdarzenie | Kod | `detail` | Dziennik |
 |---|---|---|---|
 | `boot` | `S0000`; restart przez watchdog `E4501`, po awarii `E4502`, przy niskim napięciu `E4503` | `reset=` przyczyna (`power_on`, `reset_pin`, `software`, `watchdog`, `fault`, `brownout`, `unknown`, `other`), `fw=` wersja, `build=` wynik `git describe --always --dirty --abbrev=12` (np. `0123456789ab`, `0.1.0`, `0.1.0-3-g0123456789ab-dirty`) | ✓ |
-| `time_set` | `S0000` | `by=user uptime=` s od startu; `by=sntp uptime=` s (zegar nie był ustawiony) albo `by=sntp diff_s=` poprawka w s | ✓ |
+| `time_set` | `S0000` | `by=user uptime=` s od startu (ekran); `by=web ip=… uptime=` s (strona lokalna); `by=sntp uptime=` s (zegar nie był ustawiony) albo `by=sntp diff_s=` poprawka w s | ✓ |
 | `card_inserted` | `S0000` | `size_mb=` | ✓ |
 | `card_removed` | `S0000` | — | ✓ |
 | `card_unreadable` | `E4102` | `size_mb=` | |

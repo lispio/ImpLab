@@ -201,6 +201,11 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
   niepoprawnej (np. 2025-02-29) widać *Invalid date*. Ekran pokazuje strefę, np. *Local time, UTC+01:00 EU*.
 - Po *Save* sekundy startują od 00. Naciśnięcie *Save* w pełnej minucie zegara wzorcowego (np. telefonu) daje
   dokładność ok. 1 s. Z dwóch możliwych chwil w godzinie, która się powtarza, wybierana jest pierwsza (czas letni).
+- Na stronie lokalnej: *Settings → Edit → Time* ([strona lokalna](#strona-lokalna)):
+  - *Use this device's time* bierze czas telefonu albo PC co do sekundy, w chwili *Save*;
+  - *Type the time* to czas lokalny Imp Nexus co do minuty (sekundy od 00), w strefie zapisanej razem z nim;
+  - strefa (od UTC−12:00 do UTC+14:00, minuty :00, :30, :45) i reguła czasu letniego, jak na ekranie;
+  - zdarzenie `time_set by=web ip=… uptime=N`.
 - Automatycznie (SNTP): przy połączeniu z Wi-Fi Imp Nexus ustawia zegar z `pool.ntp.org`
   (`CONFIG_IMPLAB_WIFI_SNTP_SERVER`). Synchronizacja następuje po połączeniu, a potem co 6 h. Po nieudanej próbie
   następna jest po 30 s, potem coraz rzadziej, maksymalnie co 5 min. Zdarzenia:
@@ -259,7 +264,8 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
     |---|---|---|---|
     | E6901 | ostrzeżenie | wrong PIN | błędny PIN na ekranie albo na stronie lokalnej |
     | E6902 | błąd | PIN locked after wrong attempts, wait | po 3 błędach kolejne próby czekają (30 s, potem dwa razy dłużej, do 1 h) |
-  - Zapomniany PIN: tylko skasowanie flash przez USB (`west flash --erase`), co usuwa wszystkie ustawienia.
+  - Zapomniany PIN: z ekranem tylko skasowanie flash przez USB (`west flash --erase`), co usuwa wszystkie
+    ustawienia; bez ekranu tryb konfiguracji ([pierwsza konfiguracja](#pierwsza-konfiguracja)).
 - *Settings → Nodes*: węzły jako kafelki na tych samych miejscach co w *All nodes*, po 5 na stronie.
   - Górny wiersz `[<] Page 1/2 [+] [>]`: strony, a `+` dodaje węzeł.
   - **Dotknięcie** kafelka otwiera ekran węzła.
@@ -352,8 +358,9 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
   - **Home**: lista plików karty z rozmiarami (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, a w `DATA/<rok>/` pliki
     `.CSV` i `.SUM`) i pobieranie każdego pliku; dzisiejszy plik kończy się na ostatniej pełnej linii z chwili
     rozpoczęcia pobierania;
-  - **Settings**: najpierw tylko to, co ustawione (*Wi-Fi*: tryb i sieć, *PIN*: *Set* albo *None* z ostrzeżeniem), i
-    przycisk *Edit*. *Edit* otwiera jeden formularz z sekcjami *Wi-Fi* i *PIN* i przyciskami *Save* i *Cancel* na dole;
+  - **Settings**: najpierw tylko to, co ustawione (*Wi-Fi*: tryb i sieć, *PIN*: *Set* albo *None* z ostrzeżeniem, *Time*: zegar Imp
+    Nexus ze strefą albo *⚠ Not set*), i
+    przycisk *Edit*. *Edit* otwiera jeden formularz z sekcjami *Wi-Fi*, *PIN* i *Time* i przyciskami *Save* i *Cancel* na dole;
     *Save* zapisuje wszystko naraz, jedno niepoprawne pole i nic nie jest zapisane (komunikat mówi które). Po *Save*
     albo *Cancel* strona wraca do tego, co ustawione. W trybie konfiguracji formularz jest od razu, zamiast *Cancel*
     jest *Finish*;
@@ -413,8 +420,8 @@ Bez ekranu ([wersja bez ekranu](firmware.md#dodatki-firmwareu)) służy do tego 
   (`CONFIG_IMPLAB_SETUP_MINUTES`). Zapisane ustawienia Wi-Fi zostają, dopóki czegoś nie zapiszesz. Nazwa jest inna niż
   własnej sieci (`implab-xxxx`, z hasłem), więc PC i telefon zapamiętują je osobno i nie mylą sieci otwartej z
   siecią z hasłem.
-- Strona działa bez logowania i pokazuje tylko ustawienia: tryb Wi-Fi, sieć do połączenia, hasło własnej sieci
-  i PIN (ustawienie albo usunięcie). Tak wraca się też do Imp Nexus po zapomnianym PIN-ie. Plików karty w tym trybie
+- Strona działa bez logowania i pokazuje tylko ustawienia: tryb Wi-Fi, sieć do połączenia, hasło własnej sieci,
+  PIN (ustawienie albo usunięcie) oraz czas i strefę (bez internetu płytka nie ma skąd wziąć czasu). Tak wraca się też do Imp Nexus po zapomnianym PIN-ie. Plików karty w tym trybie
   nie ma.
 - Zapisy nie przerywają otwartej sieci, więc strona nie traci połączenia. Po *Save* strona przypomina o *Finish*
   (pod *Save*). *Finish* kończy tryb: otwarta sieć

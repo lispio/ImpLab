@@ -4,8 +4,8 @@
 
   The local page of the nexus (lib/web), built into the firmware as it is. It only calls the API
   (/local/v1/..., lib/web/api.c): the login with the PIN; two views, as on the screen: Home (the list of the card's
-  files and their download) and Settings (what is set; Edit opens one form for Wi-Fi, the own network and the PIN,
-  saved at once); in the setup mode (BOOT held 5 s) only the form, without a login, and Finish. Names from the card
+  files and their download) and Settings (what is set; Edit opens one form for Wi-Fi, the own network, the PIN and
+  the time, saved at once); in the setup mode (BOOT held 5 s) only the form, without a login, and Finish. Names from the card
   and network names are always set as text (textContent), never as HTML. Every change of a setting carries the header X-Implab (lib/web/api.c).
 -->
 <html lang="en">
@@ -50,8 +50,8 @@ input[type=checkbox]{width:auto;margin-top:.2em}
 </div>
 <div id="fw" class="small"></div>
 <div id="open" class="warn" hidden>No PIN on the nexus: anyone in this network can open this page.</div>
-<div id="setup" class="warn" hidden>Setup mode: an open network, no login, <span id="left"></span>. Set Wi-Fi and the
-PIN, Save, then Finish (at the bottom): Imp Nexus starts its Wi-Fi as saved.</div>
+<div id="setup" class="warn" hidden>Setup mode: an open network, no login, <span id="left"></span>. Set Wi-Fi, the PIN
+and the time, Save, then Finish (at the bottom): Imp Nexus starts its Wi-Fi as saved.</div>
 <p id="msg"></p>
 <form id="login" hidden>
 <fieldset><legend>Log in</legend>
@@ -65,6 +65,7 @@ PIN, Save, then Finish (at the bottom): Imp Nexus starts its Wi-Fi as saved.</di
 <fieldset><legend>Settings</legend>
 <div class="f"><span>Wi-Fi</span><span id="sumwifi"></span></div>
 <div class="f"><span>PIN</span><span id="sumpin"></span></div>
+<div class="f"><span>Time</span><span id="sumtime"></span></div>
 <div id="sumnopin" class="warn" hidden>No PIN: anyone in this network can open this page, read the card files and
 change the settings.</div>
 <div class="buttons"><button id="edit" type="button">Edit</button></div>
@@ -131,6 +132,26 @@ purpose.</span></label>
 this network can open this page, read the card files and change the settings.</span></label>
 <div class="buttons"><button type="button" class="cancel" data-area="pin">Cancel</button></div>
 </div>
+</fieldset>
+<fieldset><legend>Time</legend>
+<div class="small">Imp Nexus now: <b id="clock"></b></div>
+<div id="timenow" class="now">
+<button type="button" id="usedev">Use this device's time</button><button type="button" id="typetime">Type the time</button>
+</div>
+<div id="timedev" class="now" hidden><span>Imp Nexus takes this device's time when you save.</span>
+<button type="button" class="cancel" data-area="time">Cancel</button></div>
+<div id="timetype" hidden>
+<div class="f"><label for="when">Local time</label><input id="when" type="datetime-local" step="60"></div>
+<div class="small">The local time of Imp Nexus, in the time zone below; the seconds start at 00 when you save.</div>
+<div class="buttons"><button type="button" class="cancel" data-area="time">Cancel</button></div>
+</div>
+<div class="f"><label for="zone">Time zone</label><select id="zone"></select></div>
+<div class="f"><label for="dst">Summer time</label>
+<select id="dst">
+<option value="none">None</option>
+<option value="eu">EU (last Sunday of March to last Sunday of October)</option>
+<option value="us">US (2nd Sunday of March to 1st Sunday of November)</option>
+</select></div>
 </fieldset>
 <div class="buttons"><button>Save</button><button id="back" type="button">Cancel</button>
 <button id="finish" type="button" hidden>Finish</button></div>
@@ -237,6 +258,7 @@ $("nav").onclick = () => {
 let net = "keep";
 let appass = "keep";
 let pinset = "keep";
+let timeset = "keep"; /* the clock as it is, "device": this device's time, "typed": a time typed */
 
 /* The parts of the form for the mode chosen (not saved yet) and for what each of the three does. */
 function fields() {
@@ -256,8 +278,11 @@ function fields() {
 	$("pinnow").hidden = pinset !== "keep";
 	$("pinedit").hidden = pinset !== "change";
 	$("pinrm").hidden = pinset !== "remove";
+	$("timenow").hidden = timeset !== "keep";
+	$("timedev").hidden = timeset !== "device";
+	$("timetype").hidden = timeset !== "typed";
 	/* Cancel goes back to what is saved; with nothing saved there is nothing to go back to. */
-	const has = {net: saved.network !== null, ap: saved.ap_password, pin: saved.pin || !setup};
+	const has = {net: saved.network !== null, ap: saved.ap_password, pin: saved.pin || !setup, time: true};
 	for (const b of document.querySelectorAll("button.cancel")) {
 		b.hidden = !has[b.dataset.area];
 	}
@@ -273,6 +298,9 @@ function keep(area) {
 	} else if (area === "ap") {
 		appass = saved.ap_password ? "keep" : "change";
 		wipe("appw");
+	} else if (area === "time") {
+		timeset = "keep";
+		$("when").value = "";
 	} else {
 		pinset = saved.pin || !setup ? "keep" : "change"; /* in the setup mode: the fields for a first PIN at once */
 		wipe("pin1");
@@ -289,6 +317,44 @@ $("netfgt").onclick = () => { net = "forget"; fields(); };
 $("apchg").onclick = () => { appass = "change"; fields(); $("appw").focus(); };
 $("pinchg").onclick = () => { pinset = "change"; fields(); $("pin1").focus(); };
 $("pinrmb").onclick = () => { pinset = "remove"; fields(); };
+$("usedev").onclick = () => { timeset = "device"; fields(); };
+$("typetime").onclick = () => { timeset = "typed"; fields(); $("when").focus(); };
+
+/* "+01:00" for 60 minutes from UTC. */
+function offsetText(m) {
+	const a = Math.abs(m);
+	return (m < 0 ? "-" : "+") + String(Math.floor(a / 60)).padStart(2, "0") + ":" + String(a % 60).padStart(2, "0");
+}
+
+/* The time zones of the screen: -12:00 to +14:00, minutes :00, :30 or :45. */
+for (let m = -720; m <= 840; m += 15) {
+	if (Math.abs(m) % 60 !== 15) {
+		const o = document.createElement("option");
+		o.value = String(m);
+		o.textContent = "UTC" + offsetText(m);
+		$("zone").append(o);
+	}
+}
+
+/* The clock of Imp Nexus as read with the settings, running on with the browser's: [ms UTC, offset min, when]. */
+let clock = null;
+
+function clockText() {
+	if (!clock) {
+		return "not set";
+	}
+	const d = new Date(clock[0] + (Date.now() - clock[2]) + clock[1] * 60000);
+	return d.toISOString().slice(0, 19).replace("T", " ") + " UTC" + offsetText(clock[1]);
+}
+
+function tick() {
+	if (saved) {
+		$("clock").textContent = clockText();
+		$("sumtime").textContent = clock ? clockText() + (saved.dst === "none" ? "" : ", summer time " +
+			saved.dst.toUpperCase()) : "⚠ Not set";
+	}
+}
+setInterval(tick, 1000);
 
 /* The form as Imp Nexus has it; @p again: the mode and the choices stay (after a save that was refused). */
 async function settings(again) {
@@ -305,7 +371,15 @@ async function settings(again) {
 		keep("net");
 		keep("ap");
 		keep("pin");
+		keep("time");
+		$("zone").value = String(saved.utc_offset_min);
+		$("dst").value = saved.dst;
 	}
+	/* "2026-12-08T16:05:12+01:00": the moment and its offset. */
+	const t = saved.time;
+	clock = t ? [Date.parse(t), (t[19] === "-" ? -1 : 1) * (Number(t.slice(20, 22)) * 60 + Number(t.slice(23, 25))),
+		Date.now()] : null;
+	tick();
 	$("mode").options[2].disabled = !saved.ap;
 	$("netname").textContent = saved.network === null ? "none" : saved.network;
 	$("apname").textContent = saved.ap_name;
@@ -433,6 +507,10 @@ const rules = {
 	ap_password: "the own network's password: 8 to 63 characters",
 	pin: "the PIN: 4 to 8 digits",
 	pin_remove: "a new PIN, or remove the PIN, not both",
+	utc: "this device's time",
+	time: "the time: a valid date and time",
+	utc_offset_min: "the time zone",
+	dst: "the summer time rule",
 };
 
 /* The whole form at once (POST /local/v1/settings): only the fields of the mode chosen, and the PIN. */
@@ -464,6 +542,9 @@ $("settings").onsubmit = async e => {
 		$("pinrm").scrollIntoView();
 		return message("Tick that you understand what removing the PIN means, or Cancel.");
 	}
+	if (timeset === "typed" && $("when").value === "") {
+		return message("Type the time, or Cancel.");
+	}
 	/* One question with every effect of this save. */
 	const effects = [];
 	if (mode === "off" && saved.wifi !== "off") {
@@ -491,6 +572,12 @@ $("settings").onsubmit = async e => {
 	}
 	if (rm) {
 		body += "&pin_remove=yes";
+	}
+	body += "&utc_offset_min=" + encodeURIComponent($("zone").value) + "&dst=" + encodeURIComponent($("dst").value);
+	if (timeset === "device") {
+		body += "&utc=" + Math.round(Date.now() / 1000); /* now, after the question */
+	} else if (timeset === "typed") {
+		body += "&time=" + encodeURIComponent($("when").value.slice(0, 16) + ":00");
 	}
 	const r = await post("/local/v1/settings", body);
 	wipe("netpw");

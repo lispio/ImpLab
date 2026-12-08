@@ -34,7 +34,7 @@ Odpowiedzi są w JSON.
 | `POST /local/v1/logout` | koniec sesji |
 | `GET /local/v1/files[?dir=DATA/2026]` | lista plików (JSON): `[{"path":…,"size":…}, {"path":"DATA/2026","dir":true}]` |
 | `GET /local/v1/file?path=…` | pobranie pliku z listy |
-| `GET /local/v1/settings` | `{"wifi":"off"\|"client"\|"ap","network":…\|null,"ap":…,"ap_name":"implab-xxxx","ap_password":…,"pin":…,"screen":…}`: tryb Wi-Fi, nazwa sieci, do której Imp Nexus się łączy, czy ten firmware ma własną sieć, jej nazwa, czy jej hasło i PIN są ustawione, czy Imp Nexus ma ekran; nigdy hasło |
+| `GET /local/v1/settings` | `{"wifi":"off"\|"client"\|"ap","network":…\|null,"ap":…,"ap_name":"implab-xxxx","ap_password":…,"pin":…,"screen":…,"time":"2026-12-08T16:05:12+01:00"\|null,"utc_offset_min":60,"dst":"none"\|"eu"\|"us"}`: tryb Wi-Fi, nazwa sieci, do której Imp Nexus się łączy, czy ten firmware ma własną sieć, jej nazwa, czy jej hasło i PIN są ustawione, czy Imp Nexus ma ekran, czas lokalny z przesunięciem jak w plikach (`null`, gdy zegar nie jest ustawiony), strefa czasowa; nigdy hasło |
 | `POST /local/v1/settings` | cały formularz naraz (pola niżej); `{"saved":true,"login":…}`, `login` true, gdy po zmianie PIN-u trzeba się zalogować; jedno pole niepoprawne: nic nie jest zapisane, 400 `{"error":"invalid","field":…}` |
 | `POST /local/v1/setup/end` | *Finish*: koniec trybu konfiguracji, Wi-Fi według ustawień; 404 `not_setup` poza nim |
 
@@ -55,8 +55,13 @@ Odpowiedzi są w JSON.
   | `ap_password` | nowe hasło własnej sieci, 8–63 znaki, wpisane przez użytkownika; puste: ustawione zostaje |
   | `pin` | nowy PIN (4–8 cyfr); sesja się kończy |
   | `pin_remove=yes` | usuwa PIN (nie razem z `pin`) |
+  | `utc` | zegar z przeglądarki: sekundy od 1970 UTC (lata 2000–2099); puste: zegar bez zmian |
+  | `time` | albo czas lokalny wpisany przez użytkownika, `YYYY-MM-DDTHH:MM:SS`, w strefie zapisanej razem z nim (nie razem z `utc`) |
+  | `utc_offset_min` | strefa: minuty od UTC, od −720 do 840 co 15; puste: ustawiona zostaje |
+  | `dst` | reguła czasu letniego: `none`, `eu`, `us`; puste: ustawiona zostaje |
 
-- Najpierw sprawdzane są wszystkie pola, potem zapis w kolejności: sieć, hasło własnej sieci, PIN, tryb. Wi-Fi
+- Najpierw sprawdzane są wszystkie pola, potem zapis w kolejności: strefa, czas (zdarzenie `time_set by=web ip=…
+  uptime=N`, źródło zegara: użytkownik), sieć, hasło własnej sieci, PIN, tryb. Wi-Fi
   startuje od nowa raz, po odpowiedzi, i tylko gdy zmieniło się to, czego używa (tryb, sieć w trybie `client`,
   hasło w trybie `ap`). Nieudany zapis we flashu daje 500 (`{"error":"not_saved"}`); to, co zapisało się
   wcześniej, zostaje.

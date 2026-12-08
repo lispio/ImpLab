@@ -150,6 +150,8 @@ ZTEST_SUITE(implab_webcert, NULL, test_web_start, NULL, NULL, NULL);
 
 #include <implab/web.h>
 
+#include <implab/clock.h>
+#include <implab/events.h>
 #include <implab/pin.h>
 #include <implab/setup.h>
 #include <implab/websession.h>
@@ -344,7 +346,7 @@ ZTEST(implab_web, test_settings)
 	request("GET", "/local/v1/settings", "", NULL, answer, sizeof(answer));
 	zassert_not_null(strstr(answer, "{\"wifi\":\"off\",\"network\":null,\"ap\":false,\"ap_name\":\"implab"),
 			 "%s", answer);
-	zassert_not_null(strstr(answer, "\"ap_password\":false,\"pin\":false,\"screen\":false}"), "%s", answer);
+	zassert_not_null(strstr(answer, "\"ap_password\":false,\"pin\":false,\"screen\":false,\"time\":"), "%s", answer);
 
 	/* Without the header nothing changes, even on an open page. */
 	write_header = "";
@@ -450,6 +452,90 @@ ZTEST(implab_web, test_settings)
 	zassert_false(implab_pin_is_set());
 
 	zassert_ok(implab_config_set_wifi_mode(IMPLAB_WIFI_MODE_OFF));
+	page_off();
+}
+
+/* Seconds since 1970 UTC of a time without an offset (counted as UTC). */
+static int64_t utc_of(int y, int mo, int d, int h, int mi)
+{
+	struct implab_datetime dt = {.year = y, .month = mo, .day = d, .hour = h, .minute = mi};
+
+	return implab_datetime_seconds(&dt);
+}
+
+/*
+ * The time and the time zone in the same save: checked first like the rest, the zone saved before a time typed
+ * (which is local time in it), the browser's clock as seconds UTC; both set the clock as the user (source user, event
+ * time_set). The zone through the functions of the screen (lib/config).
+ */
+ZTEST(implab_web, test_time)
+{
+	static char answer[2048];
+	static char recent[1024];
+	int offset_min;
+	enum implab_dst dst;
+
+	if (implab_pin_is_set()) {
+		zassert_ok(implab_pin_remove());
+	}
+	zassert_ok(implab_config_set_wifi_mode(IMPLAB_WIFI_MODE_OFF));
+	zassert_ok(implab_config_set_zone(0, IMPLAB_DST_NONE));
+	page_on();
+
+	request("GET", "/local/v1/settings", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "\"utc_offset_min\":0,\"dst\":\"none\"}"), "%s", answer);
+	if (implab_clock_source() == IMPLAB_CLOCK_UNSET) {
+		zassert_not_null(strstr(answer, "\"time\":null,"), "not set yet: %s", answer);
+	}
+
+	/* Not valid: nothing changes, the zone neither. */
+	request("POST", SAVE, "mode=off&utc=12ab", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "utc");
+	request("POST", SAVE, "mode=off&utc=1", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "utc"); /* 1970: before the clock's years */
+	request("POST", SAVE, "mode=off&time=2026-02-29T10:00:00", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "time");
+	request("POST", SAVE, "mode=off&time=2026-12-08T10:00", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "time"); /* the seconds are part of it */
+	request("POST", SAVE, "mode=off&utc=1767225600&time=2026-12-08T10:00:00", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "time"); /* the browser's clock or a time typed, not both */
+	request("POST", SAVE, "mode=off&utc_offset_min=7&dst=eu", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "utc_offset_min");
+	request("POST", SAVE, "mode=off&utc_offset_min=900", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "utc_offset_min");
+	request("POST", SAVE, "mode=off&utc_offset_min=60&dst=eu1", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "dst");
+	request("POST", SAVE, "mode=off&utc_offset_min=60&dst=eu&pin=12", NULL, answer, sizeof(answer));
+	zassert_bad_field(answer, "pin");
+	implab_clock_zone(&offset_min, &dst);
+	zassert_equal(offset_min, 0, "nothing saved");
+	zassert_equal(dst, IMPLAB_DST_NONE, "nothing saved");
+
+	/* A time typed with a new zone: the local time in that zone (summer: UTC+2). */
+	request("POST", SAVE, "mode=off&utc_offset_min=60&dst=eu&time=2026-07-01T12%3A00%3A00", NULL, answer,
+		sizeof(answer));
+	zassert_not_null(strstr(answer, "{\"saved\":true,\"login\":false}"), "%s", answer);
+	implab_clock_zone(&offset_min, &dst);
+	zassert_equal(offset_min, 60);
+	zassert_equal(dst, IMPLAB_DST_EU);
+	zassert_equal(implab_clock_source(), IMPLAB_CLOCK_USER);
+	zassert_true(implab_clock_utc() - utc_of(2026, 7, 1, 10, 0) < 3, "%lld", (long long)implab_clock_utc());
+	request("GET", "/local/v1/settings", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "\"time\":\"2026-07-01T12:00:0"), "%s", answer);
+	zassert_not_null(strstr(answer, "+02:00\",\"utc_offset_min\":60,\"dst\":\"eu\"}"), "%s", answer);
+	implab_events_recent(recent, sizeof(recent));
+	zassert_not_null(strstr(recent, "time_set"), "%s", recent);
+
+	/* The browser's clock: seconds UTC, the zone as it is (empty fields), winter: UTC+1. */
+	request("POST", SAVE, "mode=off&utc=1767225600&utc_offset_min=&dst=", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "HTTP/1.1 200"), "%s", answer);
+	zassert_true(implab_clock_utc() - 1767225600 < 3, "%lld", (long long)implab_clock_utc());
+	zassert_equal(implab_clock_source(), IMPLAB_CLOCK_USER);
+	request("GET", "/local/v1/settings", "", NULL, answer, sizeof(answer));
+	zassert_not_null(strstr(answer, "\"time\":\"2026-01-01T01:00:0"), "%s", answer);
+	zassert_not_null(strstr(answer, "+01:00\",\"utc_offset_min\":60,\"dst\":\"eu\"}"), "%s", answer);
+
+	zassert_ok(implab_config_set_zone(0, IMPLAB_DST_NONE));
 	page_off();
 }
 

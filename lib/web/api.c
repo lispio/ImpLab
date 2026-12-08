@@ -10,7 +10,8 @@
  *   POST /local/v1/logout
  *   GET  /local/v1/files[?dir=DATA/2026]   the list (include/implab/webfiles.h)
  *   GET  /local/v1/file?path=EVENTS.CSV    a file, as a download
- *   GET  /local/v1/settings                Wi-Fi, the own network, whether a PIN and a screen exist; no password
+ *   GET  /local/v1/settings                Wi-Fi, the own network, whether a PIN and a screen exist, the time and
+ *                                          the time zone; no password
  *   POST /local/v1/settings                all the settings at once (save_settings()): {"saved":true,"login":...}
  *   POST /local/v1/setup/end               Finish: the setup mode ends (404 when it is off)
  *
@@ -24,11 +25,12 @@
  * parts is static. The PIN, the passwords and the token are never logged, and their buffers are cleared after use.
  *
  * In the setup mode (include/implab/setup.h: BOOT held, an open network) the settings need no session, the files
- * are refused (403 {"error":"setup"}): someone at the device sets Wi-Fi and the PIN, nothing else.
+ * are refused (403 {"error":"setup"}): someone at the device sets Wi-Fi, the PIN and the time, nothing else.
  */
 
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -40,6 +42,7 @@
 #include <zephyr/net/wifi.h>
 #include <zephyr/sys/util.h>
 
+#include <implab/clock.h>
 #include <implab/config.h>
 #include <implab/events.h>
 #include <implab/pin.h>
@@ -56,8 +59,14 @@ LOG_MODULE_REGISTER(implab_web_api, LOG_LEVEL_INF);
 #define BODY_MAX    32 /* "pin=12345678" */
 /* The settings form with every field at its longest, every byte of the values as %XX. */
 #define FORM_MAX                                                                                             \
-	(sizeof("mode=client&ssid=&password=&forget=yes&ap_password=&pin=&pin_remove=yes") +                     \
-	 3 * (IMPLAB_WIFI_SSID_MAX + 2 * IMPLAB_WIFI_PASSWORD_MAX + IMPLAB_PIN_MAX))
+	(sizeof("mode=client&ssid=&password=&forget=yes&ap_password=&pin=&pin_remove=yes&utc=&time="            \
+		"&utc_offset_min=&dst=none") +                                                                  \
+	 3 * (IMPLAB_WIFI_SSID_MAX + 2 * IMPLAB_WIFI_PASSWORD_MAX + IMPLAB_PIN_MAX + UTC_MAX + TIME_LEN +       \
+	      OFFSET_MAX))
+/* The longest values of the time fields: seconds since 1970 (12 digits), "YYYY-MM-DDTHH:MM:SS", "-720". */
+#define UTC_MAX    12
+#define TIME_LEN   (sizeof("YYYY-MM-DDTHH:MM:SS") - 1)
+#define OFFSET_MAX 4
 #define WRITE_HEADER "X-Implab"
 
 HTTP_SERVER_REGISTER_HEADER_CAPTURE(implab_web_cookie, "Cookie");
@@ -544,6 +553,95 @@ static bool yes_field(const char *name, bool *yes)
 	return *yes || v[0] == '\0';
 }
 
+/* "utc": empty (@p utc -1: no change), or the seconds since 1970 UTC within the clock's years. */
+static bool utc_field(int64_t *utc)
+{
+	char v[UTC_MAX + 2];
+	struct implab_datetime dt;
+	int64_t seconds = 0;
+
+	*utc = -1;
+	if (!field("utc", v, sizeof(v))) {
+		return false;
+	}
+	if (v[0] == '\0') {
+		return true;
+	}
+	for (const char *c = v; *c != '\0'; c++) {
+		if (*c < '0' || *c > '9') {
+			return false;
+		}
+		seconds = seconds * 10 + (*c - '0');
+	}
+	implab_datetime_from_seconds(seconds, &dt);
+	if (!implab_datetime_is_valid(&dt)) {
+		return false;
+	}
+	*utc = seconds;
+	return true;
+}
+
+/* "time": empty (@p typed false), or the local time "YYYY-MM-DDTHH:MM:SS" of the nexus, a valid date. */
+static bool time_field(struct implab_datetime *dt, bool *typed)
+{
+	char v[TIME_LEN + 2];
+
+	*typed = false;
+	if (!field("time", v, sizeof(v))) {
+		return false;
+	}
+	if (v[0] == '\0') {
+		return true;
+	}
+	*typed = strlen(v) == TIME_LEN && implab_datetime_parse(v, TIME_LEN, dt);
+	return *typed;
+}
+
+/* "utc_offset_min": empty (the one set stays), or minutes from UTC in the clock's range and steps of 15. */
+static bool offset_field(int *offset_min)
+{
+	char v[OFFSET_MAX + 2];
+	char *end;
+
+	if (!field("utc_offset_min", v, sizeof(v))) {
+		return false;
+	}
+	if (v[0] == '\0') {
+		return true;
+	}
+	long n = strtol(v, &end, 10);
+
+	if (*end != '\0' || !implab_clock_offset_is_valid((int)n)) {
+		return false;
+	}
+	*offset_min = (int)n;
+	return true;
+}
+
+static const char *const dst_names[] = {
+	[IMPLAB_DST_NONE] = "none",
+	[IMPLAB_DST_EU] = "eu",
+	[IMPLAB_DST_US] = "us",
+};
+
+/* "dst": empty (the one set stays), or none, eu, us. */
+static bool dst_field(enum implab_dst *dst)
+{
+	char v[8];
+
+	field("dst", v, sizeof(v));
+	if (v[0] == '\0') {
+		return true;
+	}
+	for (size_t i = 0; i < ARRAY_SIZE(dst_names); i++) {
+		if (strcmp(v, dst_names[i]) == 0) {
+			*dst = (enum implab_dst)i;
+			return true;
+		}
+	}
+	return false;
+}
+
 /* The buffers of save_settings(): the passwords and the PIN, cleared after every request. */
 static struct {
 	char ssid[IMPLAB_WIFI_SSID_MAX + 2];
@@ -562,10 +660,15 @@ static struct {
  *   ap_password=...      a new password of the own network (8 to 63 characters); empty: the one set stays
  *   pin=1234             a new PIN (4 to 8 digits); the session ends
  *   pin_remove=yes       remove the PIN
+ *   utc=1765206000       the clock from the browser (seconds since 1970 UTC); empty: the clock as it is
+ *   time=2026-12-08T16:05:00   or the local time typed by the user, in the time zone saved with it
+ *   utc_offset_min=60    the time zone: minutes from UTC (steps of 15); empty: the one set stays
+ *   dst=none|eu|us       its daylight saving rule; empty: the one set stays
  *
  * Every field is checked first: one not valid and nothing is saved (400 {"error":"invalid","field":"..."}). Then
- * saved in this order with the functions of the screen (the same events): the network, the own network's password,
- * the PIN, the mode; Wi-Fi starts again once, after the answer, and only if what it uses changed.
+ * saved in this order with the functions of the screen (the same events): the time zone, the time (event time_set
+ * by=web), the network, the own network's password, the PIN, the mode; Wi-Fi starts again once, after the answer,
+ * and only if what it uses changed.
  */
 static int save_settings(struct http_client_ctx *client, enum http_transaction_status status,
 			 const struct http_request_ctx *rq, struct http_response_ctx *rsp)
@@ -575,6 +678,11 @@ static int save_settings(struct http_client_ctx *client, enum http_transaction_s
 	enum implab_wifi_mode mode;
 	bool forget = false;
 	bool pin_remove = false;
+	struct implab_datetime typed;
+	bool time_typed = false;
+	int64_t utc = -1;
+	int offset_min;
+	enum implab_dst dst;
 
 	if (!form_ready(client, status, rq, rsp)) {
 		memset(&in, 0, sizeof(in));
@@ -594,7 +702,16 @@ static int save_settings(struct http_client_ctx *client, enum http_transaction_s
 	bool ok = field("ssid", in.ssid, sizeof(in.ssid)) && field("password", in.pw, sizeof(in.pw));
 	const char *bad = NULL;
 
-	if (!ok || (in.ssid[0] == '\0' && in.pw[0] != '\0') ||
+	implab_clock_zone(&offset_min, &dst);
+	if (!utc_field(&utc)) {
+		bad = "utc";
+	} else if (!time_field(&typed, &time_typed) || (time_typed && utc >= 0)) {
+		bad = "time"; /* the browser's clock or a time typed, not both */
+	} else if (!offset_field(&offset_min)) {
+		bad = "utc_offset_min";
+	} else if (!dst_field(&dst)) {
+		bad = "dst";
+	} else if (!ok || (in.ssid[0] == '\0' && in.pw[0] != '\0') ||
 	    !implab_config_wifi_password_is_valid(in.pw, in.pw[0] == '\0')) {
 		bad = in.ssid[0] == '\0' || strlen(in.ssid) > IMPLAB_WIFI_SSID_MAX ? "ssid" : "password";
 	} else if (!yes_field("forget", &forget) || (forget && in.ssid[0] != '\0')) {
@@ -629,13 +746,25 @@ static int save_settings(struct http_client_ctx *client, enum http_transaction_s
 	bool network_changed = in.ssid[0] != '\0' || forget;
 	bool ap_changed = in.ap_pw[0] != '\0';
 	bool mode_changed = mode != implab_config_wifi_mode();
-	int err = 0;
+	/* The zone first: a time typed is the local time in the zone saved with it. */
+	int err = implab_config_set_zone(offset_min, dst);
 
-	if (in.ssid[0] != '\0') {
+	if (err == 0 && (utc >= 0 || time_typed)) {
+		err = utc >= 0 ? implab_clock_set_utc(utc, IMPLAB_CLOCK_USER) : implab_clock_set(&typed);
+		if (err == 0) {
+			char ip[IMPLAB_WEB_IP_TEXT];
+
+			client_ip(client, ip);
+			/* As on the screen (by=user): with the uptime, readings with flag U can be placed later. */
+			implab_event(IMPLAB_EVENT_TIME_SET, "by=web ip=%s uptime=%u", ip,
+				     (unsigned int)(k_uptime_get() / 1000));
+		}
+	}
+	if (err == 0 && in.ssid[0] != '\0') {
 		/* Typed by hand, so its kind is not known: with a password WPA2 (mixed WPA2/WPA3 networks too). */
 		err = implab_config_set_wifi_network(
 			in.ssid, in.pw[0] == '\0' ? WIFI_SECURITY_TYPE_NONE : WIFI_SECURITY_TYPE_PSK, in.pw);
-	} else if (forget) {
+	} else if (err == 0 && forget) {
 		err = implab_config_forget_wifi_network();
 	}
 	if (err == 0 && ap_changed) {
@@ -668,7 +797,11 @@ static int save_settings(struct http_client_ctx *client, enum http_transaction_s
 static int settings_handler(struct http_client_ctx *client, enum http_transaction_status status,
 			    const struct http_request_ctx *rq, struct http_response_ctx *rsp, void *user_data)
 {
-	static char text[128 + 6 * IMPLAB_WIFI_SSID_MAX + IMPLAB_CONFIG_DEVICE_NAME_MAX];
+	static char text[192 + 6 * IMPLAB_WIFI_SSID_MAX + IMPLAB_CONFIG_DEVICE_NAME_MAX + IMPLAB_DATETIME_TEXT_MAX];
+	char now[IMPLAB_DATETIME_TEXT_MAX + 1];
+	struct implab_datetime dt;
+	int offset_min;
+	enum implab_dst dst;
 	char ssid[IMPLAB_WIFI_SSID_MAX + 1];
 	char name[IMPLAB_CONFIG_DEVICE_NAME_MAX];
 	char pw[IMPLAB_WIFI_PASSWORD_MAX + 1];
@@ -705,7 +838,22 @@ static int settings_handler(struct http_client_ctx *client, enum http_transactio
 	json_add(text, sizeof(text), &len, ap_password ? ",\"ap_password\":true" : ",\"ap_password\":false");
 	json_add(text, sizeof(text), &len, implab_pin_is_set() ? ",\"pin\":true" : ",\"pin\":false");
 	/* Without a screen the page is the only way in: it warns harder before Wi-Fi goes off. */
-	json_add(text, sizeof(text), &len, IS_ENABLED(CONFIG_IMPLAB_UI) ? ",\"screen\":true}" : ",\"screen\":false}");
+	json_add(text, sizeof(text), &len, IS_ENABLED(CONFIG_IMPLAB_UI) ? ",\"screen\":true" : ",\"screen\":false");
+	/* The local time with its offset, as in the files; null while the clock is not set. */
+	json_add(text, sizeof(text), &len, ",\"time\":");
+	if (implab_clock_source() != IMPLAB_CLOCK_UNSET && implab_clock_get(&dt) == 0 &&
+	    implab_datetime_format(&dt, now, sizeof(now)) > 0) {
+		json_text(text, sizeof(text), &len, now);
+	} else {
+		json_add(text, sizeof(text), &len, "null");
+	}
+	implab_clock_zone(&offset_min, &dst);
+	snprintf(now, sizeof(now), "%d", offset_min);
+	json_add(text, sizeof(text), &len, ",\"utc_offset_min\":");
+	json_add(text, sizeof(text), &len, now);
+	json_add(text, sizeof(text), &len, ",\"dst\":");
+	json_text(text, sizeof(text), &len, dst < ARRAY_SIZE(dst_names) ? dst_names[dst] : "none");
+	json_add(text, sizeof(text), &len, "}");
 	reply(rsp, HTTP_200_OK, text);
 	return 0;
 }

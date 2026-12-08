@@ -189,7 +189,7 @@ They apply to the `.CSV` and `.SUM` files; `CURRENT.TXT` has its checksum the sa
 | Event | Code | `detail` | Log |
 |---|---|---|---|
 | `boot` | `S0000`; a restart by the watchdog `E4501`, after a fault `E4502`, on low voltage `E4503` | `reset=` reason (`power_on`, `reset_pin`, `software`, `watchdog`, `fault`, `brownout`, `unknown`, `other`), `fw=` version, `build=` output of `git describe --always --dirty --abbrev=12` (e.g. `0123456789ab`, `0.1.0`, `0.1.0-3-g0123456789ab-dirty`) | ✓ |
-| `time_set` | `S0000` | `by=user uptime=` s since start; `by=sntp uptime=` s (the clock was not set) or `by=sntp diff_s=` correction in s | ✓ |
+| `time_set` | `S0000` | `by=user uptime=` s since start (the screen); `by=web ip=… uptime=` s (the local page); `by=sntp uptime=` s (the clock was not set) or `by=sntp diff_s=` correction in s | ✓ |
 | `card_inserted` | `S0000` | `size_mb=` | ✓ |
 | `card_removed` | `S0000` | — | ✓ |
 | `card_unreadable` | `E4102` | `size_mb=` | |

@@ -566,7 +566,7 @@ static void sntp_sync(struct k_work *w)
 	int64_t now = (int64_t)ts.seconds + (ts.fraction >= 0x80000000U ? 1 : 0);
 	int64_t diff = now - before;
 
-	if (implab_clock_set_utc(now) != 0) {
+	if (implab_clock_set_utc(now, IMPLAB_CLOCK_SNTP) != 0) {
 		LOG_ERR("time from the time server not valid");
 	} else if (!was_set) {
 		/* With the uptime, readings stored with flag U (time uncertain) can be placed later. */

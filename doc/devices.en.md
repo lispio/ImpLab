@@ -199,6 +199,11 @@ Measurements and tests on several XIAO ESP32-C6 boards:
 - After *Save* the seconds start at 00. Pressing *Save* at the full minute of a reference clock (e.g. a phone)
   gives about 1 s accuracy. Of the two possible moments in the hour that repeats, the first one (daylight saving time)
   is taken.
+- On the local page: *Settings → Edit → Time* ([local page](#local-page)):
+  - *Use this device's time* takes the time of the phone or PC to the second, at *Save*;
+  - *Type the time* is Imp Nexus's local time to the minute (the seconds from 00), in the time zone saved with it;
+  - the time zone (UTC−12:00 to UTC+14:00, minutes :00, :30, :45) and the daylight saving rule, as on the screen;
+  - event `time_set by=web ip=… uptime=N`.
 - Automatically (SNTP): when connected to Wi-Fi Imp Nexus sets the clock from `pool.ntp.org`
   (`CONFIG_IMPLAB_WIFI_SNTP_SERVER`), after connecting and then every 6 h. After a failure the next attempt follows
   after 30 s, then less often, at most every 5 min. Events:
@@ -259,7 +264,8 @@ Measurements and tests on several XIAO ESP32-C6 boards:
     |---|---|---|---|
     | E6901 | warning | wrong PIN | a wrong PIN on the screen or on the local page |
     | E6902 | error | PIN locked after wrong attempts, wait | after 3 wrong ones the next attempts wait (30 s, then twice as long, up to 1 h) |
-  - Forgotten PIN: only erasing the flash over USB (`west flash --erase`), which removes all settings.
+  - Forgotten PIN: with a screen only erasing the flash over USB (`west flash --erase`), which removes all
+    settings; without a screen the setup mode ([first setup](#first-setup)).
 - *Settings → Nodes*: the nodes as tiles in the same places as in *All nodes*, 5 per page.
   - The top row `[<] Page 1/2 [+] [>]`: pages, and `+` adds a node.
   - A **tap** on a tile opens the node's screen.
@@ -350,8 +356,9 @@ Measurements and tests on several XIAO ESP32-C6 boards:
   - **Home**: the list of the card's files with their sizes (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, and in
     `DATA/<year>/` the `.CSV` and `.SUM` files) and a download of each file; today's file ends at the last complete
     line as it was when the download began;
-  - **Settings**: first only what is set (*Wi-Fi*: the mode and the network, *PIN*: *Set*, or *None* with a warning)
-    and the button *Edit*. *Edit* opens one form with the sections *Wi-Fi* and *PIN* and the buttons *Save* and
+  - **Settings**: first only what is set (*Wi-Fi*: the mode and the network, *PIN*: *Set*, or *None* with a warning,
+    *Time*: Imp Nexus's clock with its time zone, or *⚠ Not set*)
+    and the button *Edit*. *Edit* opens one form with the sections *Wi-Fi*, *PIN* and *Time* and the buttons *Save* and
     *Cancel* at the bottom; *Save* saves everything at once, one field not valid and nothing is saved (the message
     tells which). After *Save* or *Cancel* the page goes back to what is set. In the setup mode the form is there at
     once, with *Finish* instead of *Cancel*;
@@ -414,7 +421,8 @@ Without a screen ([the version without a screen](firmware.en.md#firmware-add-ons
   from the own network's (`implab-xxxx`, with its password), so PCs and phones remember them apart and do not mix the
   open network up with the one with a password.
 - The page needs no login and shows only the settings: the Wi-Fi mode, the network to join, the own network's
-  password and the PIN (set or remove). This is also how to get back into Imp Nexus after a forgotten PIN. The
+  password, the PIN (set or remove), and the time and the time zone (without the internet the board has no other
+  source of time). This is also how to get back into Imp Nexus after a forgotten PIN. The
   card's files are not there in this mode.
 - Saving does not interrupt the open network, so the page keeps its connection. After *Save* the page reminds of
   *Finish* (under *Save*). *Finish* ends the mode: the open

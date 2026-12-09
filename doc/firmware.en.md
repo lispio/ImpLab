@@ -445,8 +445,11 @@ Node stage (BLE, first node):
   - **Imp Nexus without a screen: 112 KB** (`app/nexus/headless.conf`). There the page is the only way in, usually in
     the own network. Measured 2026-12-08 (one browser, the page read every 2 s, one node): `kheap_peak` 79.3 KB of
     80 KB and `memory allocation failed` again; the libc heap had room (`heap_free` 130.8 KB of 149 KB, `heap_peak`
-    23.3 KB), as there is no LVGL. The extra 32 KB come from it, about 117 KB stay for TLS. A first step, to be
-    measured again in longer tests with the page.
+    23.3 KB), as there is no LVGL. The extra 32 KB come from it, about 117 KB stay for TLS.
+  - **Measured with 112 KB, about 12 h** (2026-12-08/09; the page used at the start and at the end, the rest of the
+    time a node sending): `kheap_peak` 70.9 KB of 112 KB, `kheap_free` steady at about 50.5 KB (no leak), `heap_free`
+    111.6 KB, `heap_peak` 23.3 KB, no `memory allocation failed`. With 80 KB the demand went above 79.3 KB, so with
+    the rule peak + about 20% at least about 95 KB is needed: 112 KB covers it with room and stays.
 - **LVGL memory of the tiles:** a style property set on one object takes that object's memory (about 2.5 KB per
   tile). With shared `lv_style_t` it is about 0.84 KB, and pages of 6 tiles bound the memory whatever the number of
   nodes.

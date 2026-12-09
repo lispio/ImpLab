@@ -441,8 +441,11 @@ Etap węzłów (BLE, pierwszy węzeł):
   - **Imp Nexus bez ekranu: 112 KB** (`app/nexus/headless.conf`). Tam strona jest jedynym dostępem, zwykle we własnej
     sieci. Pomiar 2026-12-08 (jedna przeglądarka, strona czytana co 2 s, jeden węzeł): `kheap_peak` 79,3 KB z 80 KB
     i znów `memory allocation failed`; sterta libc miała zapas (`heap_free` 130,8 KB ze 149 KB, `heap_peak` 23,3 KB),
-    bo nie ma LVGL. Dodatkowe 32 KB idą z niej, dla TLS zostaje ok. 117 KB. To pierwszy krok, do ponownego pomiaru
-    w dłuższych testach ze stroną.
+    bo nie ma LVGL. Dodatkowe 32 KB idą z niej, dla TLS zostaje ok. 117 KB.
+  - **Pomiar 112 KB, ok. 12 h** (2026-12-08/09; strona używana na początku i na końcu, przez resztę czasu węzeł
+    wysyłał dane): `kheap_peak` 70,9 KB ze 112 KB, `kheap_free` stale ok. 50,5 KB (bez wycieku), `heap_free` 111,6 KB,
+    `heap_peak` 23,3 KB, ani razu `memory allocation failed`. Przy 80 KB zapotrzebowanie przekraczało 79,3 KB, więc
+    z regułą szczyt + ok. 20% potrzeba co najmniej ok. 95 KB: 112 KB to pokrywa z zapasem i zostaje.
 - **Pamięć LVGL na kafelkach:** właściwość stylu ustawiona na pojedynczym obiekcie zajmuje pamięć tego obiektu (ok.
   2,5 KB na kafelek). Po przejściu na wspólne `lv_style_t` jest to ok. 0,84 KB, a strony po 6 kafelków ograniczają
   pamięć niezależnie od liczby węzłów.

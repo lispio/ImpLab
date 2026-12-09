@@ -7,10 +7,12 @@ The hardware supported by the firmware and how to connect it. How the devices wo
 
 ## Boards
 
-| Board | Role | Notes |
-|---|---|---|
-| **Seeed XIAO ESP32-C6** | Imp Nexus and the `IL-TH1` node | 512 KB RAM, 4 MB flash, Wi-Fi 6 and BLE 5. The board has only 11 pins (D0–D10): on Imp Nexus the screen, the SD card and touch take 10 and D1 is free; an RTC can still go on the I²C bus, but not an SPI device. |
-| Espressif ESP32 DevKit V1 (ESP32) | not suitable | Bluetooth 4.2: no extended advertising, and an ImpTalk readings message is up to 51 B (legacy advertising: 31 B); RAM more fragmented than on the C6. |
+One row per board; what each Imp Nexus variant gives is in the table of [variants](devices.en.md#variants).
+
+| Board | Role | Imp Nexus variants | Notes |
+|---|---|---|---|
+| **Seeed XIAO ESP32-C6** | Imp Nexus and the `IL-TH1` node | with a screen, without a screen | 512 KB RAM, 4 MB flash, Wi-Fi 6 and BLE 5. The board has only 11 pins (D0–D10): on Imp Nexus the screen, the SD card and touch take 10 and D1 is free; an RTC can still go on the I²C bus, but not an SPI device. |
+| Espressif ESP32 DevKit V1 (ESP32) | not suitable | — | Bluetooth 4.2: no extended advertising, and an ImpTalk readings message is up to 51 B (legacy advertising: 31 B); RAM more fragmented than on the C6. |
 
 ## Imp Nexus
 
@@ -61,10 +63,36 @@ The assignment is checked on hardware (as in the [display module](#display-modul
 | D9 | 20 | SPI MISO | MISO: SD card |
 | D10 | 18 | SPI MOSI | MOSI: screen + SD card |
 | — | 15 | user LED | status LED |
-| — | 9 | BOOT button | not used as an application button |
+| — | 9 | BOOT button | not used with the screen; without one the setup mode |
 
 - Backlight without a separate pin (to 3.3 V).
 - **GPIO9 (BOOT) is a strapping pin**: held during reset, it switches the chip into firmware download mode.
+
+### Imp Nexus without a screen
+
+The same board without the display module: an SD card reader module on SPI and the **AHT10** sensor (I²C, address
+**0x38**) directly on Imp Nexus (devicetree: [`app/nexus/headless.overlay`](../app/nexus/headless.overlay), over the
+board one; build: [firmware](firmware.en.md#firmware-add-ons)). The card is required, as with the screen. Checked on
+hardware: the bare board (without the reader and the sensor, 2026-12-08): the setup mode, the LED, the local page,
+the settings on the page, the time and the certificate's fingerprint in the log. The card reader checked 2026-12-08 (a
+microSD module for 3.3 V without a regulator: pins `3v3`, `CS`, `MOSI`, `CLK`, `MISO`, `GND`): on a breadboard the
+card did not answer (`no card at start`), with solid connections it works and the card's files are on the page. The
+AHT10 not checked yet.
+
+| Module pin | XIAO | GPIO | Function |
+|---|---|---|---|
+| card reader CS | D7 | 17 | SD card chip select |
+| card reader SCK | D8 | 19 | SPI clock |
+| card reader MISO | D9 | 20 | SPI MISO (the pull-up is on in the chip) |
+| card reader MOSI | D10 | 18 | SPI MOSI |
+| AHT10 SDA | D4 | 22 | I²C SDA |
+| AHT10 SCL | D5 | 23 | I²C SCL |
+| VCC (both) | 3V3 | — | power (a module for 3.3 V logic) |
+| GND (both) | GND | — | ground |
+
+D0–D3 and D6 stay free. The status LED (GPIO15) and the BOOT button (GPIO9) are the same as in the
+[pin assignment](#pin-assignment-on-the-xiao-esp32-c6). BOOT held for 5 s at work starts the setup mode, and the LED
+shows the state ([first setup](devices.en.md#first-setup)).
 
 ## Node IL-TH1
 

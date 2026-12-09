@@ -735,11 +735,11 @@ static bool label_shown(const char *text)
 /* Is the nexus's own warning (the local page without a PIN) in the list? */
 static bool web_open_warned(void)
 {
-	struct ui_warning w[8];
-	size_t n = ui_warnings_collect(0, w, ARRAY_SIZE(w));
+	struct implab_attention w[8];
+	size_t n = implab_attention_collect(0, 0, w, ARRAY_SIZE(w));
 
 	for (size_t i = 0; i < n; i++) {
-		if (w[i].type == UI_WARNING_WEB_OPEN) {
+		if (w[i].type == IMPLAB_ATTENTION_WEB_OPEN) {
 			return true;
 		}
 	}
@@ -842,13 +842,13 @@ ZTEST(implab_ui_screens, test_basic_network)
 /* Is the nexus's own warning of settings from a newer firmware in the list (with its text)? */
 static bool settings_newer_warned(void)
 {
-	struct ui_warning w[32];
-	size_t n = ui_warnings_collect(0, w, ARRAY_SIZE(w));
+	struct implab_attention w[32];
+	size_t n = implab_attention_collect(0, 0, w, ARRAY_SIZE(w));
 	char text[48];
 
 	for (size_t i = 0; i < n; i++) {
-		if (w[i].type == UI_WARNING_SETTINGS_NEWER) {
-			ui_warning_text(&w[i], text, sizeof(text));
+		if (w[i].type == IMPLAB_ATTENTION_SETTINGS_NEWER) {
+			implab_attention_text(&w[i], text, sizeof(text));
 			zassert_str_equal(text, "Settings from a newer firmware");
 			return true;
 		}
@@ -1535,7 +1535,7 @@ ZTEST(implab_ui_screens, test_home_tiles)
 	cfg.rules[0] = (struct implab_warning_rule){.above_on = true, .above = 450};
 	zassert_ok(implab_nodes_warnings_set(added[1], &cfg));
 	implab_nodes_warnings_readings(added[1], &hot, k_uptime_get());
-	zassert_equal(ui_warnings_collect(added[1], NULL, 0), 1, "one warning of this node");
+	zassert_equal(implab_attention_collect(added[1], 0, NULL, 0), 1, "one warning of this node");
 	used = show_and_measure(UI_SCREEN_HOME);
 	TC_PRINT("Home with a warning tile: LVGL heap %zu B of %d B\n", used, CONFIG_LV_Z_MEM_POOL_SIZE);
 	zassert_true(label_shown(LV_SYMBOL_WARNING " MCU >"), "short on the tile");
@@ -1573,7 +1573,7 @@ ZTEST(implab_ui_screens, test_home_tiles)
 	zassert_ok(implab_nodes_warnings_get(added[1], &cfg));
 	cfg.offline = true;
 	zassert_ok(implab_nodes_warnings_set(added[1], &cfg));
-	zassert_equal(ui_warnings_collect(added[1], NULL, 0), 0, "offline: no warnings");
+	zassert_equal(implab_attention_collect(added[1], 0, NULL, 0), 0, "offline: no warnings");
 	show_and_measure(UI_SCREEN_ALL_NODES);
 	zassert_true(label_shown("offline"), "grey with offline in All nodes");
 	implab_nodes_warnings_readings(added[1], &hot, k_uptime_get());

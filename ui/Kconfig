@@ -8,6 +8,7 @@ config IMPLAB_UI
 	select IMPLAB_PIN
 	select IMPLAB_NODES
 	select IMPLAB_VALUE
+	select IMPLAB_ATTENTION
 	help
 	  Nexus screens and navigation: one screen in memory at a time, usable
 	  with touch and (through LVGL focus groups) with a rotary encoder.

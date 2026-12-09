@@ -110,21 +110,23 @@
     {
       // The applications in ImpLab/app and their add-ons: a new node type (a new directory there) is added here too.
       // Every entry names EXTRA_CONF_FILE (empty without an add-on): CMake remembers it in build/xiao, so an entry
-      // without it would quietly keep the add-on of the build before.
+      // without it would quietly keep the add-on of the build before. The same for EXTRA_DTC_OVERLAY_FILE (empty
+      // without an add-on overlay: the board overlay alone).
       "id": "app",
       "type": "pickString",
       "description": "Application to build",
       "options": [
-        { "label": "Imp Nexus", "value": "ImpLab/app/nexus -- -DEXTRA_CONF_FILE=" },
-        { "label": "Imp Nexus + web page and own network (web.conf)", "value": "ImpLab/app/nexus -- -DEXTRA_CONF_FILE=web.conf" },
-        { "label": "Imp Nexus + web.conf, measurement: memory and stacks in the log (stacks.conf, web_probe.conf)", "value": "ImpLab/app/nexus -- \"-DEXTRA_CONF_FILE=stacks.conf;web.conf;web_probe.conf\"" },
-        { "label": "Imp Nexus, measurement: stacks in the log (stacks.conf)", "value": "ImpLab/app/nexus -- -DEXTRA_CONF_FILE=stacks.conf" },
-        { "label": "Imp Nexus, measurement: TLS client memory (tls_probe.conf)", "value": "ImpLab/app/nexus -- -DEXTRA_CONF_FILE=tls_probe.conf" },
-        { "label": "node IL-TH1 (temperature and humidity, AHT10)", "value": "ImpLab/app/nodes/IL-TH1 -- -DEXTRA_CONF_FILE=" },
-        { "label": "node IL-TH1, measurement: link every minute (link.conf)", "value": "ImpLab/app/nodes/IL-TH1 -- -DEXTRA_CONF_FILE=link.conf" },
-        { "label": "node IL-TH1, measurement: stacks in the log (stacks.conf)", "value": "ImpLab/app/nodes/IL-TH1 -- -DEXTRA_CONF_FILE=stacks.conf" }
+        { "label": "Imp Nexus", "value": "ImpLab/app/nexus -- -DEXTRA_CONF_FILE= -DEXTRA_DTC_OVERLAY_FILE=" },
+        { "label": "Imp Nexus + web page and own network (web.conf)", "value": "ImpLab/app/nexus -- -DEXTRA_CONF_FILE=web.conf -DEXTRA_DTC_OVERLAY_FILE=" },
+        { "label": "Imp Nexus without a screen: web page, card reader and AHT10 (web.conf, headless.conf, headless.overlay)", "value": "ImpLab/app/nexus -- \"-DEXTRA_CONF_FILE=web.conf;headless.conf\" -DEXTRA_DTC_OVERLAY_FILE=headless.overlay" },
+        { "label": "Imp Nexus + web.conf, measurement: memory and stacks in the log (stacks.conf, web_probe.conf)", "value": "ImpLab/app/nexus -- \"-DEXTRA_CONF_FILE=stacks.conf;web.conf;web_probe.conf\" -DEXTRA_DTC_OVERLAY_FILE=" },
+        { "label": "Imp Nexus, measurement: stacks in the log (stacks.conf)", "value": "ImpLab/app/nexus -- -DEXTRA_CONF_FILE=stacks.conf -DEXTRA_DTC_OVERLAY_FILE=" },
+        { "label": "Imp Nexus, measurement: TLS client memory (tls_probe.conf)", "value": "ImpLab/app/nexus -- -DEXTRA_CONF_FILE=tls_probe.conf -DEXTRA_DTC_OVERLAY_FILE=" },
+        { "label": "node IL-TH1 (temperature and humidity, AHT10)", "value": "ImpLab/app/nodes/IL-TH1 -- -DEXTRA_CONF_FILE= -DEXTRA_DTC_OVERLAY_FILE=" },
+        { "label": "node IL-TH1, measurement: link every minute (link.conf)", "value": "ImpLab/app/nodes/IL-TH1 -- -DEXTRA_CONF_FILE=link.conf -DEXTRA_DTC_OVERLAY_FILE=" },
+        { "label": "node IL-TH1, measurement: stacks in the log (stacks.conf)", "value": "ImpLab/app/nodes/IL-TH1 -- -DEXTRA_CONF_FILE=stacks.conf -DEXTRA_DTC_OVERLAY_FILE=" }
       ],
-      "default": "ImpLab/app/nexus -- -DEXTRA_CONF_FILE="
+      "default": "ImpLab/app/nexus -- -DEXTRA_CONF_FILE= -DEXTRA_DTC_OVERLAY_FILE="
     }
   ]
 }

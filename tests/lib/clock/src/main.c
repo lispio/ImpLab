@@ -183,7 +183,7 @@ static void expect_local(int64_t at, int h, int mi, int sec, int offset)
 {
 	struct implab_datetime now;
 
-	zassert_ok(implab_clock_set_utc(at));
+	zassert_ok(implab_clock_set_utc(at, IMPLAB_CLOCK_SNTP));
 	zassert_ok(implab_clock_get(&now));
 	zassert_true(now.zoned);
 	zassert_true(now.hour == h && now.minute == mi && now.second == sec && now.utc_offset == offset,
@@ -201,6 +201,19 @@ ZTEST(implab_clock, test_zone_eu)
 	expect_local(utc(2026, 10, 25, 0, 59, 59), 2, 59, 59, 120);
 	expect_local(utc(2026, 10, 25, 1, 0, 0), 2, 0, 0, 60);
 	expect_local(utc(2026, 11, 23, 15, 0, 0), 16, 0, 0, 60);
+}
+
+/* A UTC moment from the user (the page: the browser's clock): source user; a source other than the two refused. */
+ZTEST(implab_clock, test_set_utc_source)
+{
+	zassert_ok(implab_clock_set_zone(0, IMPLAB_DST_NONE));
+	zassert_ok(implab_clock_set_utc(utc(2026, 12, 8, 15, 4, 5), IMPLAB_CLOCK_USER));
+	zassert_equal(implab_clock_source(), IMPLAB_CLOCK_USER);
+	zassert_equal(implab_clock_set_utc(utc(2026, 12, 8, 16, 0, 0), IMPLAB_CLOCK_RTC), -EINVAL);
+	zassert_equal(implab_clock_set_utc(utc(2026, 12, 8, 16, 0, 0), IMPLAB_CLOCK_UNSET), -EINVAL);
+	zassert_equal(implab_clock_source(), IMPLAB_CLOCK_USER, "nothing changed");
+	zassert_true(implab_clock_utc() - utc(2026, 12, 8, 15, 4, 5) < 5, "nothing changed");
+	zassert_equal(implab_clock_set_utc(0, IMPLAB_CLOCK_USER), -EINVAL, "1970: before the supported years");
 }
 
 ZTEST(implab_clock, test_zone_us)

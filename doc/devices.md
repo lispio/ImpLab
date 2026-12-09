@@ -6,8 +6,39 @@
 
 ## Imp Nexus
 
-Imp Nexus to urządzenie z ekranem i kartą SD, zasilane z sieci. Zbiera dane z [węzłów](#węzły) i z własnego czujnika
-`sys` (stan układu), przechowuje je i pokazuje.
+Imp Nexus to urządzenie z kartą SD, zasilane z sieci, z ekranem albo bez ([warianty](#warianty)). Zbiera dane z
+[węzłów](#węzły) i z własnego czujnika `sys` (stan układu), przechowuje je i pokazuje.
+
+### Warianty
+
+Funkcje zależą od wariantu, nie od płytki. Które warianty da się zbudować na której płytce, mówi tabela
+[płytek](hardware.md#płytki); build: [firmware](firmware.md#dodatki-firmwareu).
+
+| Funkcja | Z ekranem | Bez ekranu |
+|---|---|---|
+| Ekran dotykowy | ✓ | — |
+| Strona lokalna i własna sieć Wi-Fi | dodatek `web.conf`; strona włączana na ekranie ([strona lokalna](#strona-lokalna)) | ✓, strona zawsze włączona |
+| Ustawienia na stronie: Wi-Fi, PIN, data, czas, strefa, nazwa | z `web.conf` | ✓ |
+| *Info* i *Logs* na stronie ([logi](#logi)) | z `web.conf` | ✓ |
+| Węzły na stronie: kafelki *Home* oraz ekran i *Node info* każdego węzła, tylko do odczytu ([strona lokalna](#strona-lokalna)) | z `web.conf` | ✓ |
+| Dodawanie węzła na stronie (*Add node*, [dołączanie węzła](#dołączanie-węzła)) | z `web.conf` (i na ekranie) | ✓ |
+| Zmiana nazwy i zapominanie węzła na stronie (*Rename*, *Forget* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
+| Interwał raportów i ping węzła na stronie (*Node settings* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
+| Ostrzeżenia węzła na stronie (*Warnings* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
+| Kolejność węzłów na stronie (*◀ Earlier*, *Later ▶* w widoku węzła) | z `web.conf` (i na ekranie) | ✓ |
+| Lista *Warnings* na stronie (*⚠ n* w nagłówku) i *⚠ Set time* | z `web.conf` (i na ekranie) | ✓ |
+| Historia węzła na stronie (*History* w widoku węzła, [historia węzła](#historia-węzła)) | z `web.conf` (i na ekranie) | ✓ |
+| Wykresy węzła na stronie (*Chart* w widoku węzła, [wykresy](#wykresy)) | z `web.conf` (i na ekranie) | ✓ |
+| Na razie tylko na ekranie: sieć wybrana ze skanu, *New certificate* | na ekranie | jeszcze nie: tylko na ekranie, którego tu nie ma |
+| Pierwsza konfiguracja | na ekranie | tryb konfiguracji: BOOT 5 s ([pierwsza konfiguracja](#pierwsza-konfiguracja)) |
+| Zapomniany PIN | tylko `west flash --erase` (usuwa wszystkie ustawienia) | tryb konfiguracji |
+| Odcisk certyfikatu strony | na ekranie i w logu | w logu |
+| Karta SD (wymagana) | czytnik na module ekranu | osobny moduł czytnika na SPI |
+| Dioda stanu | miga w pracy | miga w pracy; świeci przy wciśniętym BOOT; wzór trybu konfiguracji |
+| Zegar RTC | opcjonalny moduł, jeszcze niesprawdzony na sprzęcie ([RTC](hardware.md#zegar-rtc)) | tak samo |
+
+Co da się ustawić na ekranie, ma być też na stronie, tymi samymi funkcjami i z tymi samymi zdarzeniami. Tabela mówi,
+co z tego już jest.
 
 ### Sprzęt
 
@@ -157,6 +188,10 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
 - To **przegląd**. Dokładne wykresy i wykresy kilku wielkości naraz powstają z plików danych na komputerze.
 - Karta jest czytana w wątku karty, a ekran w tym czasie działa (*Reading the card...*). Bez karty ekran
   pokazuje *No card*, a bez ustawionego czasu *Set the time first*.
+- Na stronie lokalnej *Chart* w widoku węzła pokazuje ten sam wykres: te same wielkości, zakresy, punkty, min, avg
+  i max (`GET /local/v1/node/chart`). Imp Nexus czyta kartę jak dla ekranu i wysyła punkty, a rysuje je przeglądarka
+  (domyślne kolory ekranu), więc Imp Nexus nie potrzebuje bufora obrazu. 1 h jest czytany ponownie co minutę,
+  24 h i 7 d na żądanie.
 
 #### Historia węzła
 
@@ -177,6 +212,8 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
   - *another error*: inny błąd zastąpił poprzedni.
 - Bez karty ekran mówi, że historia jest na karcie. W RAM jest tylko ostatnie ostrzeżenie i ostatni błąd
   węzła.
+- Na stronie lokalnej *History* w widoku węzła pokazuje to samo: te same filtry, teksty i 4 okresy na stronie,
+  *◀ Older* i *Newest ▶* (`GET /local/v1/node/history`). Jest czytana na żądanie, nie co 2 s, bo karta jest wolna.
 
 #### Data i czas
 
@@ -201,6 +238,11 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
   niepoprawnej (np. 2025-02-29) widać *Invalid date*. Ekran pokazuje strefę, np. *Local time, UTC+01:00 EU*.
 - Po *Save* sekundy startują od 00. Naciśnięcie *Save* w pełnej minucie zegara wzorcowego (np. telefonu) daje
   dokładność ok. 1 s. Z dwóch możliwych chwil w godzinie, która się powtarza, wybierana jest pierwsza (czas letni).
+- Na stronie lokalnej: *Settings → Edit → Time* ([strona lokalna](#strona-lokalna)):
+  - *Use this device's time* bierze czas telefonu albo PC co do sekundy, w chwili *Save*;
+  - *Type the time* to czas lokalny Imp Nexus co do minuty (sekundy od 00), w strefie zapisanej razem z nim;
+  - strefa (od UTC−12:00 do UTC+14:00, minuty :00, :30, :45) i reguła czasu letniego, jak na ekranie;
+  - zdarzenie `time_set by=web ip=… uptime=N`.
 - Automatycznie (SNTP): przy połączeniu z Wi-Fi Imp Nexus ustawia zegar z `pool.ntp.org`
   (`CONFIG_IMPLAB_WIFI_SNTP_SERVER`). Synchronizacja następuje po połączeniu, a potem co 6 h. Po nieudanej próbie
   następna jest po 30 s, potem coraz rzadziej, maksymalnie co 5 min. Zdarzenia:
@@ -226,6 +268,15 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
   - *Logs* jest tylko do odczytu i nie wymaga PIN-u.
 - *Settings → Info* pokazuje stan karty: pojemność, wolne miejsce, dane wobec limitu, następny `seq` oraz
   wartości czekające w kolejce i utracone.
+- Na stronie lokalnej (*Settings*, pod podsumowaniem; z PIN-em po zalogowaniu, w trybie konfiguracji nie ma):
+  - *Info* jak na ekranie: nazwa, firmware, czas pracy, karta (pojemność, wolne miejsce, dane wobec limitu, następny
+    `seq`), kolejka i utracone wartości; **bez `hw_id`**: to identyfikator płytki z jej adresu MAC, a strona bez
+    PIN-u pokazuje wszystko każdemu w sieci;
+  - *Logs*: *Events* i *Log* to ostatnie wpisy z RAM, od najnowszych, z linkiem do całego pliku na karcie
+    (`EVENTS.CSV`, `LOG/LOG0.LOG`); *Security* to dziennik bezpieczeństwa z flasha po 5 wpisów, *Older* i *Newest*
+    jak `<` i `>` na ekranie;
+  - czytane ponownie co 2 s, tylko gdy przeglądarka pokazuje stronę (w ukrytej karcie nie ma żadnych żądań, więc sesja
+    strony w tle kończy się sama), i przyciskiem *Refresh*.
 
 #### Ustawienia i PIN
 
@@ -259,7 +310,8 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
     |---|---|---|---|
     | E6901 | ostrzeżenie | wrong PIN | błędny PIN na ekranie albo na stronie lokalnej |
     | E6902 | błąd | PIN locked after wrong attempts, wait | po 3 błędach kolejne próby czekają (30 s, potem dwa razy dłużej, do 1 h) |
-  - Zapomniany PIN: tylko skasowanie flash przez USB (`west flash --erase`), co usuwa wszystkie ustawienia.
+  - Zapomniany PIN: z ekranem tylko skasowanie flash przez USB (`west flash --erase`), co usuwa wszystkie
+    ustawienia; bez ekranu tryb konfiguracji ([pierwsza konfiguracja](#pierwsza-konfiguracja)).
 - *Settings → Nodes*: węzły jako kafelki na tych samych miejscach co w *All nodes*, po 5 na stronie.
   - Górny wiersz `[<] Page 1/2 [+] [>]`: strony, a `+` dodaje węzeł.
   - **Dotknięcie** kafelka otwiera ekran węzła.
@@ -345,12 +397,50 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
   - kto używa strony: *In use from 192.168.x.x for 3 min* albo *Not in use*;
   - odcisk SHA-256 certyfikatu w 2 liniach;
   - przyciski *End session* (wylogowuje urządzenie, które używa strony) i *New certificate* (dwa dotknięcia).
-- Strona jest domyślnie wyłączona. Gdy Wi-Fi jest wyłączone, nie da się jej otworzyć.
-- Na stronie:
-  - lista plików karty z rozmiarami: `EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, a w `DATA/<rok>/` pliki `.CSV`
-    i `.SUM`;
-  - pobieranie każdego pliku; dzisiejszy plik kończy się na ostatniej pełnej linii z chwili rozpoczęcia pobierania;
-  - wersja firmware, widoczna dopiero po zalogowaniu.
+- Strona jest domyślnie wyłączona; w Imp Nexus bez ekranu zawsze włączona
+  ([firmware](firmware.md#dodatki-firmwareu)). Gdy Wi-Fi jest wyłączone, nie da się jej otworzyć.
+- Na stronie widoki ekranu; przycisk w nagłówku (*Settings* / *Home*) przełącza między *Home* a *Settings*. Po
+  zalogowaniu (albo bez PIN-u) otwiera się *Home*, w trybie konfiguracji jest tylko *Settings*. *Home*, węzeł i to, co
+  pokazuje *Settings*, oraz *Add node* są czytane ponownie co 2 s, tylko gdy przeglądarka pokazuje stronę (połączenie
+  zostaje otwarte między żądaniami, więc uzgadnianie TLS się nie powtarza). Imp Nexus obsługuje jedno połączenie
+  naraz (`CONFIG_HTTP_SERVER_MAX_CLIENTS=1`). Po odświeżeniu strony w przeglądarce (F5) stare połączenie może je
+  zajmować, aż Imp Nexus je zamknie (po 10 s bez żądań), więc kafelki węzłów i lista plików mogą przez kilka sekund
+  być puste i wracają same. Tak to wygląda na XIAO ESP32-C6 (2026-12-08); na innej płytce może być inaczej albo wcale:
+  - **Home**: kafelki węzłów jak na ekranie ([ekran główny](#ekran-główny)), w kolejności ekranu, każdy węzeł (wyłączony
+    szary z *offline*): nazwa i jak dawno przyszły dane, dwie pierwsze wielkości, *LMT* oraz *up* albo krótkie
+    ostrzeżenie; czerwony z błędem, pomarańczowy z ostrzeżeniem progowym, szary, gdy milczy. Kafelek otwiera swój węzeł:
+    to, co pokazuje ekran węzła (odczyty z nazwami i jednostkami, błąd, aktywne ostrzeżenia, ostatnie zakończone
+    ostrzeżenie i błąd, ostatnie dane z RSSI, kontakt bez przerwy) i jego *Node info* (typ, firmware, `node_id`,
+    `node_uuid`, czujniki, ustawione ostrzeżenia, łącze, status, interwał). Tytuł podaje miejsce węzła w kolejności (*Cellar (2 of 3)*). W prawym górnym rogu widoku węzła przyciski
+    *◀ Earlier* i *Later ▶* (o jedno miejsce w kolejności *Home* i *Settings → Nodes*), *Rename* (nazwa według zasad
+    ekranu) i *Forget* ([dołączanie węzła](#dołączanie-węzła)), jak ✎ i 🗑 na ekranie. W prawym górnym rogu sekcji przycisk *Add node* ([dołączanie węzła](#dołączanie-węzła)). Pod kafelkami lista plików karty z rozmiarami (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, a w `DATA/<rok>/` pliki
+    `.CSV` i `.SUM`) i pobieranie każdego pliku; dzisiejszy plik kończy się na ostatniej pełnej linii z chwili
+    rozpoczęcia pobierania;
+  - **Settings**: najpierw tylko to, co ustawione (*Wi-Fi*: tryb i sieć, *PIN*: *Set* albo *None* z ostrzeżeniem,
+    *Time*: zegar Imp Nexus ze strefą albo *⚠ Not set*, *Name*), i przycisk *Edit*; pod tym *Info* i *Logs*, tylko do
+    odczytu ([logi](#logi)). *Edit* otwiera jeden formularz z sekcjami *Wi-Fi*, *PIN*, *Device* (nazwa) i *Time* i
+    przyciskami *Save* i *Cancel* na dole;
+    *Save* zapisuje wszystko naraz, jedno niepoprawne pole i nic nie jest zapisane (komunikat mówi które). Po *Save*
+    albo *Cancel* strona wraca do tego, co ustawione. W trybie konfiguracji formularz jest od razu, zamiast *Cancel*
+    jest *Finish*;
+    - to, co już zapisane, strona pokazuje jako stan z przyciskami, a pola do wpisania dopiero po *Change …*; *Cancel*
+      wraca do zapisanego i czyści wpisane pola. Gdy nic nie jest zapisane, pola są widoczne od razu (bez *Cancel*);
+    - *Wi-Fi*: tryb (*Off*, *Joins a network*, *Own network*), a pod nim część wybranego trybu, widoczna od razu po
+      wyborze:
+      - *Joins a network*: *Network: …* z przyciskami *Change network* (nazwa i hasło sieci wpisane ręcznie) i
+        *Forget the network* (sieć znika przy zapisie);
+      - *Own network*: nazwa własnej sieci i *Password is set.* z przyciskiem *Change password* (hasło wpisane przez
+        użytkownika, 8–63 znaki). *Own network* wymaga ustawionego hasła;
+    - *PIN*: *PIN is set.* z przyciskami *Change PIN* (nowy PIN dwa razy) i *Remove PIN* (pole *Remove the PIN* przy
+      opisie skutków, które trzeba zaznaczyć). Bez PIN-u sekcja ostrzega i pokazuje *No PIN.* z przyciskiem *Set PIN*;
+      w trybie konfiguracji zamiast tego od razu pola nowego PIN-u i pole *I keep Imp Nexus without a PIN on purpose*
+      (niczego nie zapisuje, to decyzja wymagana przed *Finish*). Po zmianie PIN-u loguje się nowym PIN-em;
+    - przed zapisem jedno pytanie ze wszystkimi skutkami: strona może stracić połączenie (zmiana trybu Wi-Fi albo sieci),
+      bez Wi-Fi strony nie da się otworzyć (bez ekranu: otworzy ją tylko tryb konfiguracji,
+      [pierwsza konfiguracja](#pierwsza-konfiguracja)), po zmianie PIN-u trzeba się zalogować;
+    - przy każdym polu hasła i PIN-u przycisk *Show* pokazuje wpisany tekst (*Hide* chowa). Imp Nexus nigdy nie odsyła
+      haseł: hasło własnej sieci trzeba zapisać;
+  - wersja firmware pod tytułem, widoczna dopiero po zalogowaniu.
 - Logowanie PIN-em Imp Nexus, z tą samą blokadą po błędnych próbach co na ekranie.
 - Jedna sesja naraz:
   - inne urządzenie dostaje *The page is in use by another device*;
@@ -370,11 +460,37 @@ Pomiary i testy na kilku egzemplarzach XIAO ESP32-C6:
 - Przy pierwszym wejściu przeglądarka ostrzega o certyfikacie. Porównaj odcisk w szczegółach certyfikatu z
   odciskiem na ekranie Imp Nexus, a dopiero potem dodaj wyjątek. *New certificate* daje nowy odcisk i przeglądarka
   ostrzega od nowa (zdarzenie `web_certificate`).
+- Odcisk jest też w logu przy każdym starcie strony (nie jest tajny: przeglądarka pokazuje go każdemu), zaraz po
+  `local page on, port 443`: `certificate SHA-256 AB:CD:… (compare it with the one the browser shows)`. Bez ekranu
+  to jedyne miejsce, gdzie go widać: płytka przez USB i `familiar board monitor`. Bez komputera z kablem zostaje
+  ostrzeżenie przeglądarki i decyzja użytkownika.
 
 #### Pierwsza konfiguracja
 
 Na ekranie: strefa czasowa i czas (albo Wi-Fi z SNTP), PIN, nazwa Imp Nexus. Do lokalnej strony (dodatek) loguje
 się PIN-em Imp Nexus.
+
+Bez ekranu ([wersja bez ekranu](firmware.md#dodatki-firmwareu)) służy do tego **tryb konfiguracji**:
+
+- Przytrzymaj BOOT przez 5 s w dowolnej chwili po starcie. Nie podczas resetu: wtedy ESP32 przechodzi w tryb
+  wgrywania firmware'u. Póki BOOT jest wciśnięty, dioda świeci; w logu `BOOT pressed: hold it 5 s for the setup
+  mode`, a po puszczeniu przed czasem `BOOT released, nothing changed`.
+- Imp Nexus uruchamia otwartą sieć `implab-xxxx-setup` (bez hasła) i stronę `https://192.168.4.1/` na 10 minut
+  (`CONFIG_IMPLAB_SETUP_MINUTES`). Zapisane ustawienia Wi-Fi zostają, dopóki czegoś nie zapiszesz. Nazwa jest inna niż
+  własnej sieci (`implab-xxxx`, z hasłem), więc PC i telefon zapamiętują je osobno i nie mylą sieci otwartej z
+  siecią z hasłem.
+- Strona działa bez logowania i pokazuje tylko ustawienia: tryb Wi-Fi, sieć do połączenia, hasło własnej sieci,
+  PIN (ustawienie albo usunięcie) oraz czas i strefę (bez internetu płytka nie ma skąd wziąć czasu). Tak wraca się też do Imp Nexus po zapomnianym PIN-ie. Plików karty w tym trybie
+  nie ma.
+- Zapisy nie przerywają otwartej sieci, więc strona nie traci połączenia. Po *Save* strona przypomina o *Finish*
+  (pod *Save*). *Finish* kończy tryb: otwarta sieć
+  znika, Wi-Fi startuje według ustawień (strona podaje, gdzie jej teraz szukać), a do własnej sieci trzeba dołączyć
+  na nowo, z hasłem; wymaga decyzji o PIN-ie: ustawionego PIN-u albo zaznaczonego *I keep Imp Nexus without a PIN on
+  purpose*. Po 10 minutach tryb kończy się sam; restart też go kończy (tryb nie jest zapisywany).
+- Dioda: w trybie konfiguracji dwa krótkie błyski i przerwa co sekundę; w zwykłej pracy 1 s świeci, 1 s nie.
+- Gdy przy starcie Wi-Fi jest wyłączone, log podpowiada `Wi-Fi off: hold BOOT 5 s for the setup mode`.
+- Zdarzenia `setup_started by=boot` i `setup_ended reason=saved` albo `reason=timeout`, także w dzienniku
+  bezpieczeństwa ([bezpieczeństwo](security.md)).
 
 ### Przechowywanie danych na karcie SD
 
@@ -868,7 +984,9 @@ Imp Lab realizuje ImpTalk w wersji 1 ([specyfikacja](imptalk.md)); niżej jest d
 ### Dołączanie węzła
 
 - Węzeł bez klucza nadaje prośbę o dołączenie ze swoim `node_uuid` i **kodem typu** (np. `IL-TH1`; dioda
-  miga). Użytkownik otwiera na Imp Nexus *Settings → Nodes → Add node* (okno 2 min) i wybiera węzeł z listy: każda
+  miga). Użytkownik otwiera na Imp Nexus *Settings → Nodes → Add node* albo *Add node* w sekcji węzłów na *Home* strony
+  lokalnej (to samo okno i te same funkcje; na stronie po zalogowaniu, nie w trybie konfiguracji), okno 2 min, i
+  wybiera węzeł z listy: każda
   pozycja ma kod typu dużą czcionką, a pod nim `node_uuid` (jak w logu węzła przy starcie) i siłę sygnału. Kod typu
   w prośbie nie jest podpisany (nie ma jeszcze klucza), więc jest tylko etykietą; który to węzeł, pokazuje
   `node_uuid`. Prośba bez poprawnego kodu typu (inny firmware na węźle) nie trafia na listę. Imp Nexus łączy się z nim na
@@ -884,9 +1002,11 @@ Imp Lab realizuje ImpTalk w wersji 1 ([specyfikacja](imptalk.md)); niżej jest d
 - Ponowne dołączenie z tym samym `node_uuid` zachowuje `node_id` i nazwę. Zapomniany węzeł po ponownym
   dołączeniu dostaje nowy `node_id` (numery nie są używane ponownie, więc dane na karcie zostają jednoznaczne).
   Zapomnieć węzeł można na dwa sposoby:
-  - **na Imp Nexus** (ekran węzła, 🗑, dwa dotknięcia, PIN): węzeł, który nadaje, dostaje polecenie `forget`, sam
+  - **na Imp Nexus** (ekran węzła, 🗑, dwa dotknięcia, PIN; albo *Forget* w widoku węzła na stronie lokalnej, z pytaniem
+    zamiast drugiego dotknięcia i logowaniem zamiast PIN-u): węzeł, który nadaje, dostaje polecenie `forget`, sam
     zapomina Imp Nexus i prosi o ponowne dołączenie; Imp Nexus usuwa go po potwierdzeniu. Węzeł, który milczy albo nie
-    odpowie po 10 próbach, zostaje zapomniany tylko na Imp Nexus (wtedy na węźle trzeba jeszcze przytrzymać BOOT),
+    odpowie po 10 próbach, zostaje zapomniany tylko na Imp Nexus (wtedy na węźle trzeba jeszcze przytrzymać BOOT; na
+    stronie: *Forget only on Imp Nexus*),
   - **na węźle**: przytrzymanie BOOT przez 5 s (w dowolnej chwili pracy, nie w trakcie resetu, bo wtedy ESP32
     wchodzi w tryb wgrywania), także bez Imp Nexus, np. przed przeniesieniem węzła do innego Imp Nexus.
 
@@ -896,7 +1016,7 @@ Imp Lab realizuje ImpTalk w wersji 1 ([specyfikacja](imptalk.md)); niżej jest d
 
 ### Błędy dołączania
 
-Gdy dołączanie się nie uda, ekran *Add node* pokazuje kod i krótki tekst, np.
+Gdy dołączanie się nie uda, *Add node* (na ekranie i na stronie) pokazuje kod i krótki tekst, np.
 `⚠ E3201 node firmware not supported, update the node`, a log Imp Nexus to samo z kodem błędu systemu, np.
 `joining failed: E3201 node firmware not supported, update the node (-2)`. Dane węzła (klucze, `node_uuid`)
 nigdy nie trafiają do tego komunikatu.
@@ -960,7 +1080,9 @@ nigdy nie trafiają do tego komunikatu.
 - Imp Nexus poznaje odstęp węzła z odpowiedzi; jeśli go nie zna, raz po starcie sam wysyła ping. Ekran:
   *Node info* (tylko informacje, wynik ostatniego polecenia), *Node settings*: kafelki *Report interval* (odstęp na
   klawiaturze numerycznej z PIN-em), *Ping* i *Warnings* (liczba progów; pomarańczowy, gdy węzeł jest offline), a pod
-  nimi wynik ostatniego polecenia.
+  nimi wynik ostatniego polecenia. Na stronie lokalnej widok węzła ma sekcję *Node settings*: zapisany *Report interval*,
+  *Ping* i *Edit*, które pokazuje pole (2–3600 s, *Set*, *Cancel*); pod nimi polecenie czekające albo wynik
+  ostatniego. Pod tym sekcja *Warnings* ([ostrzeżenia](#ostrzeżenia)), tak samo: to, co zapisane, i *Edit* do pól.
 - Format wiadomości: polecenie 23 B, status 40 B ([ImpTalk](#łącze-z-imp-nexus-imptalk)), oba mieszczą się w ramce
   LoRa.
 
@@ -989,7 +1111,11 @@ nigdy nie trafiają do tego komunikatu.
 
 ## Ostrzeżenia
 
-- Ostrzeżenia ustawia użytkownik **osobno dla każdego węzła**: ekran węzła → ⚙ *Node settings* → *Warnings*.
+- Ostrzeżenia ustawia użytkownik **osobno dla każdego węzła**: ekran węzła → ⚙ *Node settings* → *Warnings* albo
+  sekcja *Warnings* w widoku węzła na stronie lokalnej. Strona najpierw pokazuje to, co zapisane (*No data after*,
+  *Offline*, zakres każdej wielkości albo *off*); *Edit* pokazuje pola: *No data after*, *Offline* i wiersz na każdą
+  wielkość z *min*, *max*, *+/-* i *delay s* (te same zasady i sprawdzenia; zapis naraz przyciskiem *Save warnings*,
+  niepoprawna wartość nie zapisuje niczego, a komunikat ją wskazuje; *Cancel* zostawia to, co zapisane).
   Lista powstaje z czujników i wielkości węzła, więc każdy węzeł ma ostrzeżenia tego, co mierzy. Ustawienia są we flash
   Imp Nexus.
 - Rodzaje:
@@ -1008,13 +1134,16 @@ nigdy nie trafiają do tego komunikatu.
   - **pasek stanu**: ikona `⚠ n` z liczbą ostrzeżeń, błędów i węzłów bez danych (pomarańczowa, czerwona przy błędzie
     czujnika); dotknięcie otwiera ekran *Warnings* ze wszystkimi aktywnymi ostrzeżeniami wszystkich węzłów, po 7 na
     stronę,
+  - **nagłówek strony lokalnej**: to samo `⚠ n` (pomarańczowe, czerwone przy błędzie) otwiera listę *Warnings*, te
+    same wpisy w tej samej kolejności; wiersz węzła otwiera węzeł, wpis samego Imp Nexus *Settings*. Obok *⚠ Set time*,
+    dopóki zegar nie jest ustawiony, jak na pasku ekranu: otwiera formularz ustawień. Oba są czytane co 2 s,
   - **ekran węzła**: bieżące ostrzeżenia w pełnym brzmieniu (`Temperature > max 25.0 °C, now 25.31 °C, since 12:30:01`)
     i ostatnie zakończone (*Last warning*),
   - **Node info**: wszystkie ustawione ostrzeżenia z wartościami.
 - Początek i koniec ostrzeżenia trafiają do `EVENTS.CSV` (`warning E1401 node=1 q=temperature limit=max value=25.31`,
   `warning_cleared …`). W RAM Imp Nexus trzyma tylko ostatnie zakończone ostrzeżenie i ostatni błąd każdego węzła; pełną
   historię pokazuje `scripts/check-card.py <karta> --node-history`.
-- Historię ostrzeżeń i błędów węzła pokazuje [historia węzła](#historia-węzła) na ekranie, a na komputerze
+- Historię ostrzeżeń i błędów węzła pokazuje [historia węzła](#historia-węzła) na ekranie i na stronie lokalnej, a na komputerze
   `scripts/check-card.py <karta> --node-history`.
 - Ostrzeżenia **tylko informują**: niczego nie uruchamiają i kończą się same, gdy warunek ustąpi (bez
   potwierdzania).

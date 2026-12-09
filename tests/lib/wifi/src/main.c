@@ -5,7 +5,8 @@
  * no scans; scan results (strongest first, each name once, WPA3 only listed but not joinable here); wrong
  * password; connected with an address; a lost connection and the retry; no address; switching off; the
  * own network (access point with a random password, devices joining and leaving, a new password, back
- * to the client), and without it (implab.lib.wifi.no_ap: the mode kept from another firmware means off).
+ * to the client), the setup mode (the own network open, whatever the settings say, until it ends), and without
+ * it (implab.lib.wifi.no_ap: the mode kept from another firmware means off).
  * No event contains a password or the network name.
  */
 
@@ -348,6 +349,75 @@ ZTEST(implab_wifi, test_8_own_network)
 	implab_config_set_wifi(false);
 	implab_wifi_apply();
 	k_sleep(K_MSEC(300));
+}
+
+/* The setup mode (lib/setup): the own network without a password; saved settings wait until it ends. */
+ZTEST(implab_wifi, test_8b_setup_mode)
+{
+	char name[IMPLAB_CONFIG_DEVICE_NAME_MAX];
+	struct implab_wifi_status st;
+
+	if (!IS_ENABLED(CONFIG_IMPLAB_WIFI_AP)) {
+		ztest_test_skip();
+	}
+	const struct fake_wifi_ap *ap = fake_wifi_ap();
+
+	events(IMPLAB_EVENT_COUNT, NULL, 0);
+	zassert_ok(implab_config_set_wifi_mode(IMPLAB_WIFI_MODE_OFF));
+	implab_wifi_apply();
+	k_sleep(K_MSEC(300));
+	zassert_false(ap->on);
+
+	/* On: open, with its own name (not the own network's), also with Wi-Fi off in the settings. */
+	implab_config_device_name(name, sizeof(name));
+	implab_wifi_setup(true);
+	k_sleep(K_MSEC(300));
+	implab_wifi_status(&st);
+	zassert_equal(st.state, IMPLAB_WIFI_AP);
+	zassert_true(ap->on);
+	zassert_true(strncmp(ap->ssid, name, strlen(name)) == 0, "%s", ap->ssid);
+	zassert_str_equal(ap->ssid + strlen(name), IMPLAB_WIFI_SETUP_SUFFIX);
+	zassert_equal(ap->security, WIFI_SECURITY_TYPE_NONE);
+	zassert_str_equal(ap->psk, "", "no password");
+	zassert_true(has_address(IMPLAB_WIFI_AP_ADDRESS));
+	zassert_equal(events(IMPLAB_EVENT_WIFI_AP_STARTED, NULL, 0), 1);
+
+	/* A setting saved meanwhile: the open network stays, the devices keep the page. */
+	int enables = ap->enables;
+
+	zassert_ok(implab_config_set_wifi_mode(IMPLAB_WIFI_MODE_CLIENT));
+	implab_wifi_apply();
+	k_sleep(K_MSEC(300));
+	zassert_true(ap->on);
+	zassert_equal(ap->enables, enables, "not started again");
+	zassert_equal(ap->security, WIFI_SECURITY_TYPE_NONE);
+
+	/* Off: the saved settings apply, the client joins the network. */
+	implab_wifi_setup(false);
+	k_sleep(K_SECONDS(2));
+	zassert_false(ap->on);
+	zassert_false(has_address(IMPLAB_WIFI_AP_ADDRESS));
+	implab_wifi_status(&st);
+	zassert_equal(st.state, IMPLAB_WIFI_CONNECTED, "state %d", st.state);
+
+	/* The own network saved: at the end the open network goes, the own one comes, with its name and password. */
+	zassert_ok(implab_config_set_wifi_mode(IMPLAB_WIFI_MODE_AP));
+	implab_wifi_setup(true);
+	k_sleep(K_MSEC(300));
+	zassert_true(ap->on);
+	zassert_equal(ap->security, WIFI_SECURITY_TYPE_NONE);
+	zassert_str_equal(ap->ssid + strlen(name), IMPLAB_WIFI_SETUP_SUFFIX);
+	implab_wifi_setup(false);
+	k_sleep(K_MSEC(300));
+	zassert_true(ap->on);
+	zassert_str_equal(ap->ssid, name);
+	zassert_equal(ap->security, WIFI_SECURITY_TYPE_PSK);
+	zassert_true(strlen(ap->psk) > 0, "with its password");
+
+	implab_config_set_wifi(false);
+	implab_wifi_apply();
+	k_sleep(K_MSEC(300));
+	events(IMPLAB_EVENT_COUNT, NULL, 0);
 }
 
 /* Without the own network (an add-on): its mode, kept in the settings by another firmware, means off. */

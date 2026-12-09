@@ -7,10 +7,10 @@ lives in the Imp Lab repo, its tags are `familiar/v…`.
 
 Categories: Added, Changed, Fixed, Removed, Security, Compatibility, Known limitations.
 
-## familiar/v0.0.1 — in preparation
+## familiar/v0.0.1 — 2026-12-09
 
-The first release: the command-line interface (CLI) with all its basic functions. Released together with Imp Lab
-0.1.1.
+The first release: the command-line interface (CLI) with all its basic functions. Released together with Imp Nexus
+`nexus/v0.1.1`.
 
 | What | Version |
 |---|---|
@@ -45,4 +45,6 @@ The first release: the command-line interface (CLI) with all its basic functions
 
 - Linux only.
 - Only the CLI; the TUI comes in a later version.
-- Boards checked on real hardware: see the [list of tested boards](doc/tested-boards.md).
+- Boards checked on real hardware: see the [list of tested boards](doc/tested-boards.md). The XIAO ESP32-C6 is
+  partly tested: the rare paths (`flash-erase`, `board identify`, a port used by another program, a board unplugged
+  during the monitor, `doctor` without access to the port) are not checked on the board yet.

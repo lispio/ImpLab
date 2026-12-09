@@ -7,7 +7,7 @@ używają portów wirtualnych: nie pokażą, jak zachowuje się prawdziwa płytk
 
 | Płytka | Połączenie USB | Typ w familiar | Co sprawdzone | Wersja familiar, data | Stan | Dodatkowe uwagi |
 |---|---|---|---|---|---|---|
-| Seeed XIAO ESP32-C6 | wbudowane USB JTAG/serial (`303a:1001`) | `id = "usb-serial"`, `reset = "rts"` | w trakcie: list, add, role, monitor, `--reset`, flash, flash-erase, monitor-decode | 0.0.1 (jeszcze niewydana) | w trakcie sprawdzania | Znalezione i poprawione podczas sprawdzania: `familiar board monitor` restartował płytkę przy otwieraniu portu (DTR był wyłączany przed RTS). |
+| Seeed XIAO ESP32-C6 | wbudowane USB JTAG/serial (`303a:1001`) | `id = "usb-serial"`, `reset = "rts"` | list, add, role, monitor, `--reset`, flash, monitor-decode; buildy i testy przez `familiar run`. Jeszcze niesprawdzone: `flash-erase`, `board identify`, port zajęty przez inny program, płytka odłączona w trakcie monitora, `doctor` bez dostępu do portu | 0.0.1, 2026-12-09 | częściowo sprawdzona | Znalezione i poprawione podczas sprawdzania: `familiar board monitor` restartował płytkę przy otwieraniu portu (DTR był wyłączany przed RTS). |
 
 **Stan:**
 

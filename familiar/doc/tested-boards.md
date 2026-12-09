@@ -7,7 +7,7 @@ use virtual ports: they cannot show how a real board behaves.
 
 | Board | USB connection | Type in familiar | What was checked | familiar version, date | Status | Additional comments |
 |---|---|---|---|---|---|---|
-| Seeed XIAO ESP32-C6 | built-in USB JTAG/serial (`303a:1001`) | `id = "usb-serial"`, `reset = "rts"` | in progress: list, add, role, monitor, `--reset`, flash, flash-erase, monitor-decode | 0.0.1 (not released yet) | checking in progress | Found and fixed while checking: `familiar board monitor` restarted the board when it opened the port (DTR was turned off before RTS). |
+| Seeed XIAO ESP32-C6 | built-in USB JTAG/serial (`303a:1001`) | `id = "usb-serial"`, `reset = "rts"` | list, add, role, monitor, `--reset`, flash, monitor-decode; builds and tests through `familiar run`. Not checked yet: `flash-erase`, `board identify`, a port used by another program, a board unplugged during the monitor, `doctor` without access to the port | 0.0.1, 2026-12-09 | partly tested | Found and fixed while checking: `familiar board monitor` restarted the board when it opened the port (DTR was turned off before RTS). |
 
 **Status:**
 

@@ -16,8 +16,8 @@ logs = "card"                   # the files of a card: the card itself or a copy
 
 # The applications and their add-ons; the same list as the "app" input of the VS Code tasks.
 # Every variant is built in its own folder, {builds}/<variant>, so all of them can be ready at once.
-# (The VS Code tasks build into build/xiao, one at a time.) Every entry names EXTRA_CONF_FILE, empty without an
-# add-on: CMake remembers it in the build folder.
+# (The VS Code tasks build into build/xiao, one at a time.) Every entry names EXTRA_CONF_FILE (conf) and
+# EXTRA_DTC_OVERLAY_FILE (overlay), empty without an add-on: CMake remembers them in the build folder.
 
 [[variants.app]]
 name = "nexus"
@@ -25,6 +25,7 @@ help = "Imp Nexus"
 path = "app/nexus"
 role = "nexus"
 conf = ""
+overlay = ""
 
 [[variants.app]]
 name = "nexus-web"
@@ -32,6 +33,15 @@ help = "Imp Nexus + web page and own network (web.conf)"
 path = "app/nexus"
 role = "nexus"
 conf = "web.conf"
+overlay = ""
+
+[[variants.app]]
+name = "nexus-headless"
+help = "Imp Nexus without a screen: web page, card reader and AHT10 (web.conf, headless.conf, headless.overlay)"
+path = "app/nexus"
+role = "nexus-headless"
+conf = "web.conf;headless.conf"
+overlay = "headless.overlay"
 
 [[variants.app]]
 name = "nexus-web-probe"
@@ -39,6 +49,7 @@ help = "Imp Nexus + web.conf, measurement: memory and stacks in the log (stacks.
 path = "app/nexus"
 role = "nexus"
 conf = "stacks.conf;web.conf;web_probe.conf"
+overlay = ""
 
 [[variants.app]]
 name = "nexus-stacks"
@@ -46,6 +57,7 @@ help = "Imp Nexus, measurement: stacks in the log (stacks.conf)"
 path = "app/nexus"
 role = "nexus"
 conf = "stacks.conf"
+overlay = ""
 
 [[variants.app]]
 name = "nexus-tls-probe"
@@ -53,6 +65,7 @@ help = "Imp Nexus, measurement: TLS client memory (tls_probe.conf)"
 path = "app/nexus"
 role = "nexus"
 conf = "tls_probe.conf"
+overlay = ""
 
 [[variants.app]]
 name = "il-th1"
@@ -60,6 +73,7 @@ help = "node IL-TH1 (temperature and humidity, AHT10)"
 path = "app/nodes/IL-TH1"
 role = "il-th1"
 conf = ""
+overlay = ""
 
 [[variants.app]]
 name = "il-th1-link"
@@ -67,6 +81,7 @@ help = "node IL-TH1, measurement: link every minute (link.conf)"
 path = "app/nodes/IL-TH1"
 role = "il-th1"
 conf = "link.conf"
+overlay = ""
 
 [[variants.app]]
 name = "il-th1-stacks"
@@ -74,6 +89,7 @@ help = "node IL-TH1, measurement: stacks in the log (stacks.conf)"
 path = "app/nodes/IL-TH1"
 role = "il-th1"
 conf = "stacks.conf"
+overlay = ""
 
 [[commands]]
 name = "boards"
@@ -86,7 +102,7 @@ help = "build an application for XIAO ESP32-C6 into {builds}/<variant>"
 variant = "app"
 output = "{builds}/{app.name}"
 run = ["west", "build", "-p", "auto", "-b", "xiao_esp32c6/esp32c6/hpcore", "-d", "{builds}/{app.name}",
-       "{project}/{app.path}", "--", "-DEXTRA_CONF_FILE={app.conf}"]
+       "{project}/{app.path}", "--", "-DEXTRA_CONF_FILE={app.conf}", "-DEXTRA_DTC_OVERLAY_FILE={app.overlay}"]
 
 [[commands]]
 name = "ui-pc"
@@ -175,6 +191,10 @@ reset = "rts"                   # familiar board monitor --reset
 [[roles]]
 name = "nexus"
 help = "Imp Nexus, the hub"
+
+[[roles]]
+name = "nexus-headless"
+help = "Imp Nexus without a screen (card reader and AHT10)"
 
 [[roles]]
 name = "il-th1"

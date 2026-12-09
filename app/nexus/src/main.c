@@ -4,8 +4,9 @@
  * Imp Lab nexus: assembles the parts (doc/firmware.en.md, "Code structure").
  *
  * Logs the firmware version and hw_id, starts the clock (optional RTC), the SD card thread (lib/storage)
- * and the device state readings (lib/sysmon), shows the screens (ui/) and blinks the status LED. Board features come from devicetree, not from
- * board names in the code (doc/firmware.en.md, "Portability across boards").
+ * and the device state readings (lib/sysmon), shows the screens (ui/; not in the build without a screen,
+ * headless.conf) and blinks the status LED (without a screen lib/setup does, with the setup mode). Board features
+ * come from devicetree, not from board names in the code (doc/firmware.en.md, "Portability across boards").
  */
 
 #include <stdint.h>
@@ -26,6 +27,7 @@
 #include <implab/errors.h>
 #include <implab/events.h>
 #include <implab/reset.h>
+#include <implab/setup.h>
 #include <implab/nodes_ble.h>
 #include <implab/storage.h>
 #include <implab/sysmon.h>
@@ -100,13 +102,16 @@ int main(void)
 {
 	/* static: the UI keeps a pointer to it (Info screen) */
 	static char hw_id[2 * 16 + 1];
+#if defined(CONFIG_IMPLAB_UI)
 	static const struct implab_ui_info info = {APP_VERSION_STRING, IMPLAB_BUILD_ID, hw_id};
+#endif
 
 	get_hw_id(hw_id, sizeof(hw_id));
 	LOG_INF("Imp Nexus %s (build %s)", APP_VERSION_STRING, IMPLAB_BUILD_ID);
 	LOG_INF("hw_id: %s", hw_id);
 
-	bool led = (status_led_init() == 0);
+	/* With the setup mode the LED belongs to its thread (its patterns, include/implab/setup.h). */
+	bool led = !IS_ENABLED(CONFIG_IMPLAB_SETUP) && status_led_init() == 0;
 
 	/* Memory budget probe: only in the build-only scenario, never runs (budget_probe.c). */
 	budget_probe();
@@ -120,21 +125,30 @@ int main(void)
 	/* Settings before the card and the screen: the nexus name goes into the readings. */
 	implab_config_init();
 
-#if defined(CONFIG_IMPLAB_STORAGE_CARD)
+#if defined(CONFIG_IMPLAB_STORAGE_CARD) && defined(CONFIG_IMPLAB_UI)
 	/*
 	 * The SD card shares the SPI bus with the display: drawing is paused only while a card is started
 	 * (lib/storage/card.c).
 	 */
 	implab_storage_start(implab_ui_pause, implab_ui_resume);
+#elif defined(CONFIG_IMPLAB_STORAGE_CARD)
+	/* Without a screen the card reader is alone on its SPI bus: nothing to pause. */
+	implab_storage_start(NULL, NULL);
 #endif
 #if defined(CONFIG_IMPLAB_SYSMON)
 	implab_sysmon_start();
 #endif
 
+#if defined(CONFIG_IMPLAB_UI)
 	implab_ui_init(&info);
+#endif
 #if defined(CONFIG_IMPLAB_NODES_BLE)
 	/* Listening for nodes (needs the settings: the known nodes and their keys). */
 	implab_nodes_ble_start();
+#endif
+#if defined(CONFIG_IMPLAB_SETUP)
+	/* Without a screen: BOOT held 5 s opens the setup mode; the LED. Before Wi-Fi, which it may override. */
+	implab_setup_start();
 #endif
 #if defined(CONFIG_IMPLAB_WIFI)
 	/* After the screen: connecting takes seconds and is shown in the status bar. */
@@ -147,7 +161,9 @@ int main(void)
 
 	for (uint32_t tick = 1;; tick++) {
 		k_msleep(TICK_MS);
+#if defined(CONFIG_IMPLAB_UI)
 		implab_ui_tick();
+#endif
 		if (tick % TICKS_PER_SECOND != 0) {
 			continue;
 		}
@@ -157,9 +173,13 @@ int main(void)
 			status_led_toggle();
 		}
 
+#if defined(CONFIG_IMPLAB_UI)
 		if (seconds == MEMORY_REPORT_AFTER) {
 			implab_ui_log_memory();
 		}
+#else
+		ARG_UNUSED(seconds);
+#endif
 	}
 
 	return 0;

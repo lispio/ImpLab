@@ -63,6 +63,31 @@ int implab_value_parse(const char *text, uint8_t decimals, int32_t *out);
  */
 int implab_value_format_duration(int32_t seconds, char *buf, size_t size);
 
+/*
+ * How a quantity is shown, from its name in the node's list ("temperature", "relative_humidity"): the same on the
+ * screen and on the local page. Units come from the name for now.
+ */
+
+/** The unit with a space before it, to put right after the value (" °C", " %RH"); "" when none is known. */
+const char *implab_quantity_unit(const char *quantity);
+
+/** A readable name ("relative_humidity" is "Humidity", "dew_point" is "Dew point"). */
+void implab_quantity_name(const char *quantity, char *buf, size_t size);
+
+/** @return false for a quantity with no chart (the uptime: a counter, not a measurement). */
+bool implab_quantity_has_chart(const char *quantity);
+
+/** A short name for a tile ("Temp", "Hum", "MCU", "Up"; else its first 4 letters). */
+void implab_quantity_short(const char *quantity, char *buf, size_t size);
+
+/**
+ * A value of the quantity as text (implab_value_format()); "uptime" with 0 decimals as a duration with "ALM", at the
+ * last message: the node's uptime when it sent it, not counted on between messages ("3d 04:12:09 ALM").
+ *
+ * @return Length of the text, or a negative value if it does not fit (the text is cut).
+ */
+int implab_quantity_format(const char *quantity, int32_t value, uint8_t decimals, char *buf, size_t size);
+
 #ifdef __cplusplus
 }
 #endif

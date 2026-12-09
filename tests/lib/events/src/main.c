@@ -205,6 +205,61 @@ ZTEST(implab_events, test_1c_periods_of_a_node)
 	zassert_true(p[0].type == IMPLAB_PERIOD_ERROR && p[1].how == IMPLAB_PERIOD_REPLACED);
 }
 
+/* The texts of the History screen and of the local page: one place for both. */
+ZTEST(implab_events, test_1d_period_texts)
+{
+	const struct implab_event_rec day[] = {
+		at(9, 0, IMPLAB_EVENT_BOOT, "reset=power"),
+		at(10, 5, IMPLAB_EVENT_WARNING, "node=1 q=temperature limit=max value=25.31"),
+		at_code(10, 6, IMPLAB_EVENT_NODE_ERROR, IMPLAB_ERROR_SENSOR_READ, "node=1 sensor=i2c0-38"),
+		at_code(10, 7, IMPLAB_EVENT_NODE_ERROR, IMPLAB_ERROR_OUT_OF_RANGE, "node=1 sensor=i2c0-38"),
+		at_code(10, 8, IMPLAB_EVENT_NODE_ERROR_CLEARED, IMPLAB_ERROR_OUT_OF_RANGE, "node=1"),
+		at(10, 12, IMPLAB_EVENT_WARNING_CLEARED, "node=1 q=temperature limit=max"),
+		at(10, 20, IMPLAB_EVENT_NODE_SILENT, "node=1 quiet_s=21"),
+		at(12, 0, IMPLAB_EVENT_BOOT, "reset=power"),
+		at(12, 30, IMPLAB_EVENT_NODE_OFFLINE, "node=1"),
+		at(13, 0, IMPLAB_EVENT_WARNING, "node=1 q=relative_humidity limit=min value=28.1"),
+	};
+	struct implab_period_reader r;
+	struct implab_period p[8];
+	char what[128];
+	char when[80];
+	int n = 0;
+
+	implab_period_reader_init(&r, 1, IMPLAB_PERIODS_ALL);
+	for (int i = ARRAY_SIZE(day) - 1; i >= 0; i--) {
+		if (implab_period_feed(&r, &day[i], &p[n])) {
+			n++;
+		}
+	}
+	zassert_equal(n, 6);
+	implab_period_what(&p[0], what, sizeof(what));
+	implab_period_when(&p[0], when, sizeof(when));
+	zassert_str_equal(what, "Humidity < min, value 28.1");
+	zassert_str_equal(when, "11-25 13:00:00 - still on");
+	implab_period_what(&p[1], what, sizeof(what));
+	zassert_str_equal(what, "Offline");
+	implab_period_what(&p[2], what, sizeof(what));
+	implab_period_when(&p[2], when, sizeof(when));
+	zassert_str_equal(what, "No data");
+	zassert_str_equal(when, "11-25 10:20:00 - 12:00:00 (1 h 40 min, Imp Nexus restarted)");
+	implab_period_what(&p[3], what, sizeof(what));
+	implab_period_when(&p[3], when, sizeof(when));
+	zassert_str_equal(what, "E1202 out of range (i2c0-38)");
+	zassert_str_equal(when, "11-25 10:07:00 - 10:08:00 (1 min 0 s)");
+	implab_period_when(&p[4], when, sizeof(when));
+	zassert_str_equal(when, "11-25 10:06:00 - 10:07:00 (1 min 0 s, another error)");
+	implab_period_what(&p[5], what, sizeof(what));
+	implab_period_when(&p[5], when, sizeof(when));
+	zassert_str_equal(what, "Temperature > max, value 25.31");
+	zassert_str_equal(when, "11-25 10:05:00 - 10:12:00 (7 min 0 s)");
+
+	/* Over midnight: the end with its day; a long period in days. */
+	p[5].end = (struct implab_datetime){2026, 11, 27, 11, 5, 0, true, 60};
+	implab_period_when(&p[5], when, sizeof(when));
+	zassert_str_equal(when, "11-25 10:05:00 - 11-27 11:05:00 (2 d 1 h)");
+}
+
 ZTEST(implab_events, test_2_detail_is_made_safe)
 {
 	struct implab_event_rec ev;

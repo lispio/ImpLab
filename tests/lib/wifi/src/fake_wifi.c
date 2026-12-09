@@ -133,6 +133,12 @@ static int fake_disconnect(const struct device *dev, struct net_if *iface)
 {
 	ARG_UNUSED(dev);
 	ARG_UNUSED(iface);
+	/*
+	 * The address goes at once: on the board it belongs to the DHCP client, and net_dhcpv4_stop() (lib/wifi,
+	 * before the own network's address) removes it at once. The interface has room for one IPv4 address only.
+	 */
+	k_work_cancel_delayable(&address_work);
+	address(false);
 	k_work_reschedule(&disconnect_work, K_MSEC(50));
 	return 0;
 }
@@ -145,7 +151,9 @@ static int fake_ap_enable(const struct device *dev, struct net_if *iface, struct
 	memset(ap.ssid, 0, sizeof(ap.ssid));
 	memcpy(ap.ssid, params->ssid, MIN(params->ssid_length, sizeof(ap.ssid) - 1));
 	memset(ap.psk, 0, sizeof(ap.psk));
-	memcpy(ap.psk, params->psk, MIN(params->psk_length, sizeof(ap.psk) - 1));
+	if (params->psk != NULL) { /* none for an open network */
+		memcpy(ap.psk, params->psk, MIN(params->psk_length, sizeof(ap.psk) - 1));
+	}
 	ap.security = params->security;
 	ap.channel = params->channel;
 	net_if_dormant_off(iface); /* up as an access point */

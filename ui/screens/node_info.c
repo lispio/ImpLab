@@ -128,15 +128,15 @@ static void warnings_text(const struct implab_node *node, char *buf, size_t size
 		if (!r->above_on && !r->below_on) {
 			continue;
 		}
-		ui_quantity_name(nq->name, name, sizeof(name));
+		implab_quantity_name(nq->name, name, sizeof(name));
 		implab_value_format(r->below, nq->decimals, lo, sizeof(lo));
 		implab_value_format(r->above, nq->decimals, hi, sizeof(hi));
 		implab_value_format(r->hysteresis, nq->decimals, hyst, sizeof(hyst));
 		if (r->above_on && r->below_on) {
-			n += snprintf(&buf[n], size - n, "\n%s %s - %s%s", name, lo, hi, ui_unit_of(nq->name));
+			n += snprintf(&buf[n], size - n, "\n%s %s - %s%s", name, lo, hi, implab_quantity_unit(nq->name));
 		} else {
 			n += snprintf(&buf[n], size - n, "\n%s %s %s%s", name, r->below_on ? "min" : "max",
-				      r->below_on ? lo : hi, ui_unit_of(nq->name));
+				      r->below_on ? lo : hi, implab_quantity_unit(nq->name));
 		}
 		if (n > 0 && n < (int)size) {
 			n += snprintf(&buf[n], size - n, " (+/- %s, delay %u s)", hyst, r->delay_s);

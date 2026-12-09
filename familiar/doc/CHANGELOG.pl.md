@@ -7,10 +7,10 @@ Imp Lab, jego tagi to `familiar/v…`.
 
 Kategorie: Dodane, Zmienione, Poprawione, Usunięte, Bezpieczeństwo, Zgodność, Znane ograniczenia.
 
-## familiar/v0.0.1 — w przygotowaniu
+## familiar/v0.0.1 — 2026-12-09
 
-Pierwsze wydanie: interfejs wiersza poleceń (CLI) ze wszystkimi podstawowymi funkcjami. Wydawane razem z Imp Lab
-0.1.1.
+Pierwsze wydanie: interfejs wiersza poleceń (CLI) ze wszystkimi podstawowymi funkcjami. Wydane razem z Imp Nexus
+`nexus/v0.1.1`.
 
 | Co | Wersja |
 |---|---|
@@ -46,4 +46,6 @@ Pierwsze wydanie: interfejs wiersza poleceń (CLI) ze wszystkimi podstawowymi fu
 
 - Tylko Linux.
 - Tylko CLI; TUI przyjdzie w kolejnej wersji.
-- Płytki sprawdzone na prawdziwym sprzęcie: [lista sprawdzonych płytek](tested-boards.pl.md).
+- Płytki sprawdzone na prawdziwym sprzęcie: [lista sprawdzonych płytek](tested-boards.pl.md). XIAO ESP32-C6 jest
+  częściowo sprawdzona: rzadkie ścieżki (`flash-erase`, `board identify`, port zajęty przez inny program, płytka
+  odłączona w trakcie monitora, `doctor` bez dostępu do portu) nie są jeszcze sprawdzone na płytce.

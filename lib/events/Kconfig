@@ -5,6 +5,8 @@ config IMPLAB_EVENTS
 	# A log backend; the minimal log mode (some test builds) has none.
 	depends on LOG && !LOG_MODE_MINIMAL
 	select IMPLAB_CLOCK
+	# The names of the quantities in the history's texts (implab_period_what()).
+	select IMPLAB_VALUE
 	select CRC
 	select LOG_OUTPUT
 	# The date in log lines is computed from the message timestamp. A 32-bit timestamp counts CPU cycles

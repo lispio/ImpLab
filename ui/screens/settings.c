@@ -62,7 +62,7 @@ static void update(void)
 	size_t warnings = 0;
 
 	for (size_t i = 0; i < known; i++) {
-		warnings += ui_warnings_collect(ids[i], NULL, 0);
+		warnings += implab_attention_collect(ids[i], 0, NULL, 0);
 	}
 	int n = known == 0 ? snprintf(text, sizeof(text), "none")
 			   : snprintf(text, sizeof(text), "%u, %u active", (unsigned int)known,

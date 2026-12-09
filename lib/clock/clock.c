@@ -398,18 +398,21 @@ int implab_clock_set(const struct implab_datetime *dt)
 	return set_utc(utc, IMPLAB_CLOCK_USER);
 }
 
-int implab_clock_set_utc(int64_t utc_seconds)
+int implab_clock_set_utc(int64_t utc_seconds, enum implab_clock_source source)
 {
 	time_t t = utc_seconds;
 	struct tm tm;
 	struct implab_datetime check;
 
+	if (source != IMPLAB_CLOCK_SNTP && source != IMPLAB_CLOCK_USER) {
+		return -EINVAL;
+	}
 	gmtime_r(&t, &tm);
 	from_tm(&tm, &check);
 	if (!implab_datetime_is_valid(&check)) {
 		return -EINVAL;
 	}
-	return set_utc(utc_seconds, IMPLAB_CLOCK_SNTP);
+	return set_utc(utc_seconds, source);
 }
 
 int64_t implab_clock_utc(void)

@@ -80,6 +80,8 @@ static const char *const names[IMPLAB_EVENT_COUNT] = {
 	[IMPLAB_EVENT_NODE_EVENT] = "node_event",
 	[IMPLAB_EVENT_NODE_EVENT_CLEARED] = "node_event_cleared",
 	[IMPLAB_EVENT_CARD_FAILED] = "card_failed",
+	[IMPLAB_EVENT_SETUP_STARTED] = "setup_started",
+	[IMPLAB_EVENT_SETUP_ENDED] = "setup_ended",
 };
 
 /* Audit events: also in the security log in flash (doc/security.en.md, "Security log"). */
@@ -108,6 +110,8 @@ static const bool audit[IMPLAB_EVENT_COUNT] = {
 	[IMPLAB_EVENT_CARD_NEWER] = true,
 	[IMPLAB_EVENT_NODE_REFUSED] = true,
 	[IMPLAB_EVENT_NODE_FIRMWARE] = true, /* a node's firmware changed: an update, or someone flashed it */
+	[IMPLAB_EVENT_SETUP_STARTED] = true, /* the settings open without a login: someone at the device */
+	[IMPLAB_EVENT_SETUP_ENDED] = true,
 };
 
 bool implab_event_is_audit(enum implab_event_code code)

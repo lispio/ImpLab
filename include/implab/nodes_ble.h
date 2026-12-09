@@ -70,6 +70,9 @@ void implab_nodes_ble_join_open(void);
 /** Close the join window. */
 void implab_nodes_ble_join_close(void);
 
+/** @return the seconds left of the open join window (rounded up), 0 when it is not open. */
+uint32_t implab_nodes_ble_join_left_s(void);
+
 /** The join requests seen in the window, the newest list. @return their number. */
 size_t implab_nodes_ble_join_requests(struct implab_join_request *out, size_t max);
 
@@ -105,6 +108,10 @@ static inline void implab_nodes_ble_join_open(void)
 }
 static inline void implab_nodes_ble_join_close(void)
 {
+}
+static inline uint32_t implab_nodes_ble_join_left_s(void)
+{
+	return 0;
 }
 static inline size_t implab_nodes_ble_join_requests(struct implab_join_request *out, size_t max)
 {

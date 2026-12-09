@@ -945,6 +945,15 @@ void implab_nodes_ble_join_close(void)
 	k_mutex_unlock(&lock);
 }
 
+uint32_t implab_nodes_ble_join_left_s(void)
+{
+	k_mutex_lock(&lock, K_FOREVER);
+	int64_t left_ms = join_state == IMPLAB_JOIN_OPEN ? window_end_ms - k_uptime_get() : 0;
+
+	k_mutex_unlock(&lock);
+	return left_ms > 0 ? (uint32_t)((left_ms + 999) / 1000) : 0;
+}
+
 size_t implab_nodes_ble_join_requests(struct implab_join_request *out, size_t max)
 {
 	k_mutex_lock(&lock, K_FOREVER);

@@ -19,6 +19,20 @@ Result codes are given as codes (e.g. `E3103`), as in the [list of codes](doc/co
 
 ## Unreleased
 
+## nexus/v0.1.1 — 2026-12-09
+
+Imp Nexus without a screen: everything the screen does, on the local page. Released with ImpFamiliar
+[`familiar/v0.0.1`](familiar/CHANGELOG.md), the first version of the command-line tool of the lab.
+
+| What | Version |
+|---|---|
+| Imp Nexus | 0.1.1, ImpTalk 1 |
+| Works with | IL-TH1 ≥ 0.1.0 (ImpTalk 1) |
+| SD card format, settings in flash, security log format | 1, 1, 1 (unchanged) |
+| Zephyr | v4.5.0 |
+| Boards | Seeed XIAO ESP32-C6, with a screen and without one |
+| ImpFamiliar | `familiar/v0.0.1` |
+
 ### Added
 
 - ImpFamiliar, a command-line tool over the tools of the lab, in the folder `familiar/` (Apache-2.0, its own

@@ -19,6 +19,20 @@ ograniczenia. Kody wyników są podawane jako kody (np. `E3103`), jak w [liście
 
 ## Niewydane
 
+## nexus/v0.1.1 — 2026-12-09
+
+Imp Nexus bez ekranu: wszystko, co robi ekran, na stronie lokalnej. Wydany razem z ImpFamiliar
+[`familiar/v0.0.1`](../familiar/doc/CHANGELOG.pl.md), pierwszą wersją narzędzia wiersza poleceń laboratorium.
+
+| Co | Wersja |
+|---|---|
+| Imp Nexus | 0.1.1, ImpTalk 1 |
+| Działa z | IL-TH1 ≥ 0.1.0 (ImpTalk 1) |
+| Format karty SD, ustawienia we flash, format dziennika bezpieczeństwa | 1, 1, 1 (bez zmian) |
+| Zephyr | v4.5.0 |
+| Płytki | Seeed XIAO ESP32-C6, z ekranem i bez ekranu |
+| ImpFamiliar | `familiar/v0.0.1` |
+
 ### Dodane
 
 - ImpFamiliar, narzędzie wiersza poleceń nad narzędziami labu, w katalogu `familiar/` (Apache-2.0, własna

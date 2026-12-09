@@ -6,7 +6,7 @@ A local, configurable interface over the tools of your lab: one place for builds
 any project and any boards. ImpFamiliar does not replace your tools (west, esptool, ssh, …); it runs them, as your
 configuration says.
 
-**Status: 0.0.1 in preparation.** The CLI has all its basic functions. The next versions bring a TUI over the same
+**Status: 0.0.1, released 2026-12-09.** The CLI has all its basic functions. The next versions bring a TUI over the same
 CLI and new commands (e.g. log analysis), in both modes or in one ([changelog](CHANGELOG.md)). Now: profiles (one
 set of configuration per project), configuration files, the commands of a project with their variants and builds
 (`familiar run`, `familiar output`), the scripts of a project (`familiar script`), a check of the environment

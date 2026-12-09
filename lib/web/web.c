@@ -133,7 +133,8 @@ static void remove_credentials(void)
 /* With the lock held. */
 static int apply_locked(void)
 {
-	bool want = implab_config_web();
+	/* Without a screen there is no switch: the page is the only way in (CONFIG_IMPLAB_WEB_ALWAYS_ON). */
+	bool want = IS_ENABLED(CONFIG_IMPLAB_WEB_ALWAYS_ON) || implab_config_web();
 	int err = 0;
 
 	if (want && !running) {
@@ -143,7 +144,12 @@ static int apply_locked(void)
 		}
 		running = err == 0;
 		if (running) {
+			char fp[IMPLAB_WEBCERT_FINGERPRINT_TEXT];
+
 			LOG_INF("local page on, port %u", port);
+			/* Not a secret (any browser that opens the page shows it): without a screen this is where to read it. */
+			implab_webcert_fingerprint_text(fp, sizeof(fp));
+			LOG_INF("certificate SHA-256 %s (compare it with the one the browser shows)", fp);
 		} else {
 			LOG_ERR("local page not started (%d)", err);
 		}

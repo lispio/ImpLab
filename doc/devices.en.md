@@ -6,8 +6,39 @@
 
 ## Imp Nexus
 
-Imp Nexus is a device with a screen and an SD card, mains powered. It collects data from the [nodes](#nodes) and
-from its own `sys` sensor (the state of the chip), stores it and shows it.
+Imp Nexus is a device with an SD card, mains powered, with a screen or without one ([variants](#variants)). It
+collects data from the [nodes](#nodes) and from its own `sys` sensor (the state of the chip), stores it and shows it.
+
+### Variants
+
+The functions depend on the variant, not on the board. Which variants can be built on which board is in the table
+of [boards](hardware.en.md#boards); building: [firmware](firmware.en.md#firmware-add-ons).
+
+| Function | With a screen | Without a screen |
+|---|---|---|
+| Touch screen | ✓ | — |
+| Local page and own Wi-Fi network | add-on `web.conf`; the page turned on on the screen ([local page](#local-page)) | ✓, the page always on |
+| Settings on the page: Wi-Fi, PIN, date, time, time zone, name | with `web.conf` | ✓ |
+| *Info* and *Logs* on the page ([logs](#logs)) | with `web.conf` | ✓ |
+| The nodes on the page: the tiles of *Home* and each node's screen and *Node info*, read only ([local page](#local-page)) | with `web.conf` | ✓ |
+| Adding a node on the page (*Add node*, [joining a node](#joining-a-node)) | with `web.conf` (and on the screen) | ✓ |
+| Renaming and forgetting a node on the page (*Rename*, *Forget* in the node's view) | with `web.conf` (and on the screen) | ✓ |
+| The report interval and ping of a node on the page (*Node settings* in the node's view) | with `web.conf` (and on the screen) | ✓ |
+| A node's warnings on the page (*Warnings* in the node's view) | with `web.conf` (and on the screen) | ✓ |
+| The order of the nodes on the page (*◀ Earlier*, *Later ▶* in the node's view) | with `web.conf` (and on the screen) | ✓ |
+| The *Warnings* list on the page (*⚠ n* in the header) and *⚠ Set time* | with `web.conf` (and on the screen) | ✓ |
+| A node's history on the page (*History* in the node's view, [node history](#node-history)) | with `web.conf` (and on the screen) | ✓ |
+| A node's charts on the page (*Chart* in the node's view, [charts](#charts)) | with `web.conf` (and on the screen) | ✓ |
+| Only on the screen so far: a network chosen from a scan, *New certificate* | on the screen | not yet: only on the screen, which is not there |
+| First setup | on the screen | the setup mode: BOOT 5 s ([first setup](#first-setup)) |
+| Forgotten PIN | only `west flash --erase` (removes all settings) | the setup mode |
+| The page's certificate fingerprint | on the screen and in the log | in the log |
+| SD card (required) | the reader on the display module | a separate reader module on SPI |
+| Status LED | blinks at work | blinks at work; on while BOOT is pressed; the setup mode's pattern |
+| RTC | an optional module, not checked on hardware yet ([RTC](hardware.en.md#rtc)) | the same |
+
+What can be set on the screen is to be on the page too, with the same functions and the same events. The table says
+what of it is there already.
 
 ### Hardware
 
@@ -154,6 +185,10 @@ Measurements and tests on several XIAO ESP32-C6 boards:
   a computer.
 - The card is read in the card thread while the screen keeps running (*Reading the card...*). Without a card
   the screen shows *No card*, without the time set *Set the time first*.
+- On the local page *Chart* in the node's view shows the same chart: the same quantities, ranges, points, min, avg
+  and max (`GET /local/v1/node/chart`). Imp Nexus reads the card as for the screen and sends the points; the browser
+  draws them (the screen's default colours), so Imp Nexus needs no image buffer. 1 h is read again every minute,
+  24 h and 7 d when asked.
 
 #### Node history
 
@@ -174,6 +209,8 @@ Measurements and tests on several XIAO ESP32-C6 boards:
   - *another error*: another error replaced this one.
 - Without a card the screen says that the history is on the card. RAM keeps only the last warning and the last
   error of the node.
+- On the local page *History* in the node's view shows the same: the same filters, texts and 4 periods per page,
+  *◀ Older* and *Newest ▶* (`GET /local/v1/node/history`). It is read when asked, not every 2 s: the card is slow.
 
 #### Date and time
 
@@ -199,6 +236,11 @@ Measurements and tests on several XIAO ESP32-C6 boards:
 - After *Save* the seconds start at 00. Pressing *Save* at the full minute of a reference clock (e.g. a phone)
   gives about 1 s accuracy. Of the two possible moments in the hour that repeats, the first one (daylight saving time)
   is taken.
+- On the local page: *Settings → Edit → Time* ([local page](#local-page)):
+  - *Use this device's time* takes the time of the phone or PC to the second, at *Save*;
+  - *Type the time* is Imp Nexus's local time to the minute (the seconds from 00), in the time zone saved with it;
+  - the time zone (UTC−12:00 to UTC+14:00, minutes :00, :30, :45) and the daylight saving rule, as on the screen;
+  - event `time_set by=web ip=… uptime=N`.
 - Automatically (SNTP): when connected to Wi-Fi Imp Nexus sets the clock from `pool.ntp.org`
   (`CONFIG_IMPLAB_WIFI_SNTP_SERVER`), after connecting and then every 6 h. After a failure the next attempt follows
   after 30 s, then less often, at most every 5 min. Events:
@@ -225,6 +267,15 @@ Measurements and tests on several XIAO ESP32-C6 boards:
   - *Logs* is read only and needs no PIN.
 - *Settings → Info* shows the card state: capacity, free space, data against the limit, the next `seq`, and the
   values waiting in the queue and lost.
+- On the local page (*Settings*, under the summary; with a PIN after the login, not in the setup mode):
+  - *Info* as on the screen: the name, the firmware, the uptime, the card (capacity, free space, data against the
+    limit, the next `seq`), the queue and the lost values; **without `hw_id`**: it is the board's id from its MAC
+    address, and a page without a PIN shows everything to anyone in the network;
+  - *Logs*: *Events* and *Log* are the latest entries in RAM, newest first, with a link to the whole file on the card
+    (`EVENTS.CSV`, `LOG/LOG0.LOG`); *Security* is the security log from the flash, 5 entries at a time, *Older* and
+    *Newest* as `<` and `>` on the screen;
+  - read again every 2 s, only while the browser shows the page (in a hidden tab nothing is asked, so the session
+    of a page in the background ends by itself), and with the button *Refresh*.
 
 #### Settings and PIN
 
@@ -259,7 +310,8 @@ Measurements and tests on several XIAO ESP32-C6 boards:
     |---|---|---|---|
     | E6901 | warning | wrong PIN | a wrong PIN on the screen or on the local page |
     | E6902 | error | PIN locked after wrong attempts, wait | after 3 wrong ones the next attempts wait (30 s, then twice as long, up to 1 h) |
-  - Forgotten PIN: only erasing the flash over USB (`west flash --erase`), which removes all settings.
+  - Forgotten PIN: with a screen only erasing the flash over USB (`west flash --erase`), which removes all
+    settings; without a screen the setup mode ([first setup](#first-setup)).
 - *Settings → Nodes*: the nodes as tiles in the same places as in *All nodes*, 5 per page.
   - The top row `[<] Page 1/2 [+] [>]`: pages, and `+` adds a node.
   - A **tap** on a tile opens the node's screen.
@@ -343,12 +395,53 @@ Measurements and tests on several XIAO ESP32-C6 boards:
   - who uses the page: *In use from 192.168.x.x for 3 min* or *Not in use*;
   - the SHA-256 fingerprint of the certificate in 2 lines;
   - the buttons *End session* (logs out the device that uses the page) and *New certificate* (two taps).
-- The page is off by default. With Wi-Fi off it cannot be reached.
-- On the page:
-  - the list of the card's files with their sizes: `EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, and in
-    `DATA/<year>/` the `.CSV` and `.SUM` files;
-  - a download of each file; today's file ends at the last complete line as it was when the download began;
-  - the firmware version, shown only after the login.
+- The page is off by default; in Imp Nexus without a screen always on
+  ([firmware](firmware.en.md#firmware-add-ons)). With Wi-Fi off it cannot be reached.
+- The page has the views of the screen; a button in the header (*Settings* / *Home*) switches between *Home* and
+  *Settings*. After the login (or without a PIN) *Home* opens, in the setup mode there is *Settings* only. *Home*, a
+  node, *Add node* and what *Settings* shows are read again every 2 s, only while the browser shows the page (the
+  connection stays open between the requests, so the TLS handshake is not repeated). Imp Nexus serves one connection
+  at a time (`CONFIG_HTTP_SERVER_MAX_CLIENTS=1`). After the page is reloaded in the browser (F5) the old connection
+  may hold it until Imp Nexus closes it (after 10 s without requests), so the nodes' tiles and the list of files may
+  be empty for a few seconds and come back by themselves. So it is on the XIAO ESP32-C6 (2026-12-08); on another board
+  it may differ or not happen at all:
+  - **Home**: the nodes' tiles as on the screen ([Home screen](#home-screen)), in the screen order, every node (an
+    offline one in grey with *offline*): the name and how long ago its data came, the first two quantities, *LMT*, and
+    *up* or the short warning; red with an error, orange with a threshold warning, grey when silent. A tile opens its
+    node: what the node's screen shows (the readings with names and units, the error, the active warnings, the last
+    warning and error that ended, the last data with RSSI, the contact without a break) and its *Node info* (type,
+    firmware, `node_id`, `node_uuid`, sensors, warnings set, link, status, interval). The title gives the node's place in the order (*Cellar (2 of 3)*). At the top right of the node's view
+    the buttons *◀ Earlier* and *Later ▶* (one place in the order of *Home* and of *Settings → Nodes*), *Rename* (the
+    name with the rules of the screen) and *Forget* ([joining a node](#joining-a-node)), as ✎ and 🗑 on the screen. At the top right of the section the button *Add node* ([joining a node](#joining-a-node)). Under the tiles the
+    list of the card's files with their sizes (`EVENTS.CSV`, `NODES.CSV`, `FORMAT.TXT`, `LOG/`, and in
+    `DATA/<year>/` the `.CSV` and `.SUM` files) and a download of each file; today's file ends at the last complete
+    line as it was when the download began;
+  - **Settings**: first only what is set (*Wi-Fi*: the mode and the network, *PIN*: *Set*, or *None* with a warning,
+    *Time*: Imp Nexus's clock with its time zone, or *⚠ Not set*, *Name*) and the button *Edit*; under it *Info* and
+    *Logs*, read only ([logs](#logs)). *Edit* opens one form with the sections *Wi-Fi*, *PIN*, *Device* (the name) and
+    *Time* and the buttons *Save* and *Cancel* at the bottom; *Save* saves everything at once, one field not valid and nothing is saved (the message
+    tells which). After *Save* or *Cancel* the page goes back to what is set. In the setup mode the form is there at
+    once, with *Finish* instead of *Cancel*;
+    - what is saved already the page shows as a state with buttons, and the fields to type in only after *Change …*;
+      *Cancel* goes back to what is saved and clears the fields typed in. With nothing saved the fields are shown at
+      once (without *Cancel*);
+    - *Wi-Fi*: the mode (*Off*, *Joins a network*, *Own network*), and under it the part of the mode chosen, shown as
+      soon as it is chosen:
+      - *Joins a network*: *Network: …* with the buttons *Change network* (the network's name and password typed by
+        hand) and *Forget the network* (the network goes at the save);
+      - *Own network*: the own network's name and *Password is set.* with the button *Change password* (the password
+        typed by the user, 8–63 characters). *Own network* needs its password set;
+    - *PIN*: *PIN is set.* with the buttons *Change PIN* (the new PIN twice) and *Remove PIN* (the box *Remove the PIN*
+      next to what it means, which has to be ticked). Without a PIN the section warns and shows *No PIN.* with the
+      button *Set PIN*; in the setup mode instead the fields of a new PIN at once and the box *I keep Imp Nexus without
+      a PIN on purpose* (it saves nothing, it is the decision needed before *Finish*). After a PIN change, log in with
+      the new PIN;
+    - before the save one question with every effect: the page may lose its connection (a change of the Wi-Fi mode or
+      of the network), without Wi-Fi the page cannot be opened (without a screen: only the setup mode opens it,
+      [first setup](#first-setup)), after a PIN change a login is needed;
+    - next to every password and PIN field a *Show* button shows what was typed (*Hide* hides it). Imp Nexus never
+      sends passwords back: write the own network's password down;
+  - the firmware version under the title, shown only after the login.
 - The login is Imp Nexus's PIN, with the same lock after wrong attempts as on the screen.
 - One session at a time:
   - another device gets *The page is in use by another device*;
@@ -368,11 +461,38 @@ Measurements and tests on several XIAO ESP32-C6 boards:
 - On the first visit the browser warns about the certificate. Compare the fingerprint in the certificate
   details with the one on Imp Nexus's screen, and only then add the exception. *New certificate* gives a new
   fingerprint, and the browser warns again (event `web_certificate`).
+- The fingerprint is also in the log at every start of the page (it is not a secret: the browser shows it to
+  anyone), right after `local page on, port 443`: `certificate SHA-256 AB:CD:… (compare it with the one the browser
+  shows)`. Without a screen this is the only place to see it: the board over USB and `familiar board monitor`.
+  Without a computer with a cable, the browser's warning and the user's decision remain.
 
 #### First setup
 
 On the screen: time zone and time (or Wi-Fi with SNTP), PIN, Imp Nexus's name. The local page (an add-on) is
 logged into with Imp Nexus's PIN.
+
+Without a screen ([the version without a screen](firmware.en.md#firmware-add-ons)) the **setup mode** does it:
+
+- Hold BOOT for 5 s at any time after the start. Not during a reset: then the ESP32 goes into the firmware
+  download mode. While BOOT is pressed the LED is on; in the log `BOOT pressed: hold it 5 s for the setup mode`,
+  and when released too early `BOOT released, nothing changed`.
+- Imp Nexus starts the open network `implab-xxxx-setup` (no password) and the page `https://192.168.4.1/` for 10
+  minutes (`CONFIG_IMPLAB_SETUP_MINUTES`). The saved Wi-Fi settings stay until you save something. The name differs
+  from the own network's (`implab-xxxx`, with its password), so PCs and phones remember them apart and do not mix the
+  open network up with the one with a password.
+- The page needs no login and shows only the settings: the Wi-Fi mode, the network to join, the own network's
+  password, the PIN (set or remove), and the time and the time zone (without the internet the board has no other
+  source of time). This is also how to get back into Imp Nexus after a forgotten PIN. The
+  card's files are not there in this mode.
+- Saving does not interrupt the open network, so the page keeps its connection. After *Save* the page reminds of
+  *Finish* (under *Save*). *Finish* ends the mode: the open
+  network goes, Wi-Fi starts as saved (the page says where to find it now), and the own network has to be joined
+  anew, with its password; it needs a decision about the PIN: a PIN set, or *I keep Imp Nexus without a PIN on purpose*
+  ticked. After 10 minutes the mode ends by itself; a restart ends it too (the mode is not kept).
+- The LED: in the setup mode two short flashes and a pause every second; at normal work 1 s on, 1 s off.
+- When Wi-Fi is off at the start, the log hints `Wi-Fi off: hold BOOT 5 s for the setup mode`.
+- Events `setup_started by=boot` and `setup_ended reason=saved` or `reason=timeout`, also in the security log
+  ([security](security.en.md)).
 
 ### Data storage on the SD card
 
@@ -876,8 +996,9 @@ Imp Lab implements ImpTalk version 1 ([specification](imptalk.en.md)); below is 
 ### Joining a node
 
 - A node without a key sends a join request with its `node_uuid` and its **type code** (e.g. `IL-TH1`; the
-  LED blinks). The user opens *Settings → Nodes → Add node* on Imp Nexus (a 2 min window) and picks the node from the
-  list: each entry has the type code in a large font, under it the `node_uuid` (as in the node's log at its start)
+  LED blinks). The user opens *Settings → Nodes → Add node* on Imp Nexus, or *Add node* in the nodes' section on *Home* of
+  the local page (the same window and the same functions; on the page with the login, not in the setup mode), a 2 min
+  window, and picks the node from the list: each entry has the type code in a large font, under it the `node_uuid` (as in the node's log at its start)
   and the signal strength. The type code in the request is not signed (there is no key yet), so it is only a label;
   the `node_uuid` shows which node it is. A request without a valid type code (other firmware on the node) is not
   listed. Imp Nexus connects to it briefly over BLE (GATT): it reads the join information (version, message types,
@@ -893,9 +1014,11 @@ Imp Lab implements ImpTalk version 1 ([specification](imptalk.en.md)); below is 
 - Joining again with the same `node_uuid` keeps the `node_id` and the name. A forgotten node gets a new
   `node_id` when it joins again (numbers are never used again, so the data on the card stays unambiguous). A node can
   be forgotten in two ways:
-  - **on Imp Nexus** (node screen, 🗑, two taps, PIN): a node that sends gets the command `forget`, forgets
+  - **on Imp Nexus** (node screen, 🗑, two taps, PIN; or *Forget* in the node's view on the local page, with a question
+    instead of the second tap and the login instead of the PIN): a node that sends gets the command `forget`, forgets
     Imp Nexus by itself and asks to join again; Imp Nexus removes it when it confirms. A node that is silent or does not
-    answer after 10 tries is forgotten only on Imp Nexus (then BOOT still has to be held on the node),
+    answer after 10 tries is forgotten only on Imp Nexus (then BOOT still has to be held on the node; on the page:
+    *Forget only on Imp Nexus*),
   - **on the node**: holding BOOT for 5 s (at any time while it runs, not during a reset: that starts the ESP32
     download mode), also without Imp Nexus, e.g. before moving the node to another Imp Nexus.
 
@@ -905,7 +1028,7 @@ Imp Lab implements ImpTalk version 1 ([specification](imptalk.en.md)); below is 
 
 ### Join errors
 
-When joining fails, the *Add node* screen shows a code and a short text, e.g.
+When joining fails, *Add node* (on the screen and on the page) shows a code and a short text, e.g.
 `⚠ E3201 node firmware not supported, update the node`, and Imp Nexus's log the same with the system error
 code, e.g. `joining failed: E3201 node firmware not supported, update the node (-2)`. The node's data (keys,
 `node_uuid`) never goes into this message.
@@ -967,7 +1090,10 @@ code, e.g. `joining failed: E3201 node firmware not supported, update the node (
 - Imp Nexus learns the node's interval from its answer; if it does not know it, it sends a ping once after
   start by itself. Screens: *Node info* (information only, the answer to the last command), *Node settings*: the tiles
   *Report interval* (the interval on the number keypad with the PIN), *Ping* and *Warnings* (the number of thresholds;
-  orange when the node is offline), and below them the result of the last command.
+  orange when the node is offline), and below them the result of the last command. On the local page the node's view
+  has the section *Node settings*: the saved *Report interval*, *Ping*, and *Edit*, which shows the field (2–3600 s,
+  *Set*, *Cancel*); under them the command waiting or how the last one ended. Under it the section *Warnings*
+  ([warnings](#warnings)), the same way: what is saved, and *Edit* for the fields.
 - Message format: a command is 23 B, a status 40 B ([ImpTalk](#link-to-imp-nexus-imptalk)); both fit a LoRa frame.
 
 ### First node
@@ -995,7 +1121,11 @@ code, e.g. `joining failed: E3201 node firmware not supported, update the node (
 
 ## Warnings
 
-- The user sets warnings **separately for each node**: node screen → ⚙ *Node settings* → *Warnings*. The list
+- The user sets warnings **separately for each node**: node screen → ⚙ *Node settings* → *Warnings*, or the section
+  *Warnings* in the node's view on the local page. The page first shows what is saved (*No data after*, *Offline*,
+  each quantity's range or *off*); *Edit* shows the fields: *No data after*, *Offline* and a row per quantity with
+  *min*, *max*, *+/-* and *delay s* (the same rules and checks; saved at once with *Save warnings*, a value not valid
+  saves nothing and the message names it; *Cancel* leaves what is saved). The list
   comes from the node's sensors and quantities, so every node gets the warnings of what it measures. The settings are
   in Imp Nexus's flash.
 - Kinds:
@@ -1012,13 +1142,16 @@ code, e.g. `joining failed: E3201 node firmware not supported, update the node (
   - **the tile**: orange with a short text (`⚠ Temp >`, `⚠ Temp >, Hum <`),
   - **the status bar**: the `⚠ n` icon with the number of warnings, errors and nodes without data (orange, red with a
     sensor error); touching it opens the *Warnings* screen with all active warnings of all nodes, 7 per page,
+  - **the local page's header**: the same `⚠ n` (orange, red with an error) opens the *Warnings* list, the same
+    entries in the same order; a node's row opens the node, Imp Nexus's own *Settings*. Next to it *⚠ Set time* while
+    the clock is not set, as on the screen's bar: it opens the settings' form. Both are read again every 2 s,
   - **the node screen**: the current warnings in full (`Temperature > max 25.0 °C, now 25.31 °C, since 12:30:01`) and
     the last one that ended (*Last warning*),
   - **Node info**: every warning set, with its values.
 - The begin and end of a warning go to `EVENTS.CSV` (`warning E1401 node=1 q=temperature limit=max value=25.31`,
   `warning_cleared …`). In RAM Imp Nexus keeps only the last warning and the last error that ended for each node; the
   whole history is shown by `scripts/check-card.py <card> --node-history`.
-- The history of a node's warnings and errors is shown by the [node history](#node-history) on the screen, and on
+- The history of a node's warnings and errors is shown by the [node history](#node-history) on the screen and on the local page, and on
   a computer by `scripts/check-card.py <card> --node-history`.
 - Warnings **only inform**: they start nothing and end by themselves when the condition is gone (no
   acknowledging).

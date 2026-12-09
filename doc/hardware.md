@@ -6,10 +6,12 @@ Sprzęt obsługiwany przez firmware i jego podłączenie. Działanie urządzeń 
 
 ## Płytki
 
-| Płytka | Rola | Uwagi |
-|---|---|---|
-| **Seeed XIAO ESP32-C6** | Imp Nexus i węzeł `IL-TH1` | 512 KB RAM, 4 MB flash, Wi-Fi 6 i BLE 5. Płytka wyprowadza tylko 11 pinów (D0–D10): na Imp Nexus 10 zajmują ekran, karta SD i dotyk, a D1 jest wolny; na magistralę I²C można jeszcze dołączyć RTC, ale nie urządzenie SPI. |
-| Espressif ESP32 DevKit V1 (ESP32) | nie nadaje się | Bluetooth 4.2: brak extended advertising, a wiadomość z odczytami ImpTalk ma do 51 B (zwykłe rozgłaszanie: 31 B); RAM bardziej podzielony niż w C6. |
+Każda płytka to jeden wiersz; co daje który wariant Imp Nexus, mówi tabela [wariantów](devices.md#warianty).
+
+| Płytka | Rola | Warianty Imp Nexus | Uwagi |
+|---|---|---|---|
+| **Seeed XIAO ESP32-C6** | Imp Nexus i węzeł `IL-TH1` | z ekranem, bez ekranu | 512 KB RAM, 4 MB flash, Wi-Fi 6 i BLE 5. Płytka wyprowadza tylko 11 pinów (D0–D10): na Imp Nexus 10 zajmują ekran, karta SD i dotyk, a D1 jest wolny; na magistralę I²C można jeszcze dołączyć RTC, ale nie urządzenie SPI. |
+| Espressif ESP32 DevKit V1 (ESP32) | nie nadaje się | — | Bluetooth 4.2: brak extended advertising, a wiadomość z odczytami ImpTalk ma do 51 B (zwykłe rozgłaszanie: 31 B); RAM bardziej podzielony niż w C6. |
 
 ## Imp Nexus
 
@@ -60,10 +62,35 @@ oraz na płytce: przycisk BOOT (GPIO9) i diodę użytkownika (GPIO15).
 | D9 | 20 | SPI MISO | MISO: karta SD |
 | D10 | 18 | SPI MOSI | MOSI: ekran + karta SD |
 | — | 15 | dioda użytkownika | dioda stanu |
-| — | 9 | przycisk BOOT | nieużywany jako przycisk aplikacji |
+| — | 9 | przycisk BOOT | z ekranem nieużywany; bez ekranu tryb konfiguracji |
 
 - Podświetlenie bez osobnego pinu (do 3,3 V).
 - **GPIO9 (BOOT) jest pinem rozruchowym**: przytrzymany podczas resetu przełącza układ w tryb wgrywania firmware.
+
+### Imp Nexus bez ekranu
+
+Ta sama płytka bez modułu ekranu: moduł czytnika kart SD na SPI i czujnik **AHT10** (I²C, adres **0x38**) wprost na
+Imp Nexus (devicetree: [`app/nexus/headless.overlay`](../app/nexus/headless.overlay), nakładany na ten płytki; build:
+[firmware](firmware.md#dodatki-firmwareu)). Karta jest wymagana, tak jak z ekranem. Na sprzęcie sprawdzona goła płytka (bez
+czytnika i czujnika, 2026-12-08): tryb konfiguracji, dioda, strona lokalna, ustawienia na stronie, czas i odcisk
+certyfikatu w logu. Czytnik kart sprawdzony 2026-12-08 (moduł microSD na 3,3 V bez stabilizatora: piny `3v3`, `CS`,
+`MOSI`, `CLK`, `MISO`, `GND`): na płytce stykowej karta nie odpowiadała (`no card at start`), na pewnych połączeniach
+działa, a pliki karty widać na stronie. AHT10 jeszcze niesprawdzony.
+
+| Pin modułu | XIAO | GPIO | Funkcja |
+|---|---|---|---|
+| CS czytnika kart | D7 | 17 | wybór karty SD |
+| SCK czytnika kart | D8 | 19 | zegar SPI |
+| MISO czytnika kart | D9 | 20 | SPI MISO (podciągnięcie włączone w układzie) |
+| MOSI czytnika kart | D10 | 18 | SPI MOSI |
+| SDA AHT10 | D4 | 22 | I²C SDA |
+| SCL AHT10 | D5 | 23 | I²C SCL |
+| VCC (oba) | 3V3 | — | zasilanie (moduł na logikę 3,3 V) |
+| GND (oba) | GND | — | masa |
+
+D0–D3 i D6 zostają wolne. Dioda stanu (GPIO15) i przycisk BOOT (GPIO9) są takie same jak w
+[przydziale pinów](#przydział-pinów-na-xiao-esp32-c6). BOOT przytrzymany przez 5 s w czasie pracy włącza tryb
+konfiguracji, a dioda pokazuje stan ([pierwsza konfiguracja](devices.md#pierwsza-konfiguracja)).
 
 ## Węzeł IL-TH1
 

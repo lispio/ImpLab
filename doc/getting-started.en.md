@@ -281,7 +281,7 @@ In VS Code, the tasks from step 10.6 let you pick the board from a list.
    |---|---|---|
    | **Imp Lab** | — | opens the list of all project tasks |
    | **Boards** | `Imp Lab: list boards` | shows connected Espressif boards and their ports |
-   | **Build** | `Imp Lab: build (XIAO ESP32-C6)` | shows the list of applications: *Imp Nexus*, *Imp Nexus + web page and own network (web.conf)* (with the add-on), *Imp Nexus + web.conf, measurement: memory and stacks in the log (stacks.conf, web_probe.conf)* (a measurement build), *Imp Nexus, measurement: stacks in the log (stacks.conf)*, *Imp Nexus, measurement: TLS client memory (tls_probe.conf)*, the node types (e.g. *node IL-TH1 (temperature and humidity, AHT10)*) and their measurement variants (*node IL-TH1, measurement: link every minute (link.conf)*: the link report every minute, *node IL-TH1, measurement: stacks in the log (stacks.conf)*); what each entry turns on: [build variants](firmware.en.md#build-variants); builds the chosen one into `build/xiao`. A new node type is added to the `app` list in `tasks.json` |
+   | **Build** | `Imp Lab: build (XIAO ESP32-C6)` | shows the list of applications: *Imp Nexus*, *Imp Nexus + web page and own network (web.conf)* (with the add-on), *Imp Nexus without a screen: web page, card reader and AHT10 (web.conf, headless.conf, headless.overlay)* (the version without a screen), *Imp Nexus + web.conf, measurement: memory and stacks in the log (stacks.conf, web_probe.conf)* (a measurement build), *Imp Nexus, measurement: stacks in the log (stacks.conf)*, *Imp Nexus, measurement: TLS client memory (tls_probe.conf)*, the node types (e.g. *node IL-TH1 (temperature and humidity, AHT10)*) and their measurement variants (*node IL-TH1, measurement: link every minute (link.conf)*: the link report every minute, *node IL-TH1, measurement: stacks in the log (stacks.conf)*); what each entry turns on: [build variants](firmware.en.md#build-variants); builds the chosen one into `build/xiao`. A new node type is added to the `app` list in `tasks.json` |
    | **UI on PC** | `Imp Lab: UI on PC` | builds Imp Nexus for `native_sim/native/64` and opens its screen (480×320) in a window; the mouse acts as touch; to stop: close the window or press `Ctrl+C` in the task terminal |
    | **Test** | `Imp Lab: test (native_sim)` | runs Twister: tests on `native_sim` and builds the applications for all boards (results in `build/twister`), then checks the memory budget (RAM ≤ 90%, libc heap for mbedTLS at least 72 KB, image fits the update slot) and compares the [codes](codes.en.md) with `errors.h` |
    | **Analyze** | `Imp Lab: analyze` | static analysis of Imp Lab code with the GCC analyzer (results in `build/analyze`); reports findings in Imp Lab code only |
@@ -416,6 +416,28 @@ At the end `check-codes.py` compares the list of [codes](codes.en.md) with `incl
 `doc/codes.en.md` or the text in `errors.h` has to be corrected.
 
 ---
+
+## 11. ImpFamiliar (optional)
+
+ImpFamiliar (`familiar`) is a command-line tool in the folder [`familiar/`](../familiar/) of this repo: the same work
+as the VS Code tasks (build, flash, monitor, tests, checks) from any terminal, with your own collection of boards and
+their roles. It has its own license (Apache-2.0) and its own documentation:
+[getting started](../familiar/doc/getting-started.md). The VS Code tasks stay as they are; familiar is an addition.
+
+Install it into the Python environment of the workspace (step 4), in the workspace directory:
+
+```sh
+source .venv/bin/activate
+pip install -e ImpLab/familiar
+cd ImpLab
+familiar doctor               # is everything there: programs, paths, access to the ports
+familiar run                  # the commands of Imp Lab, from ImpLab/familiar.toml
+familiar run build --list     # the build variants, the same as the list of the Build task
+```
+
+[`familiar.toml`](../familiar.toml) is the Imp Lab configuration of familiar: the build variants, the commands and
+the board type of the XIAO ESP32-C6. The build variants are listed in it and in the Build task; `familiar run check`
+compares both lists (`scripts/check-variants.py`), with the other checks of the repo.
 
 ## First start
 

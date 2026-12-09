@@ -94,7 +94,7 @@ static bool apply(const char *text, struct implab_node_warnings *w)
 		r->hysteresis = v;
 		break;
 	case FIELD_DELAY:
-		if (implab_value_parse(text, 0, &v) != 0 || v < 0 || v > 3600) {
+		if (implab_value_parse(text, 0, &v) != 0 || v < 0 || v > IMPLAB_WARNING_DELAY_MAX) {
 			return false;
 		}
 		r->delay_s = (uint16_t)v;
@@ -149,7 +149,7 @@ static void limit_text(bool on, int32_t v, const struct implab_node_quantity *q,
 		return;
 	}
 	implab_value_format(v, q->decimals, n, sizeof(n));
-	snprintf(buf, size, "%s%s", n, ui_unit_of(q->name));
+	snprintf(buf, size, "%s%s", n, implab_quantity_unit(q->name));
 }
 
 static void set_value(lv_obj_t *label, const char *text)
@@ -248,7 +248,7 @@ static void list_create(lv_obj_t *scr)
 			char name[IMPLAB_RECORD_NAME_MAX + 1];
 
 			if (node.quantities[k].sensor == node.quantities[q].sensor) {
-				ui_quantity_name(node.quantities[k].name, name, sizeof(name));
+				implab_quantity_name(node.quantities[k].name, name, sizeof(name));
 				n += snprintf(&text[n], sizeof(text) - n, "%s%s", n > 0 ? ", " : "", name);
 			}
 		}
@@ -301,7 +301,7 @@ static void show_quantity(lv_obj_t *area, const struct implab_node_quantity *nq,
 	lv_obj_set_size(b, LV_PCT(100), LV_SIZE_CONTENT);
 	lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
 	lv_obj_add_event_cb(b, on_quantity, LV_EVENT_CLICKED, (void *)(uintptr_t)q);
-	ui_quantity_name(nq->name, name, sizeof(name));
+	implab_quantity_name(nq->name, name, sizeof(name));
 	snprintf(text, sizeof(text), "%s  " LV_SYMBOL_RIGHT, name);
 	lv_label_set_text(lv_label_create(b), text);
 	range_text(nq, r, text, sizeof(text));
@@ -475,8 +475,8 @@ static void edit_create(lv_obj_t *scr)
 		     implab_nodes_warnings_get(ui_node_selected(), &w) == 0 && quantity < node.count;
 
 	if (known) {
-		ui_quantity_name(node.quantities[quantity].name, title, sizeof(title));
-		strncat(title, ui_unit_of(node.quantities[quantity].name), sizeof(title) - strlen(title) - 1);
+		implab_quantity_name(node.quantities[quantity].name, title, sizeof(title));
+		strncat(title, implab_quantity_unit(node.quantities[quantity].name), sizeof(title) - strlen(title) - 1);
 	}
 	ui_status_bar(scr, title, UI_SCREEN_NODE_WARNING);
 	lv_obj_t *area = ui_content(scr);

@@ -87,6 +87,8 @@ enum implab_event_code {
 	IMPLAB_EVENT_NODE_EVENT,      /**< an event a node sent (its code in the code column); detail: node, by the code */
 	IMPLAB_EVENT_NODE_EVENT_CLEARED, /**< the end of a node's state (the same code as its beginning) */
 	IMPLAB_EVENT_CARD_FAILED,     /**< the card is there but cannot be written (E4101); detail: size_mb */
+	IMPLAB_EVENT_SETUP_STARTED,   /**< the setup mode began (include/implab/setup.h); detail: by */
+	IMPLAB_EVENT_SETUP_ENDED,     /**< the setup mode ended; detail: reason (saved, timeout) */
 	IMPLAB_EVENT_COUNT,
 };
 
@@ -188,7 +190,7 @@ size_t implab_log_peek(char *buf, size_t size, uint32_t *lost);
 void implab_log_commit(size_t n);
 
 /*
- * A node's history as periods (the node history screen): its events read back newest first (EVENTS.CSV)
+ * A node's history as periods (the node history screen and the local page): its events read back newest first (EVENTS.CSV)
  * become periods with a begin and an end, e.g. a warning and its warning_cleared. A period without its end
  * is still going on, or ended when the nexus restarted (the boot after it). A new error before the last
  * one cleared ends that one.
@@ -246,6 +248,18 @@ void implab_period_reader_init(struct implab_period_reader *r, uint16_t node_id,
  * asked for (with its end, if one was read before).
  */
 bool implab_period_feed(struct implab_period_reader *r, const struct implab_event_rec *ev, struct implab_period *out);
+
+/**
+ * What a period is, as the screen and the page show it: "Temperature > max, value 25.31",
+ * "E1201 read error (i2c0-38)", "No data", "Offline".
+ */
+void implab_period_what(const struct implab_period *p, char *buf, size_t size);
+
+/**
+ * When: "11-25 10:05:00 - 10:12:30 (7 min 30 s)", "11-25 10:05:00 - still on", with ", Imp Nexus restarted" or
+ * ", another error" for a period ended that way (the times of EVENTS.CSV, local as written).
+ */
+void implab_period_when(const struct implab_period *p, char *buf, size_t size);
 
 #ifdef __cplusplus
 }

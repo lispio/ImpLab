@@ -20,7 +20,7 @@
  * grey with "offline" (only in All nodes). A node with a sensor error is red with its code instead of the values ("E1201",
  * "read error"): error before silent before OK. Touching a tile opens the node's screen.
  * Warnings such as "time not set" are in the status bar, so the tiles never move.
- * Units come from the quantity name for now (ui_unit_of()).
+ * Units come from the quantity name for now (implab_quantity_unit()).
  */
 
 #include <stdio.h>
@@ -101,12 +101,12 @@ static void update_tile(struct node_tile *t)
 		if (q == NULL) {
 			text[0] = '\0';
 		} else if (v == NULL) {
-			snprintf(text, sizeof(text), i == 0 ? "--%.23s" : "%.23s --", i == 0 ? ui_unit_of(q->name) : q->name);
+			snprintf(text, sizeof(text), i == 0 ? "--%.23s" : "%.23s --", i == 0 ? implab_quantity_unit(q->name) : q->name);
 		} else {
 			char value[16];
-			const char *unit = ui_unit_of(q->name);
+			const char *unit = implab_quantity_unit(q->name);
 
-			ui_format_quantity(q->name, v->value, q->decimals, value, sizeof(value));
+			implab_quantity_format(q->name, v->value, q->decimals, value, sizeof(value));
 			if (i == 0 || unit[0] != '\0') {
 				snprintf(text, sizeof(text), "%s%s", value, unit);
 			} else {
@@ -149,7 +149,7 @@ static void update_tile(struct node_tile *t)
 		for (size_t i = 0; i < MIN(warnings, (size_t)2) && n > 0 && n < (int)sizeof(text); i++) {
 			char name[8];
 
-			ui_quantity_short(node.quantities[act[i].quantity].name, name, sizeof(name));
+			implab_quantity_short(node.quantities[act[i].quantity].name, name, sizeof(name));
 			n += snprintf(&text[n], sizeof(text) - n, "%s %s %s", i > 0 ? "," : "", name,
 				      act[i].kind == IMPLAB_WARNING_ABOVE ? ">" : "<");
 		}

@@ -45,6 +45,12 @@ enum implab_wifi_state {
 /** The nexus's address in its own network (a /24 network). */
 #define IMPLAB_WIFI_AP_ADDRESS "192.168.4.1"
 
+/**
+ * The end of the open network's name in the setup mode (implab-1a2b-setup): another network than the own one with
+ * its password, so the devices do not mix the two up and that network goes at the end of the setup mode.
+ */
+#define IMPLAB_WIFI_SETUP_SUFFIX "-setup"
+
 enum implab_wifi_problem {
 	IMPLAB_WIFI_OK,
 	IMPLAB_WIFI_WRONG_PASSWORD,
@@ -98,6 +104,13 @@ int implab_wifi_start(void);
 /** The Wi-Fi settings changed (on/off, network): connect, reconnect or disconnect accordingly. */
 void implab_wifi_apply(void);
 
+/**
+ * The setup mode (lib/setup) on or off. On: the own network without a password and with its own name (the nexus's
+ * name and IMPLAB_WIFI_SETUP_SUFFIX), whatever the settings say; settings saved meanwhile keep it up. Off: the
+ * settings apply again.
+ */
+void implab_wifi_setup(bool on);
+
 void implab_wifi_status(struct implab_wifi_status *st);
 
 /** Start a scan (only while Wi-Fi is on). @return 0, -EPERM while off, or an error from the driver. */
@@ -126,6 +139,11 @@ static inline int implab_wifi_start(void)
 
 static inline void implab_wifi_apply(void)
 {
+}
+
+static inline void implab_wifi_setup(bool on)
+{
+	(void)on;
 }
 
 static inline void implab_wifi_status(struct implab_wifi_status *st)

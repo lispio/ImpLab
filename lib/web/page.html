@@ -3,8 +3,12 @@
   SPDX-License-Identifier: GPL-3.0-or-later
 
   The local page of the nexus (lib/web), built into the firmware as it is. It only calls the API
-  (/local/v1/..., lib/web/api.c): the login with the PIN, the list of the card's files and their download.
-  Names from the card are always set as text (textContent), never as HTML.
+  (/local/v1/..., lib/web/api.c): the login with the PIN; the views of the screen: Home (the nodes' tiles, the list of
+  the card's files and their download, Add node), a node (its screen and Node info, from its tile) and Settings (what is set, Info and the logs; Edit opens one form for Wi-Fi, the own
+  network, the PIN, the name and the time, saved at once); in the setup mode (BOOT held 5 s) only the form, without a login, and Finish. Names from the card
+  and network names are always set as text (textContent), never as HTML. Every change of a setting carries the header X-Implab (lib/web/api.c).
+  Home, a node, Add node, Warnings and Settings (what is set and the logs) are read again every 2 s, and the warnings in the
+  header with them (a node's History only when asked, its Chart of 1 h every minute: the card is slow), but only while the browser shows the page: a hidden tab asks nothing, so the session can end by itself.
 -->
 <html lang="en">
 <head>
@@ -14,32 +18,301 @@
 <style>
 body{font-family:system-ui,sans-serif;max-width:42em;margin:1em auto;padding:0 1em;color:#222;background:#fff}
 h1{font-size:1.4em;margin:.4em 0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:1em}
+.top div{display:flex;gap:.5em}
 .warn{background:#fb8c00;color:#000;padding:.5em .7em;margin:.5em 0}
-#msg{color:#c62828;min-height:1.2em}
+#msg{color:#c62828;min-height:1.2em;margin:.5em 0}
+#msg.ok{color:#2e7d32}
+fieldset{border:1px solid #ccc;border-radius:.4em;margin:0 0 1em;padding:.6em .9em .8em}
+legend{font-weight:600;padding:0 .3em}
+/* A label and its field side by side; one column on a narrow screen. */
+.f{display:grid;grid-template-columns:8em minmax(0,1fr);gap:.5em .7em;align-items:center;margin:.5em 0}
+@media (max-width:30em){.f{grid-template-columns:1fr}}
+.buttons{display:flex;flex-wrap:wrap;gap:.5em;margin:.6em 0 .3em}
+.check{display:flex;gap:.5em;align-items:flex-start;margin:.6em 0}
+/* What is saved now, with the buttons that change it. */
+.now{display:flex;flex-wrap:wrap;gap:.5em;align-items:center;margin:.6em 0}
+.now span{margin-right:.3em}
 table{border-collapse:collapse;width:100%}
+pre{white-space:pre-wrap;word-break:break-word;font-size:.85em;background:#f6f6f6;padding:.5em;margin:.4em 0}
+button.on{font-weight:600;text-decoration:underline}
 td{padding:.35em .2em;border-bottom:1px solid #ddd}
 td.n{text-align:right;white-space:nowrap;color:#555}
 button{font-size:1em;padding:.4em 1em}
-input{font-size:1.2em;width:8em}
-.small{color:#555;font-size:.9em}
+input,select{font-size:1.1em;padding:.25em;box-sizing:border-box;width:100%;max-width:16em}
+input[type=checkbox]{width:auto;margin-top:.2em}
+#rules input{max-width:6em}
+/* A password or PIN field with its Show button. */
+.pw{display:flex;gap:.4em;max-width:16em}
+.pw input{min-width:0}
+.pw button{padding:.25em .6em}
+.small{color:#555;font-size:.9em;margin:.3em 0}
+/* A section's own button, at its top right. */
+.head{display:flex;justify-content:flex-end;gap:.5em;margin:0 0 .5em}
+/* The warnings in the header, as the screen's status bar: orange, red when the first is an error. */
+button.alert{background:#fb8c00;color:#000;border:1px solid #e65100;border-radius:.3em}
+button.alert.red{background:#c62828;color:#fff;border-color:#8e0000}
+tr.go{cursor:pointer}
+/* The nodes' tiles, as on the screen: red an error, orange a warning, grey silent or offline. */
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:.6em}
+.tile{border:1px solid #ccc;border-radius:.4em;padding:.5em .6em;cursor:pointer;background:#fafafa}
+.tile div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .v{font-size:1.6em;font-weight:600}
+.tile.err{background:#ffcdd2;border-color:#c62828}
+.tile.err .v{color:#c62828}
+.tile.orange{background:#ffe0b2;border-color:#fb8c00}
+.tile.grey{color:#888;background:#eee}
+.pre,td.pre{white-space:pre-line}
+.err{color:#c62828}
+/* A node's chart, drawn here from its points (GET /local/v1/node/chart). */
+#chartsvg{width:100%;height:auto;border:1px solid #ddd;background:#fff}
+.orangetext{color:#e65100}
 </style>
 </head>
 <body>
-<h1>Imp Lab</h1>
+<div class="top"><h1>Imp Lab</h1>
+<div><button id="warnbtn" type="button" class="alert" hidden></button>
+<button id="settime" type="button" class="alert" hidden>⚠ Set time</button>
+<button id="nav" type="button" hidden>Settings</button><button id="out" type="button" hidden>Log out</button></div>
+</div>
+<div id="fw" class="small"></div>
 <div id="open" class="warn" hidden>No PIN on the nexus: anyone in this network can open this page.</div>
+<div id="setup" class="warn" hidden>Setup mode: an open network, no login, <span id="left"></span>. Set Wi-Fi, the PIN
+and the time, Save, then Finish (at the bottom): Imp Nexus starts its Wi-Fi as saved.</div>
 <p id="msg"></p>
 <form id="login" hidden>
-<label>PIN <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8"></label>
-<button>Log in</button>
+<fieldset><legend>Log in</legend>
+<div class="f"><label for="pin">PIN</label>
+<div class="pw"><input id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8">
+<button type="button" class="show">Show</button></div></div>
+<div class="buttons"><button>Log in</button></div>
+</fieldset>
 </form>
-<div id="files" hidden>
-<p><button id="out" type="button" hidden>Log out</button> <span id="fw" class="small"></span></p>
+<div id="sum" hidden>
+<fieldset><legend>Settings</legend>
+<div class="f"><span>Wi-Fi</span><span id="sumwifi"></span></div>
+<div class="f"><span>PIN</span><span id="sumpin"></span></div>
+<div class="f"><span>Time</span><span id="sumtime"></span></div>
+<div class="f"><span>Name</span><span id="sumname"></span></div>
+<div id="sumnopin" class="warn" hidden>No PIN: anyone in this network can open this page, read the card files and
+change the settings.</div>
+<div class="buttons"><button id="edit" type="button">Edit</button></div>
+</fieldset>
+<fieldset><legend>Info</legend>
+<table id="info"></table>
+</fieldset>
+<fieldset><legend>Logs</legend>
+<div class="buttons"><button type="button" class="tab" data-log="events">Events</button>
+<button type="button" class="tab" data-log="log">Log</button>
+<button type="button" class="tab" data-log="security">Security</button>
+<button type="button" id="logrefresh">Refresh</button></div>
+<p id="logwhere" class="small"></p>
+<pre id="logtext"></pre>
+<div id="secnav" class="buttons" hidden><button type="button" id="secolder">Older</button>
+<button type="button" id="secnewest">Newest</button></div>
+</fieldset>
+</div>
+<form id="settings" hidden>
+<fieldset><legend>Wi-Fi</legend>
+<div class="f"><label for="mode">Mode</label>
+<select id="mode">
+<option value="off">Off</option>
+<option value="client">Joins a network</option>
+<option value="ap">Own network</option>
+</select></div>
+<div id="client" hidden>
+<div id="netnow" class="now"><span>Network: <b id="netname"></b></span>
+<button type="button" id="netchg">Change network</button><button type="button" id="netfgt">Forget the network</button>
+</div>
+<div id="netgone" class="now" hidden><span>Imp Nexus forgets the network when you save.</span>
+<button type="button" class="cancel" data-area="net">Cancel</button></div>
+<div id="netedit" hidden>
+<div class="f"><label for="ssid">Network name</label><input id="ssid" maxlength="32" autocomplete="off"></div>
+<div class="f"><label for="netpw">Password</label>
+<div class="pw"><input id="netpw" type="password" maxlength="63" autocomplete="off">
+<button type="button" class="show">Show</button></div></div>
+<div class="small">No password: an open network. A network with WPA3 only cannot be joined this way.</div>
+<div class="buttons"><button type="button" class="cancel" data-area="net">Cancel</button></div>
+</div>
+</div>
+<div id="own" hidden>
+<div class="small">Network name: <b id="apname"></b></div>
+<div id="apnow" class="now"><span>Password is set.</span>
+<button type="button" id="apchg">Change password</button></div>
+<div id="apedit" hidden>
+<div class="f"><label for="appw">Password</label>
+<div class="pw"><input id="appw" type="password" maxlength="63" autocomplete="new-password">
+<button type="button" class="show">Show</button></div></div>
+<div class="small">8 to 63 characters; write it down: Imp Nexus never shows it. With a new one every device in the own
+network has to join again.</div>
+<div class="buttons"><button type="button" class="cancel" data-area="ap">Cancel</button></div>
+</div>
+</div>
+</fieldset>
+<fieldset><legend>PIN</legend>
+<div id="nopin" hidden>
+<div class="warn">No PIN: anyone in this network can open this page, read the card files and change the
+settings.</div>
+<label id="nopinbox" class="check"><input id="nopinok" type="checkbox"><span>I keep Imp Nexus without a PIN on
+purpose.</span></label>
+</div>
+<div id="pinnow" class="now"><span id="pinstate">PIN is set.</span>
+<button type="button" id="pinchg">Change PIN</button><button type="button" id="pinrmb">Remove PIN</button></div>
+<div id="pinedit" hidden>
+<div class="f"><label for="pin1">New PIN</label>
+<div class="pw"><input id="pin1" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8">
+<button type="button" class="show">Show</button></div></div>
+<div class="f"><label for="pin2">Repeat</label>
+<div class="pw"><input id="pin2" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8">
+<button type="button" class="show">Show</button></div></div>
+<div class="small">4 to 8 digits. After a change, log in with the new PIN.</div>
+<div class="buttons"><button type="button" class="cancel" data-area="pin">Cancel</button></div>
+</div>
+<div id="pinrm" hidden>
+<label class="check"><input id="rmpin" type="checkbox"><span>Remove the PIN. I understand: without a PIN anyone in
+this network can open this page, read the card files and change the settings.</span></label>
+<div class="buttons"><button type="button" class="cancel" data-area="pin">Cancel</button></div>
+</div>
+</fieldset>
+<fieldset><legend>Device</legend>
+<div class="f"><label for="name">Name</label><input id="name" maxlength="20" autocomplete="off"></div>
+<div class="small">Up to 20 letters, digits, spaces and _ . - (not first); in the files it names Imp Nexus's own
+readings.</div>
+</fieldset>
+<fieldset><legend>Time</legend>
+<div class="small">Imp Nexus now: <b id="clock"></b></div>
+<div id="timenow" class="now">
+<button type="button" id="usedev">Use this device's time</button><button type="button" id="typetime">Type the time</button>
+</div>
+<div id="timedev" class="now" hidden><span>Imp Nexus takes this device's time when you save.</span>
+<button type="button" class="cancel" data-area="time">Cancel</button></div>
+<div id="timetype" hidden>
+<div class="f"><label for="when">Local time</label><input id="when" type="datetime-local" step="60"></div>
+<div class="small">The local time of Imp Nexus, in the time zone below; the seconds start at 00 when you save.</div>
+<div class="buttons"><button type="button" class="cancel" data-area="time">Cancel</button></div>
+</div>
+<div class="f"><label for="zone">Time zone</label><select id="zone"></select></div>
+<div class="f"><label for="dst">Summer time</label>
+<select id="dst">
+<option value="none">None</option>
+<option value="eu">EU (last Sunday of March to last Sunday of October)</option>
+<option value="us">US (2nd Sunday of March to 1st Sunday of November)</option>
+</select></div>
+</fieldset>
+<div class="buttons"><button>Save</button><button id="back" type="button">Cancel</button>
+<button id="finish" type="button" hidden>Finish</button></div>
+<div id="then" class="small" hidden>Save first, then Finish ends the setup mode: Imp Nexus starts its Wi-Fi as
+saved.</div>
+</form>
+<div id="home" hidden>
+<fieldset><legend>Nodes</legend>
+<div class="head"><button id="addnode" type="button">Add node</button></div>
+<div id="tiles" class="tiles"></div>
+<p id="nonodes" class="small" hidden>No nodes yet.</p>
+</fieldset>
+<fieldset><legend>Card files</legend>
 <p id="where" class="small"></p>
 <table id="list"></table>
+</fieldset>
+</div>
+<div id="warnings" hidden>
+<fieldset><legend>Warnings</legend>
+<p class="small">What needs attention now, the first the most urgent; a node's row opens the node, Imp Nexus's own
+opens Settings.</p>
+<table id="warnlist"></table>
+<p id="nowarn" class="small" hidden>Nothing needs attention.</p>
+</fieldset>
+</div>
+<div id="chart" hidden>
+<fieldset><legend id="chartname"></legend>
+<div class="head"><button id="chartback" type="button">◀ Node</button></div>
+<div id="chartqs" class="buttons"></div>
+<div class="buttons"><button type="button" class="range" data-range="1h">1 h</button>
+<button type="button" class="range" data-range="24h">24 h</button>
+<button type="button" class="range" data-range="7d">7 d</button></div>
+<p class="small">An overview from the card: 1 h of 1 min points, 24 h of 15 min, 7 d of 1 h; the average, min and
+max lighter, the thresholds orange, a gap where there is no data. Exact values: the data files.</p>
+<p id="chartstate"></p>
+<svg id="chartsvg" viewBox="0 0 600 240" role="img"></svg>
+<p id="chartinfo" class="pre"></p>
+</fieldset>
+</div>
+<div id="history" hidden>
+<fieldset><legend id="histname"></legend>
+<div class="head"><button id="histback" type="button">◀ Node</button></div>
+<div class="buttons"><button type="button" class="kind" data-kind="all">All</button>
+<button type="button" class="kind" data-kind="warnings">Warnings</button>
+<button type="button" class="kind" data-kind="errors">Errors</button></div>
+<p class="small">From the card (EVENTS.CSV), newest first. Warnings: warnings and no data; Errors: sensor errors.</p>
+<p id="histstate"></p>
+<table id="histlist"></table>
+<div class="buttons"><button id="histolder" type="button">◀ Older</button>
+<button id="histnewest" type="button">Newest ▶</button></div>
+</fieldset>
+</div>
+<div id="join" hidden>
+<fieldset><legend>Add node</legend>
+<p class="small">A node without a key asks to join by itself (its LED blinks); a joined one after BOOT held for 5 s on
+it. Its node_uuid is in the node's log at its start: it tells which node it is (the type is only a label).</p>
+<p id="joinstate"></p>
+<table id="joinlist"></table>
+<div class="buttons"><button id="joinagain" type="button" hidden>Look again</button>
+<button id="joinclose" type="button">Close</button></div>
+</fieldset>
+</div>
+<div id="node" hidden>
+<fieldset><legend id="nodename"></legend>
+<div class="head"><button id="chartbtn" type="button">Chart</button><button id="histbtn" type="button">History</button>
+<button id="earlier" type="button">◀ Earlier</button><button id="later" type="button">Later ▶</button>
+<button id="rename" type="button">Rename</button><button id="forget" type="button">Forget</button></div>
+<div id="renamebox" hidden>
+<div class="f"><label for="newname">Name</label><input id="newname" maxlength="20" autocomplete="off"></div>
+<div class="small">Up to 20 letters, digits, spaces and _ . - (not first).</div>
+<div class="buttons"><button id="renamesave" type="button">Save</button>
+<button id="renamecancel" type="button">Cancel</button></div>
+</div>
+<div id="forgetbox" class="now" hidden><span id="forgetstate"></span>
+<button id="forgethere" type="button" hidden>Forget only on Imp Nexus</button></div>
+<table id="readings"></table>
+<p id="nodestate" class="pre"></p>
+<table id="nodeinfo"></table>
+</fieldset>
+<fieldset><legend>Node settings</legend>
+<div class="head"><button id="nsedit" type="button">Edit</button><button id="ping" type="button">Ping</button></div>
+<div class="f"><span>Report interval</span><span id="intervalnow"></span></div>
+<div id="nsform" hidden>
+<div class="f"><label for="interval">New interval</label>
+<div class="pw"><input id="interval" type="number" min="2" max="3600" step="1" inputmode="numeric"><span>s</span></div></div>
+<div class="small">2 to 3600 s. A command reaches the node after its next message (it listens only then).</div>
+<div class="buttons"><button id="intervalset" type="button">Set</button><button id="nscancel" type="button">Cancel</button></div>
+</div>
+<p id="command" class="small"></p>
+</fieldset>
+<fieldset><legend>Warnings</legend>
+<div class="head"><button id="wedit" type="button">Edit</button></div>
+<table id="warnnow"></table>
+<div id="warnform" hidden>
+<div class="f"><label for="nodata">No data after</label>
+<div class="pw"><input id="nodata" type="number" min="1" max="10" step="1" inputmode="numeric"><span>messages</span></div></div>
+<label class="check"><input id="offline" type="checkbox"><span>Offline: switched off on purpose, no warnings at all (sending
+again makes it online by itself)</span></label>
+<table id="rules"></table>
+<div class="small">Only min: a warning below it; only max: above it; both: outside the range; empty: off. +/-: the
+hysteresis, the warning ends this far back from the threshold; delay: the value has to stay beyond it this long.</div>
+<div class="buttons"><button id="warnsave" type="button">Save warnings</button><button id="wcancel" type="button">Cancel</button></div>
+</div>
+</fieldset>
 </div>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
+
+let screen = true; /* from the settings: without a screen the page is the only way in */
+let setup = false; /* the setup mode: the open network stays until Finish, changes do not move the page */
+let saved = null; /* the settings as Imp Nexus has them (GET /local/v1/settings) */
+let setupEnd = 0; /* when the setup mode ends (ms, the browser's clock) */
+let editing = false; /* Settings: the form (after Edit) instead of what is set; the setup mode has the form only */
+let inside = false; /* logged in (or no PIN), not in the setup mode: the warnings are read */
 
 async function api(path, options) {
 	const r = await fetch(path, options);
@@ -66,16 +339,338 @@ function link(text, onclick, href) {
 	return a;
 }
 
+function message(text, ok) {
+	$("msg").textContent = text;
+	$("msg").className = ok ? "ok" : "";
+}
+
+/* A change of a setting: a form, with the header the nexus asks for (lib/web/api.c). */
+function post(path, body) {
+	return api(path, {
+		method: "POST",
+		headers: {"Content-Type": "application/x-www-form-urlencoded", "X-Implab": "1"},
+		body: body || "",
+	});
+}
+
+/* A password field back to empty and hidden. */
+function wipe(id) {
+	$(id).value = "";
+	$(id).type = "password";
+	$(id).nextElementSibling.textContent = "Show";
+}
+
+/* Show or hide what was typed in the field next to the button. */
+for (const b of document.querySelectorAll("button.show")) {
+	b.onclick = () => {
+		const input = b.previousElementSibling;
+		input.type = input.type === "password" ? "text" : "password";
+		b.textContent = input.type === "password" ? "Show" : "Hide";
+	};
+}
+
+/* One of the two views: Home or Settings (the setup mode has Settings only); Settings: what is set, or the form. */
+function show(view) {
+	const form = setup || editing;
+	$("sum").hidden = view !== "settings" || form;
+	$("settings").hidden = view !== "settings" || !form;
+	$("home").hidden = view !== "home";
+	$("node").hidden = view !== "node";
+	$("join").hidden = view !== "join";
+	$("warnings").hidden = view !== "warnings";
+	$("history").hidden = view !== "history";
+	$("chart").hidden = view !== "chart";
+	$("nav").hidden = setup || view === "";
+	$("nav").textContent = view === "home" ? "Settings" : "Home";
+}
+
+$("nav").onclick = () => {
+	message("");
+	if (!$("join").hidden) {
+		post("/local/v1/join/close"); /* as on the screen: leaving Add node ends the join window */
+	}
+	editing = false;
+	if (!$("home").hidden) {
+		show("settings");
+		settings();
+	} else {
+		show("home");
+		home();
+	}
+};
+
+/*
+ * What the save does with each of the three: "keep" what is saved (shown as it is, with buttons), "change" it (the
+ * fields shown), or "forget" the network / "remove" the PIN. With nothing saved yet the fields are shown at once.
+ */
+let net = "keep";
+let appass = "keep";
+let pinset = "keep";
+let timeset = "keep"; /* the clock as it is, "device": this device's time, "typed": a time typed */
+
+/* The parts of the form for the mode chosen (not saved yet) and for what each of the three does. */
+function fields() {
+	const mode = $("mode").value;
+	$("client").hidden = mode !== "client";
+	$("own").hidden = mode !== "ap";
+	$("netnow").hidden = net !== "keep";
+	$("netgone").hidden = net !== "forget";
+	$("netedit").hidden = net !== "change";
+	$("apnow").hidden = appass !== "keep";
+	$("apedit").hidden = appass !== "change";
+	$("nopin").hidden = saved.pin;
+	$("nopinbox").hidden = !setup; /* the decision before Finish; at work no PIN is simply what is set */
+	$("pinstate").textContent = saved.pin ? "PIN is set." : "No PIN.";
+	$("pinchg").textContent = saved.pin ? "Change PIN" : "Set PIN";
+	$("pinrmb").hidden = !saved.pin;
+	$("pinnow").hidden = pinset !== "keep";
+	$("pinedit").hidden = pinset !== "change";
+	$("pinrm").hidden = pinset !== "remove";
+	$("timenow").hidden = timeset !== "keep";
+	$("timedev").hidden = timeset !== "device";
+	$("timetype").hidden = timeset !== "typed";
+	/* Cancel goes back to what is saved; with nothing saved there is nothing to go back to. */
+	const has = {net: saved.network !== null, ap: saved.ap_password, pin: saved.pin || !setup, time: true};
+	for (const b of document.querySelectorAll("button.cancel")) {
+		b.hidden = !has[b.dataset.area];
+	}
+}
+$("mode").onchange = fields;
+
+/* Back to what is saved: the fields typed in go. */
+function keep(area) {
+	if (area === "net") {
+		net = saved.network === null ? "change" : "keep";
+		$("ssid").value = "";
+		wipe("netpw");
+	} else if (area === "ap") {
+		appass = saved.ap_password ? "keep" : "change";
+		wipe("appw");
+	} else if (area === "time") {
+		timeset = "keep";
+		$("when").value = "";
+	} else {
+		pinset = saved.pin || !setup ? "keep" : "change"; /* in the setup mode: the fields for a first PIN at once */
+		wipe("pin1");
+		wipe("pin2");
+		$("rmpin").checked = false;
+	}
+}
+
+for (const b of document.querySelectorAll("button.cancel")) {
+	b.onclick = () => { keep(b.dataset.area); fields(); };
+}
+$("netchg").onclick = () => { net = "change"; fields(); $("ssid").focus(); };
+$("netfgt").onclick = () => { net = "forget"; fields(); };
+$("apchg").onclick = () => { appass = "change"; fields(); $("appw").focus(); };
+$("pinchg").onclick = () => { pinset = "change"; fields(); $("pin1").focus(); };
+$("pinrmb").onclick = () => { pinset = "remove"; fields(); };
+$("usedev").onclick = () => { timeset = "device"; fields(); };
+$("typetime").onclick = () => { timeset = "typed"; fields(); $("when").focus(); };
+
+/* "+01:00" for 60 minutes from UTC. */
+function offsetText(m) {
+	const a = Math.abs(m);
+	return (m < 0 ? "-" : "+") + String(Math.floor(a / 60)).padStart(2, "0") + ":" + String(a % 60).padStart(2, "0");
+}
+
+/* The time zones of the screen: -12:00 to +14:00, minutes :00, :30 or :45. */
+for (let m = -720; m <= 840; m += 15) {
+	if (Math.abs(m) % 60 !== 15) {
+		const o = document.createElement("option");
+		o.value = String(m);
+		o.textContent = "UTC" + offsetText(m);
+		$("zone").append(o);
+	}
+}
+
+/* The clock of Imp Nexus as read with the settings, running on with the browser's: [ms UTC, offset min, when]. */
+let clock = null;
+
+function clockText() {
+	if (!clock) {
+		return "not set";
+	}
+	const d = new Date(clock[0] + (Date.now() - clock[2]) + clock[1] * 60000);
+	return d.toISOString().slice(0, 19).replace("T", " ") + " UTC" + offsetText(clock[1]);
+}
+
+function tick() {
+	if (saved) {
+		$("clock").textContent = clockText();
+		$("sumtime").textContent = clock ? clockText() + (saved.dst === "none" ? "" : ", summer time " +
+			saved.dst.toUpperCase()) : "⚠ Not set";
+	}
+}
+setInterval(tick, 1000);
+
+/* The form as Imp Nexus has it; @p again: the mode and the choices stay (after a save that was refused). */
+async function settings(again) {
+	const r = await api("/local/v1/settings");
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	if (r.status !== 200 || !r.json) {
+		return;
+	}
+	saved = r.json;
+	if (!again) {
+		$("mode").value = saved.wifi;
+		keep("net");
+		keep("ap");
+		keep("pin");
+		keep("time");
+		$("zone").value = String(saved.utc_offset_min);
+		$("dst").value = saved.dst;
+		$("name").value = saved.name;
+	}
+	/* "2026-12-08T16:05:12+01:00": the moment and its offset. */
+	const t = saved.time;
+	clock = t ? [Date.parse(t), (t[19] === "-" ? -1 : 1) * (Number(t.slice(20, 22)) * 60 + Number(t.slice(23, 25))),
+		Date.now()] : null;
+	tick();
+	$("mode").options[2].disabled = !saved.ap;
+	$("netname").textContent = saved.network === null ? "none" : saved.network;
+	$("apname").textContent = saved.ap_name;
+	screen = saved.screen;
+	summary();
+	fields();
+	if (!setup) {
+		info();
+		logs();
+	}
+}
+
+/* What is set, as text (names from the settings only through textContent). */
+function summary() {
+	$("sumwifi").textContent = saved.wifi === "off" ? "Off" :
+		saved.wifi === "client" ? "Joins a network: " + (saved.network === null ? "none saved" : saved.network) :
+		"Own network: " + saved.ap_name + (saved.ap_password ? ", password set" : ", no password yet");
+	$("sumpin").textContent = saved.pin ? "Set" : "None";
+	$("sumname").textContent = saved.name;
+	$("sumnopin").hidden = saved.pin;
+	$("back").hidden = setup;
+	$("finish").hidden = !setup;
+	$("then").hidden = !setup;
+}
+
+$("edit").onclick = async () => {
+	message("");
+	editing = true;
+	await settings();
+	show("settings");
+};
+
+$("back").onclick = async () => {
+	message("");
+	editing = false;
+	await settings();
+	show("settings");
+};
+
+/* "3d 04:12:09", as the screen. */
+function duration(s) {
+	const d = Math.floor(s / 86400);
+	const t = new Date((s % 86400) * 1000).toISOString().slice(11, 19);
+	return d > 0 ? d + "d " + t : t;
+}
+
+const cards = {
+	none: "not supported",
+	absent: "no card",
+	no_fat: "cannot be read: take it out and insert it again; if this stays, format it as FAT32 on a computer",
+	error: "cannot be written: take it out and insert it again; if this stays, replace the card",
+	newer: "from a newer firmware: not written",
+};
+
+/* Info, as on the screen, without the board's id (from its MAC: an open page shows it to anyone). */
+async function info() {
+	const r = await api("/local/v1/info");
+	if (r.status !== 200 || !r.json) {
+		return;
+	}
+	const i = r.json;
+	const rows = [["Name", saved.name], ["Firmware", i.firmware], ["Uptime", duration(i.uptime_s)]];
+	if (i.card === "ok") {
+		rows.push(["SD card", "OK, " + i.card_mb + " MB, " + size(i.free_kb * 1024) + " free"]);
+		rows.push(["Data", (i.level === "ok" ? "" : "⚠ ") + size(i.data_bytes) + " of " + size(i.limit_bytes)]);
+		rows.push(["Next seq", String(i.next_seq)]);
+	} else {
+		rows.push(["SD card", cards[i.card] || i.card]);
+	}
+	rows.push(["Queued", i.queued + ", lost " + i.lost]);
+	if (i.settings_newer) {
+		rows.push(["Settings", "⚠ from a newer firmware: the unknown ones are skipped"]);
+	}
+	const t = $("info");
+	t.textContent = "";
+	for (const [k, v] of rows) {
+		const row = t.insertRow();
+		row.insertCell().textContent = k;
+		row.insertCell().textContent = v;
+	}
+}
+
+/* Logs: Events and Log the latest in memory (all of it: the files on the card), Security from the flash in pages. */
+let logView = "events";
+let secBefore = 0; /* 0: the newest page of the security log */
+let secLast = 0;   /* the oldest entry shown */
+
+for (const b of document.querySelectorAll("button.tab")) {
+	b.onclick = () => { logView = b.dataset.log; secBefore = 0; logs(); };
+}
+$("secolder").onclick = () => { secBefore = secLast; logs(); };
+$("secnewest").onclick = () => { secBefore = 0; logs(); };
+
+async function logs() {
+	for (const b of document.querySelectorAll("button.tab")) {
+		b.className = b.dataset.log === logView ? "tab on" : "tab";
+	}
+	$("secnav").hidden = logView !== "security";
+	const where = $("logwhere");
+	if (logView !== "security") {
+		const r = await fetch("/local/v1/recent/" + logView);
+		if (r.status === 401 || r.status === 409) {
+			return start();
+		}
+		const file = logView === "events" ? "EVENTS.CSV" : "LOG/LOG0.LOG";
+		where.textContent = "The latest in memory, newest first. All of it on the card: ";
+		where.append(link(file, null, "/local/v1/file?path=" + encodeURIComponent(file)));
+		$("logtext").textContent = r.status === 200 ? await r.text() : "";
+		return;
+	}
+	const r = await api("/local/v1/seclog" + (secBefore ? "?before=" + secBefore : ""));
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	if (r.status !== 200 || !r.json) {
+		where.textContent = "No security log in this firmware.";
+		$("logtext").textContent = "";
+		$("secnav").hidden = true;
+		return;
+	}
+	const j = r.json;
+	where.textContent = (j.next <= 1 ? "Nothing yet" : "Kept #" + j.first + "-#" + (j.next - 1)) +
+		(j.newer ? ". ⚠ Security log of a newer firmware: kept, not written" : "");
+	$("logtext").textContent = j.entries.map(e => "#" + e.seq + "  " + e.time.slice(5, 19).replace("T", " ") +
+		(e.uncertain ? " U" : "") + "  " + e.event + " " + e.code + " " + e.detail).join("\n");
+	secLast = j.entries.length > 0 ? j.entries[j.entries.length - 1].seq : 0;
+	$("secolder").disabled = secLast <= j.first;
+	$("secnewest").disabled = secBefore === 0;
+}
+
+$("logrefresh").onclick = () => { info(); logs(); };
+
 async function list(dir) {
 	const r = await api("/local/v1/files" + (dir ? "?dir=" + encodeURIComponent(dir) : ""));
 	if (r.status === 401 || r.status === 409) {
 		return start();
 	}
 	if (r.status !== 200 || !Array.isArray(r.json)) {
-		$("msg").textContent = r.status === 503 ? "No card in Imp Nexus." : "Could not read the list (" + r.status + ").";
+		message(r.status === 503 ? "No card in Imp Nexus." : "Could not read the list (" + r.status + ").");
 		return;
 	}
-	$("msg").textContent = "";
+	message("");
 	$("where").textContent = dir ? "Folder " + dir : "Card: events, nodes, logs, and the data by year";
 	const t = $("list");
 	t.textContent = "";
@@ -99,18 +694,810 @@ async function list(dir) {
 	}
 }
 
+/* Home: the nodes' tiles and the card's files. */
+function home() {
+	nodes();
+	list("");
+}
+
+/* "25 s", "5 min", "2 h": how long a node is quiet, as the screen. */
+function quiet(s) {
+	return s < 60 ? s + " s" : s < 3600 ? Math.floor(s / 60) + " min" : Math.floor(s / 3600) + " h";
+}
+
+/* A moment of Imp Nexus ({time, ago_s}): its local time, or how long ago while its clock is not set. */
+function at(m) {
+	return m.time ? m.time.slice(11, 19) : m.ago_s + " s ago";
+}
+
+/* "LMT 16:05:12" today (the day of Imp Nexus), "LMT 11-22 16:05" on another day; "" while its clock is not set. */
+function lmt(m) {
+	if (!m.time) {
+		return "";
+	}
+	const t = m.time;
+	const off = (t[19] === "-" ? -1 : 1) * (Number(t.slice(20, 22)) * 60 + Number(t.slice(23, 25)));
+	const today = new Date(Date.parse(t) + m.ago_s * 1000 + off * 60000).toISOString().slice(0, 10);
+	return "LMT " + (today === t.slice(0, 10) ? t.slice(11, 19) : t.slice(5, 10) + " " + t.slice(11, 16));
+}
+
+function unit(q) {
+	return q.unit ? " " + q.unit : "";
+}
+
+function line(parent, text, cls) {
+	const d = document.createElement("div");
+	d.textContent = text;
+	if (cls) {
+		d.className = cls;
+	}
+	parent.append(d);
+}
+
+/* A node's tile, as on the screen (ui/screens/home.c). */
+function tile(n) {
+	const t = document.createElement("div");
+	const q = n.quantities;
+	const orange = n.warnings.length > 0 && !n.error;
+	t.className = "tile" + (n.error ? " err" : orange ? " orange" : !n.active || n.offline ? " grey" : "");
+	const age = n.offline ? "offline" : !n.last ? "⚠ no data" :
+		n.active ? n.last.ago_s + (n.interval_s ? "/" + n.interval_s : "") + " s" : "⚠ " + quiet(n.last.ago_s);
+	line(t, n.name + "  " + age);
+	if (n.error) {
+		line(t, n.error.code, "v");
+		line(t, n.error.text);
+	} else {
+		line(t, q.length < 1 ? "" : q[0].value === null ? "--" + unit(q[0]) : q[0].value + unit(q[0]), "v");
+		line(t, q.length < 2 ? "" : q[1].value === null ? q[1].quantity + " --" :
+			q[1].unit ? q[1].value + unit(q[1]) : q[1].quantity + " " + q[1].value);
+	}
+	line(t, n.last ? lmt(n.last) : "");
+	const w = n.warnings;
+	line(t, w.length > 0 ? "⚠ " + w.slice(0, 2).map(x => x.short + (x.kind === "above" ? " >" : " <")).join(", ") +
+		(w.length > 2 ? " +" + (w.length - 2) : "") : n.contact_s !== null ? "up " + duration(n.contact_s) : "");
+	t.onclick = () => { shownNode = 0; node(n.id); }; /* opened anew: no rename or forget left open */
+	return t;
+}
+
+async function nodes() {
+	const r = await api("/local/v1/nodes");
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	if (r.status !== 200 || !Array.isArray(r.json)) {
+		return;
+	}
+	$("tiles").textContent = "";
+	for (const n of r.json) {
+		$("tiles").append(tile(n));
+	}
+	$("nonodes").hidden = r.json.length > 0;
+}
+
+/* The node shown (its id), read again with the others. */
+let shownNode = 0;
+
+/* "Temperature > max 25.00 °C". */
+function threshold(q, kind, limit) {
+	return q.name + (kind === "above" ? " > max " : " < min ") + limit + unit(q);
+}
+
+/* A node: its screen (ui/screens/node.c) and its Node info (ui/screens/node_info.c), read only. */
+async function node(id) {
+	const r = await api("/local/v1/node?id=" + id);
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	if (r.status === 404) {
+		if (forgetting === id) {
+			message("Node forgotten. Its data on the card stays; joining again it is a new node.", true);
+		}
+		forgetting = 0;
+		shownNode = 0; /* forgotten meanwhile */
+		show("home");
+		return home();
+	}
+	if (r.status !== 200 || !r.json) {
+		return;
+	}
+	const n = r.json;
+	if (shownNode !== id) {
+		$("renamebox").hidden = true; /* another node: what is saved, no form open */
+		$("nsform").hidden = true;
+		$("warnform").hidden = true;
+		forgetting = 0;
+	}
+	lastNode = n;
+	$("chartbtn").hidden = !n.quantities.some(q => q.chart);
+	settingsNow(n);
+	shownNode = id;
+	shownActive = n.active;
+	show("node");
+	$("nodename").textContent = n.name + "  (" + n.place + " of " + n.of + ")";
+	$("earlier").disabled = n.place <= 1;
+	$("later").disabled = n.place >= n.of;
+	$("newname").dataset.name = n.name;
+	/* Forgetting: sent to the node and waiting for its answer, or no answer (all tries used). */
+	const noAnswer = forgetting === id && !n.command_waiting && n.command_result &&
+		n.command_result.command === "forget" && n.command_result.result.code !== "S0000";
+	$("forgetbox").hidden = forgetting !== id;
+	$("forgetstate").textContent = n.command_waiting === "forget" ? "Waiting for the node to confirm..." :
+		noAnswer ? "⚠ No answer from the node." : "";
+	$("forgethere").hidden = !noAnswer;
+	/* Node settings: the command waiting, or how the last one ended (as on the screen). */
+	const cr = n.command_result;
+	$("command").textContent = n.command_waiting ? n.command_waiting + ": waiting for the node" : cr ?
+		(cr.result.code === "S0000" ? "✓ " + cr.command + " done" : "⚠ " + cr.command + " " + cr.result.code + " " +
+		cr.result.text) : "";
+	const rows = (table, list) => {
+		table.textContent = "";
+		for (const [k, v] of list) {
+			const row = table.insertRow();
+			row.insertCell().textContent = k;
+			const c = row.insertCell();
+			c.className = "pre";
+			c.textContent = v;
+		}
+	};
+	rows($("readings"), n.quantities.map(q => [q.name, q.value === null ? "--" : q.value + unit(q)]));
+
+	const state = [];
+	if (n.error) {
+		state.push("⚠ Error " + n.error.code + " " + n.error.text + " since " + at(n.error.since));
+	}
+	for (const q of n.quantities) {
+		if (q.warning) {
+			state.push("⚠ " + threshold(q, q.warning.kind, q.warning.kind === "above" ? q.above : q.below) +
+				(q.value === null ? "" : ", now " + q.value + unit(q)) + ", since " + at(q.warning.since));
+		}
+	}
+	const pw = n.past_warning;
+	if (pw && n.quantities[pw.quantity]) {
+		state.push("Last warning: " + threshold(n.quantities[pw.quantity], pw.kind, pw.limit) + "  " + at(pw.since) +
+			" - " + at(pw.end));
+	}
+	if (n.past_error) {
+		state.push("Last error: " + n.past_error.code + " " + n.past_error.text + "  " + at(n.past_error.since) + " - " +
+			at(n.past_error.end));
+	}
+	state.push(n.last ? "Last data " + at(n.last) + " (" + n.last.ago_s + " s ago), RSSI " + n.rssi + " dBm" +
+		(n.contact_s !== null ? "\nConnected for " + duration(n.contact_s) : "") : "No data since start");
+	$("nodestate").textContent = state.join("\n");
+
+	const i = n.info;
+	const sensors = [];
+	for (const q of n.quantities) {
+		const last = sensors[sensors.length - 1];
+		const item = q.quantity + " (" + q.decimals + ")";
+		if (last && last.sensor === q.sensor) {
+			last.items.push(item);
+		} else {
+			sensors.push({sensor: q.sensor, model: q.model, items: [item]});
+		}
+	}
+	let link = "BLE" + (n.rssi !== null ? ", RSSI " + n.rssi + " dBm" : "") + "\n" +
+		(n.last ? n.received + " since start, last counter " + n.counter : "none since start");
+	if (n.report) {
+		link += "\nreport: up " + n.report.up + ", down " + n.report.down + " dBm, " + n.report.unacked + " of " +
+			n.report.sent + " unacked";
+	}
+	const s = n.status;
+	let status = n.command_waiting ? n.command_waiting + " sent, waiting for the next contact" : !s ?
+		"not asked since start" : "firmware " + s.firmware + ", up " + duration(s.uptime_s) + "\ninterval " +
+		s.interval_s + " s, " + s.power + ", Imp Nexus " + s.rssi + " dBm\nanswered " + at(s.at);
+	const c = n.command_result;
+	if (!n.command_waiting && s && c) {
+		status += "\n" + (c.result.code === "S0000" ? "✓ " + c.command + " done" :
+			"⚠ " + c.command + " " + c.result.code + " " + c.result.text);
+	}
+	const warnings = ["no data after " + n.no_data_n + " message" + (n.no_data_n === 1 ? "" : "s")];
+	for (const q of n.quantities) {
+		if (q.above !== null || q.below !== null) {
+			warnings.push(q.name + " " + (q.above !== null && q.below !== null ? q.below + " - " + q.above :
+				q.below !== null ? "min " + q.below : "max " + q.above) + unit(q) + " (+/- " + q.hysteresis +
+				", delay " + q.delay_s + " s)");
+		}
+	}
+	if (n.offline) {
+		warnings.push("offline");
+	}
+	rows($("nodeinfo"), [
+		["Type", i ? i.type + (i.description ? "\n" + i.description : "") :
+			"not known yet (the node tells it after its next start)"],
+		...(i ? [["Firmware", i.firmware + (i.build ? " (" + i.build + ")" : "") + ", " + (i.board || "?") + ", " +
+			(i.link || "?") + ", " + i.power]] : []),
+		["node_id", String(n.id)],
+		["node_uuid", n.uuid],
+		["Sensors", sensors.map(x => (x.model ? x.model + " (" + x.sensor + ")" : x.sensor) + ": " +
+			x.items.join(", ")).join("\n")],
+		["Warnings", warnings.join("\n")],
+		["Link, messages", link],
+		["Status", status],
+		["Interval", n.interval_s !== null ? n.interval_s + " s (silent after " + n.silent_s + " s)" : "not known yet"],
+	]);
+}
+
+/* Add node, as on the screen (ui/screens/node_join.c): the 2 min window, the nodes asking, a click accepts one. */
+function joined(r) {
+	if (r.status === 401 || r.status === 409 && r.json && r.json.error === "busy") {
+		return start();
+	}
+	if (r.status === 404) {
+		message("The node does not ask any more: look again.");
+	} else if (r.status === 409) {
+		message("The join window is not open: look again.");
+	}
+	if (r.status !== 200 || !r.json) {
+		return;
+	}
+	const j = r.json;
+	$("joinstate").textContent = j.state === "open" ? (j.requests.length > 0 ? "Click the node to add" :
+		"Looking for nodes...") + " (" + j.left_s + " s left)" : j.state === "joining" ? "Joining..." :
+		j.state === "done" ? "✓ Joined as node " + j.node_id : j.state === "failed" ?
+		"⚠ " + j.error.code + " " + j.error.text : "Closed (2 minutes passed)";
+	$("joinstate").className = j.state === "failed" ? "err" : "";
+	$("joinagain").hidden = j.state === "open" || j.state === "joining";
+	const t = $("joinlist");
+	t.textContent = "";
+	for (const q of j.requests) {
+		const row = t.insertRow();
+		const b = document.createElement("button");
+		b.type = "button";
+		b.textContent = q.type;
+		b.onclick = async () => joined(await post("/local/v1/join/accept", "uuid=" + encodeURIComponent(q.uuid)));
+		row.insertCell().append(b);
+		row.insertCell().textContent = q.uuid + (q.known ? "  (known)" : "");
+		const c = row.insertCell();
+		c.className = "n";
+		c.textContent = q.rssi + " dBm";
+	}
+}
+
+async function join() {
+	joined(await api("/local/v1/join"));
+}
+
+$("addnode").onclick = async () => {
+	message("");
+	show("join");
+	joined(await post("/local/v1/join/open"));
+};
+$("joinagain").onclick = async () => { message(""); joined(await post("/local/v1/join/open")); };
+$("joinclose").onclick = async () => {
+	await post("/local/v1/join/close");
+	show("home");
+	home();
+};
+
+/* Rename and Forget, as on the node's screen (with the login: as the PIN there). */
+let forgetting = 0; /* the node told to forget, until it is removed */
+let shownActive = false;
+
+$("rename").onclick = () => {
+	$("newname").value = $("newname").dataset.name;
+	$("renamebox").hidden = false;
+	$("newname").focus();
+};
+$("renamecancel").onclick = () => { $("renamebox").hidden = true; };
+$("renamesave").onclick = async () => {
+	const name = $("newname").value;
+	if (!/^[A-Za-z0-9 _.-]{1,20}$/.test(name) || name[0] === "-") {
+		return message("The name: up to 20 letters, digits, spaces and _ . - (not first).");
+	}
+	const r = await post("/local/v1/node/name", "id=" + shownNode + "&name=" + encodeURIComponent(name));
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	message(r.status === 200 ? "Saved." : r.status === 400 ? "Not valid, nothing saved: the name." :
+		"Not saved (" + r.status + ").", r.status === 200);
+	if (r.status === 200) {
+		$("renamebox").hidden = true;
+	}
+	node(shownNode);
+};
+
+/* The warnings as Imp Nexus has them, in the form (only when the node is opened or saved: not over what is typed). */
+let ruleQuantities = [];
+let lastNode = null; /* the node as last read: the forms start from what is saved */
+
+/* What is saved (Node settings, Warnings), read only: Edit opens the form, as Settings does. */
+function settingsNow(n) {
+	$("intervalnow").textContent = n.command_waiting === "set_interval" ? "waiting for the node" :
+		n.interval_s !== null ? n.interval_s + " s" : "not known yet";
+	$("nsedit").hidden = !$("nsform").hidden;
+	$("wedit").hidden = !$("warnform").hidden;
+	const rows = [["No data after", n.no_data_n + " message" + (n.no_data_n === 1 ? "" : "s")],
+		["Offline", n.offline ? "yes: switched off on purpose, no warnings" : "no"]];
+	for (const q of n.quantities) {
+		const range = q.above !== null && q.below !== null ? q.below + " - " + q.above :
+			q.below !== null ? "min " + q.below : q.above !== null ? "max " + q.above : null;
+		rows.push([q.name, range === null ? "off" : range + unit(q) + " (+/- " + q.hysteresis + ", delay " + q.delay_s +
+			" s)"]);
+	}
+	const t = $("warnnow");
+	t.textContent = "";
+	for (const [k, v] of rows) {
+		const row = t.insertRow();
+		row.insertCell().textContent = k;
+		row.insertCell().textContent = v;
+	}
+}
+
+$("nsedit").onclick = () => {
+	$("interval").value = lastNode.interval_s !== null ? lastNode.interval_s : lastNode.silent_s; /* as the screen */
+	$("nsform").hidden = false;
+	$("nsedit").hidden = true;
+	$("interval").focus();
+};
+$("nscancel").onclick = () => { $("nsform").hidden = true; $("nsedit").hidden = false; };
+$("wedit").onclick = () => {
+	warningsForm(lastNode);
+	$("warnform").hidden = false;
+	$("wedit").hidden = true;
+};
+$("wcancel").onclick = () => { $("warnform").hidden = true; $("wedit").hidden = false; };
+
+function warningsForm(n) {
+	ruleQuantities = n.quantities;
+	$("nodata").value = n.no_data_n;
+	$("offline").checked = n.offline;
+	const t = $("rules");
+	t.textContent = "";
+	const head = t.insertRow();
+	for (const h of ["", "min", "max", "+/-", "delay s"]) {
+		head.insertCell().textContent = h;
+	}
+	n.quantities.forEach((q, i) => {
+		const row = t.insertRow();
+		row.insertCell().textContent = q.name + (q.unit ? " (" + q.unit + ")" : "");
+		for (const [f, v] of [["below", q.below], ["above", q.above], ["hysteresis", q.hysteresis],
+			["delay_s", String(q.delay_s)]]) {
+			const input = document.createElement("input");
+			input.id = "q" + i + "_" + f;
+			input.inputMode = "decimal";
+			input.autocomplete = "off";
+			input.value = v === null ? "" : v;
+			row.insertCell().append(input);
+		}
+	});
+}
+
+const ruleNames = {below: "min", above: "max", hysteresis: "+/-", delay_s: "the delay (0 to 3600 s)"};
+
+$("warnsave").onclick = async () => {
+	let body = "id=" + shownNode + "&no_data_n=" + encodeURIComponent($("nodata").value) +
+		($("offline").checked ? "&offline=yes" : "");
+	ruleQuantities.forEach((q, i) => {
+		for (const f of ["above", "below", "hysteresis", "delay_s"]) {
+			body += "&q" + i + "_" + f + "=" + encodeURIComponent($("q" + i + "_" + f).value.trim());
+		}
+	});
+	const r = await post("/local/v1/node/warnings", body);
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	if (r.status === 400 && r.json) {
+		const m = /^q(\d+)_(\w+)$/.exec(r.json.field || "");
+		const q = m ? ruleQuantities[Number(m[1])] : null;
+		return message("Not valid, nothing saved: " + (r.json.field === "no_data_n" ? "no data after 1 to 10 messages" :
+			q ? q.name + ", " + ruleNames[m[2]] + (m[2] === "delay_s" ? "" : ": a number with at most " + q.decimals +
+			" decimals" + (m[2] === "below" ? ", under max" : "") + (m[2] === "hysteresis" ? ", not negative" : "")) :
+			"a field") + ".");
+	}
+	message(r.status === 200 ? "Saved." : "Not saved (" + r.status + ").", r.status === 200);
+	if (r.status === 200) {
+		$("warnform").hidden = true; /* back to what is saved */
+	}
+	node(shownNode);
+};
+
+/* One place earlier or later in the order of Home and of the screen (Settings, Nodes). */
+async function move(dir) {
+	const r = await post("/local/v1/node/move", "id=" + shownNode + "&dir=" + dir);
+	if (r.status === 401 || r.status === 409 && r.json && r.json.error === "busy") {
+		return start();
+	}
+	message(r.status === 200 ? "" : r.status === 409 ? "Already the " + (dir < 0 ? "first." : "last.") :
+		"Not saved (" + r.status + ").");
+	node(shownNode);
+}
+/*
+ * The node's history from the card (GET /local/v1/node/history), as its History screen: 4 periods a page, newest
+ * first; Older goes on from the last page, Newest starts again. Read when asked, not every 2 s (the card is slow).
+ */
+let historyKind = "all";
+
+async function history(older) {
+	for (const b of document.querySelectorAll("button.kind")) {
+		b.className = b.dataset.kind === historyKind ? "kind on" : "kind";
+	}
+	$("histstate").textContent = "Reading the card...";
+	$("histolder").disabled = true;
+	$("histnewest").disabled = true;
+	const r = await api("/local/v1/node/history?id=" + shownNode + "&kind=" + historyKind + (older ? "&older=yes" : ""));
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	if (r.status === 404) {
+		shownNode = 0; /* forgotten meanwhile */
+		show("home");
+		return home();
+	}
+	const t = $("histlist");
+	t.replaceChildren();
+	if (r.status === 503) {
+		$("histstate").textContent = "No card: the history is on the SD card.";
+		return;
+	}
+	if (r.status !== 200 || !r.json) {
+		$("histstate").textContent = "⚠ The card could not be read (" + r.status + ").";
+		return;
+	}
+	const j = r.json;
+	$("histstate").textContent = j.periods.length ? "" : j.newest ? "Nothing in the history." : "Nothing older.";
+	for (const p of j.periods) {
+		const c = t.insertRow().insertCell();
+		line(c, p.what, p.type === "error" ? "err" : "");
+		line(c, p.when, "small");
+	}
+	$("histolder").disabled = !j.older;
+	$("histnewest").disabled = j.newest;
+}
+
+$("histbtn").onclick = () => {
+	message("");
+	$("histname").textContent = $("newname").dataset.name + ": history";
+	show("history");
+	history(false);
+};
+$("histback").onclick = () => node(shownNode);
+$("histolder").onclick = () => history(true);
+$("histnewest").onclick = () => history(false);
+for (const b of document.querySelectorAll("button.kind")) {
+	b.onclick = () => { historyKind = b.dataset.kind; history(false); };
+}
+
+/*
+ * The node's chart (GET /local/v1/node/chart), as its Chart screen: a quantity, 1 h (read again every minute), 24 h
+ * or 7 d; Imp Nexus reads the card, the page draws the points. The colours are the screen's defaults.
+ */
+const chartColors = {temperature: "#e53935", relative_humidity: "#1e88e5", mcu_temperature: "#8e24aa",
+	pressure: "#43a047"};
+let chartNode = 0; /* the node the choice is kept for */
+let chartQ = -1;
+let chartRange = "1h";
+let chartAt = 0;
+
+function svg(name, attrs) {
+	const e = document.createElementNS("http://www.w3.org/2000/svg", name);
+	for (const k in attrs) {
+		e.setAttribute(k, attrs[k]);
+	}
+	$("chartsvg").append(e);
+	return e;
+}
+
+/* "11-27 12:31" of a local time given as "2026-11-27T11:31:00" (read as UTC, so the browser's zone does not count). */
+function chartTime(ms) {
+	return new Date(ms).toISOString().slice(5, 16).replace("T", " ");
+}
+
+function draw(j) {
+	const W = 600, H = 240, d = j.decimals;
+	const num = v => (v / 10 ** d).toFixed(d);
+	const color = chartColors[j.quantity] || "#00897b";
+	$("chartsvg").replaceChildren();
+	/* The scale, as on the screen: the data and the thresholds that are on, with a tenth of room. */
+	const ends = [];
+	for (const v of j.values) {
+		if (v) {
+			ends.push(v[1], v[2]);
+		}
+	}
+	for (const t of [j.above, j.below]) {
+		if (t !== null) {
+			ends.push(t);
+		}
+	}
+	const start = Date.parse(j.start + "Z");
+	const a = chartTime(start), b = chartTime(start + j.points * j.step_s * 1000);
+	const when = a + " - " + (a.slice(0, 5) === b.slice(0, 5) ? b.slice(6) : b);
+	$("chartinfo").textContent = when + "\n" + (j.min === null ? "No data in this time" :
+		"min " + num(j.min) + j.unit + "  avg " + num(j.avg) + j.unit + "  max " + num(j.max) + j.unit);
+	if (!ends.length) {
+		return;
+	}
+	let lo = Math.min(...ends), hi = Math.max(...ends);
+	const pad = Math.max(Math.floor((hi - lo) / 10), 1);
+	lo -= pad;
+	hi += pad;
+	const x = i => ((i + 0.5) * W / j.points).toFixed(1);
+	const y = v => (H - (v - lo) * H / (hi - lo)).toFixed(1);
+	for (let k = 1; k <= 3; k++) {
+		svg("line", {x1: 0, x2: W, y1: H * k / 4, y2: H * k / 4, stroke: "#eee"});
+	}
+	/* Each run of points without a gap: min to max lighter, the average on top; a point alone as a dot. */
+	for (let i = 0; i < j.points;) {
+		if (!j.values[i]) {
+			i++;
+			continue;
+		}
+		const run = [];
+		for (; i < j.points && j.values[i]; i++) {
+			run.push(i);
+		}
+		const up = run.map(k => x(k) + "," + y(j.values[k][2]));
+		const down = run.slice().reverse().map(k => x(k) + "," + y(j.values[k][1]));
+		if (run.length === 1) {
+			svg("circle", {cx: x(run[0]), cy: y(j.values[run[0]][0]), r: 3, fill: color});
+		} else {
+			svg("polygon", {points: up.concat(down).join(" "), fill: color, "fill-opacity": 0.25});
+			svg("polyline", {points: run.map(k => x(k) + "," + y(j.values[k][0])).join(" "), fill: "none",
+				stroke: color, "stroke-width": 2});
+		}
+	}
+	for (const t of [j.above, j.below]) {
+		if (t !== null) {
+			svg("line", {x1: 0, x2: W, y1: y(t), y2: y(t), stroke: "#fb8c00", "stroke-width": 1.5,
+				"stroke-dasharray": "6 4"});
+		}
+	}
+	svg("text", {x: 4, y: 14, "font-size": 12, fill: "#555"}).textContent = num(hi);
+	svg("text", {x: 4, y: H - 4, "font-size": 12, fill: "#555"}).textContent = num(lo);
+}
+
+async function chart() {
+	chartAt = Date.now();
+	for (const b of document.querySelectorAll("button.range")) {
+		b.className = b.dataset.range === chartRange ? "range on" : "range";
+	}
+	for (const b of $("chartqs").children) {
+		b.className = Number(b.dataset.q) === chartQ ? "on" : "";
+	}
+	const q = lastNode && lastNode.quantities[chartQ];
+	$("chartname").textContent = $("newname").dataset.name + (q ? ": " + q.name : "");
+	$("chartstate").textContent = "Reading the card...";
+	const r = await api("/local/v1/node/chart?id=" + shownNode + "&q=" + chartQ + "&range=" + chartRange);
+	const fail = text => {
+		$("chartstate").textContent = text;
+		$("chartsvg").replaceChildren();
+		$("chartinfo").textContent = "";
+	};
+	if (r.status === 409 && r.json && r.json.error === "time_not_set") {
+		return fail("Set the time first: Imp Nexus finds the data by the date.");
+	}
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	if (r.status === 404) {
+		shownNode = 0; /* forgotten meanwhile */
+		show("home");
+		return home();
+	}
+	if (r.status === 503) {
+		return fail("No card: the charts are on the SD card.");
+	}
+	if (r.status !== 200 || !r.json) {
+		return fail("⚠ The card could not be read (" + r.status + ").");
+	}
+	$("chartstate").textContent = "";
+	draw(r.json);
+}
+
+$("chartbtn").onclick = () => {
+	message("");
+	/* Another node: its first quantity with a chart, 1 h; the same node: the choice as it was. */
+	if (chartNode !== shownNode || !lastNode.quantities[chartQ] || !lastNode.quantities[chartQ].chart) {
+		chartNode = shownNode;
+		chartQ = lastNode.quantities.findIndex(q => q.chart);
+		chartRange = "1h";
+	}
+	$("chartqs").replaceChildren();
+	lastNode.quantities.forEach((q, i) => {
+		if (q.chart) {
+			const b = document.createElement("button");
+			b.type = "button";
+			b.dataset.q = i;
+			b.textContent = q.short;
+			b.onclick = () => { chartQ = i; chart(); };
+			$("chartqs").append(b);
+		}
+	});
+	show("chart");
+	chart();
+};
+$("chartback").onclick = () => node(shownNode);
+for (const b of document.querySelectorAll("button.range")) {
+	b.onclick = () => { chartRange = b.dataset.range; chart(); };
+}
+
+$("earlier").onclick = () => move(-1);
+$("later").onclick = () => move(1);
+
+/* A command to the node (Node settings): set_interval or ping. */
+async function command(body) {
+	const r = await post("/local/v1/node/command", "id=" + shownNode + "&" + body);
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	message(r.status === 200 ? "" : r.status === 400 ? "Not valid: the interval is 2 to 3600 s." :
+		"Not sent (" + r.status + ").");
+	if (r.status === 200) {
+		$("nsform").hidden = true; /* back to what is saved: the interval waits for the node */
+	}
+	node(shownNode);
+}
+
+$("intervalset").onclick = () => {
+	const v = $("interval").value;
+	if (!/^[0-9]+$/.test(v) || Number(v) < 2 || Number(v) > 3600) {
+		return message("The interval: 2 to 3600 s.");
+	}
+	command("command=set_interval&interval=" + v);
+};
+$("ping").onclick = () => command("command=ping");
+
+async function forgetNode(here) {
+	const r = await post("/local/v1/node/forget", "id=" + shownNode + (here ? "&here=yes" : ""));
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	if (r.status !== 200 || !r.json) {
+		return message("Not forgotten (" + r.status + ").");
+	}
+	forgetting = shownNode;
+	node(shownNode); /* removed: back to Home; waiting: the state under the buttons */
+}
+
+$("forget").onclick = () => {
+	const text = shownActive ? "The node is told to forget this Imp Nexus too and asks to join again by itself; " +
+		"Imp Nexus removes it when it confirms." : "The node is silent: it is forgotten only on Imp Nexus. Then hold " +
+		"BOOT on the node for 5 s.";
+	if (confirm(text + " Its data on the card stays; joining again it is a new node.\n\nForget?")) {
+		message("");
+		forgetNode(false);
+	}
+};
+$("forgethere").onclick = () => {
+	if (confirm("Forget the node only on Imp Nexus? Then hold BOOT on the node for 5 s.")) {
+		forgetNode(true);
+	}
+};
+
+/*
+ * Every 2 s what is shown is read again, as the screen does it, only while the browser shows the page (not in a
+ * hidden tab): otherwise the requests would keep the session from ending while nobody looks. The connection stays
+ * open between them (the server closes it after 10 s without requests), so there is no new TLS handshake each time.
+ * Not the form being edited, and not the list of files (it would leave the folder open).
+ */
+/*
+ * The warnings (GET /local/v1/warnings), as on the screen: "⚠ N" in the header, red when the first is an error, opens
+ * the list; "⚠ Set time" while the clock is not set, opens the settings' form. A node's row opens the node, Imp
+ * Nexus's own (node null) Settings, where Info shows them.
+ */
+async function warnings() {
+	const r = await api("/local/v1/warnings");
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	if (r.status !== 200 || !r.json) {
+		return;
+	}
+	const j = r.json;
+	$("warnbtn").hidden = j.count === 0;
+	$("warnbtn").textContent = "⚠ " + j.count;
+	$("warnbtn").className = j.error ? "alert red" : "alert";
+	$("settime").hidden = j.time_set;
+	const t = $("warnlist");
+	t.replaceChildren();
+	$("nowarn").hidden = j.warnings.length > 0;
+	for (const w of j.warnings) {
+		const row = t.insertRow();
+		row.className = "go";
+		const what = row.insertCell();
+		what.textContent = w.node === null ? w.text : w.node + ": " + w.text;
+		if (w.type === "error" || w.type === "card_failed") {
+			what.className = "err";
+		}
+		const when = row.insertCell();
+		when.className = "n";
+		if (w.node !== null) {
+			const word = w.type === "no_data" ? "last " : "since ";
+			when.textContent = w.since ? word + at(w.since) : "none since start";
+		}
+		row.onclick = () => {
+			message("");
+			editing = false;
+			if (w.node === null) {
+				show("settings");
+				settings();
+			} else {
+				shownNode = 0; /* opened anew, as from its tile */
+				node(w.node_id);
+			}
+		};
+	}
+}
+
+$("warnbtn").onclick = () => {
+	message("");
+	if (!$("join").hidden) {
+		post("/local/v1/join/close"); /* as Home and Settings: leaving Add node ends the join window */
+	}
+	show("warnings");
+	warnings();
+};
+
+$("settime").onclick = async () => {
+	message("");
+	if (!$("join").hidden) {
+		post("/local/v1/join/close");
+	}
+	editing = true;
+	await settings();
+	show("settings");
+	$("timenow").scrollIntoView();
+};
+
+function refresh() {
+	if (document.visibilityState !== "visible") {
+		return;
+	}
+	if (inside) {
+		warnings();
+	}
+	if (!$("home").hidden) {
+		nodes();
+	} else if (!$("join").hidden) {
+		join();
+	} else if (!$("chart").hidden && chartRange === "1h" && Date.now() - chartAt >= 60000) {
+		chart(); /* the newest minutes, as on the screen */
+	} else if (!$("node").hidden && shownNode) {
+		node(shownNode);
+	} else if (!$("sum").hidden) {
+		info();
+		logs();
+	}
+}
+setInterval(refresh, 2000);
+document.addEventListener("visibilitychange", refresh);
+
+function left() {
+	const s = Math.max(0, Math.round((setupEnd - Date.now()) / 1000));
+	$("left").textContent = "ends in " + Math.floor(s / 60) + " min " + (s % 60) + " s";
+}
+setInterval(() => { if (setup) { left(); } }, 1000);
+
 async function start() {
 	const r = await api("/local/v1/session");
 	const access = r.json ? r.json.access : "";
+	setup = access === "setup";
+	editing = false;
+	if (setup) {
+		setupEnd = Date.now() + r.json.setup_s * 1000;
+		left();
+	}
+	$("setup").hidden = !setup;
 	$("open").hidden = access !== "open";
 	$("login").hidden = access !== "login";
-	$("files").hidden = access !== "ok" && access !== "open";
 	$("out").hidden = access !== "ok";
+	inside = access === "ok" || access === "open";
+	if (!inside) {
+		$("warnbtn").hidden = true;
+		$("settime").hidden = true;
+	}
 	$("fw").textContent = r.json && r.json.firmware ? "Firmware " + r.json.firmware : "";
-	$("msg").textContent = access === "busy" ? "The page is in use by another device." :
-		access === "" ? "Imp Nexus does not answer (" + r.status + ")." : "";
-	if (access === "ok" || access === "open") {
-		list("");
+	message(access === "busy" ? "The page is in use by another device." :
+		access === "" ? "Imp Nexus does not answer (" + r.status + ")." : "");
+	if (setup) {
+		show("settings");
+		await settings();
+	} else if (access === "ok" || access === "open") {
+		show("home");
+		home();
+		warnings();
+	} else {
+		show("");
 	}
 }
 
@@ -121,12 +1508,150 @@ $("login").onsubmit = async e => {
 		headers: {"Content-Type": "application/x-www-form-urlencoded"},
 		body: "pin=" + encodeURIComponent($("pin").value),
 	});
-	$("pin").value = "";
+	wipe("pin");
 	if (r.status === 200) {
 		return start();
 	}
-	$("msg").textContent = r.status === 429 ? "Too many wrong PINs: wait " + r.json.wait_s + " s." :
-		r.status === 409 ? "The page is in use by another device." : "Wrong PIN.";
+	message(r.status === 429 ? "Too many wrong PINs: wait " + r.json.wait_s + " s." :
+		r.status === 409 ? "The page is in use by another device." : "Wrong PIN.");
+};
+
+const moving = "Imp Nexus changes its Wi-Fi: this page may lose its connection and you may have to join another " +
+	"network to open it again.";
+
+/* What a field refused by Imp Nexus must be (400 {"error":"invalid","field":...}). */
+const rules = {
+	mode: "the Wi-Fi mode",
+	ssid: "the network name: 1 to 32 bytes",
+	password: "the network password: none, or 8 to 63 characters",
+	forget: "forget the network, or type a new one, not both",
+	ap_password: "the own network's password: 8 to 63 characters",
+	pin: "the PIN: 4 to 8 digits",
+	pin_remove: "a new PIN, or remove the PIN, not both",
+	utc: "this device's time",
+	time: "the time: a valid date and time",
+	utc_offset_min: "the time zone",
+	dst: "the summer time rule",
+	name: "the name: up to 20 letters, digits, spaces and _ . - (not first)",
+};
+
+/* The whole form at once (POST /local/v1/settings): only the fields of the mode chosen, and the PIN. */
+$("settings").onsubmit = async e => {
+	e.preventDefault();
+	const mode = $("mode").value;
+	const ssid = mode === "client" && net === "change" ? $("ssid").value : "";
+	const netpw = mode === "client" && net === "change" ? $("netpw").value : "";
+	const forget = mode === "client" && net === "forget";
+	const appw = mode === "ap" && appass === "change" ? $("appw").value : "";
+	const pin = pinset === "change" ? $("pin1").value : "";
+	const rm = pinset === "remove";
+
+	if (mode === "client" && net === "change" && ssid === "") {
+		return message(saved.network === null ? "Type the name of the network to join." :
+			"Type the name of the network to join, or Cancel.");
+	}
+	if (mode === "ap" && appass === "change" && appw === "") {
+		return message(saved.ap_password ? "Type the new password, or Cancel." :
+			"Type a password for the own network.");
+	}
+	if (pinset === "change" && pin !== $("pin2").value) {
+		return message("The PINs differ.");
+	}
+	if (pinset === "change" && pin === "" && (saved.pin || !setup)) {
+		return message("Type the new PIN, or Cancel.");
+	}
+	if (rm && !$("rmpin").checked) {
+		$("pinrm").scrollIntoView();
+		return message("Tick that you understand what removing the PIN means, or Cancel.");
+	}
+	if (!/^[A-Za-z0-9 _.-]{1,20}$/.test($("name").value) || $("name").value[0] === "-") {
+		return message("The name: up to 20 letters, digits, spaces and _ . - (not first).");
+	}
+	if (timeset === "typed" && $("when").value === "") {
+		return message("Type the time, or Cancel.");
+	}
+	/* One question with every effect of this save. */
+	const effects = [];
+	if (mode === "off" && saved.wifi !== "off") {
+		effects.push(screen ? "Without Wi-Fi this page cannot be opened." :
+			"This Imp Nexus has no screen: with Wi-Fi off the page can be opened again only in the setup mode: " +
+			"hold BOOT for 5 s.");
+	}
+	if (!setup && mode !== "off" &&
+	    (mode !== saved.wifi || (mode === "client" && (ssid !== "" || forget)) || (mode === "ap" && appw !== ""))) {
+		effects.push(moving);
+	}
+	if (pin !== "" && !setup) {
+		effects.push("Then log in with the new PIN.");
+	}
+	if (effects.length > 0 && !confirm(effects.join("\n\n") + "\n\nSave?")) {
+		return;
+	}
+	let body = "mode=" + encodeURIComponent(mode) + "&pin=" + encodeURIComponent(pin);
+	if (mode === "client") {
+		body += "&ssid=" + encodeURIComponent(ssid) + "&password=" + encodeURIComponent(netpw) +
+			(forget ? "&forget=yes" : "");
+	}
+	if (mode === "ap") {
+		body += "&ap_password=" + encodeURIComponent(appw);
+	}
+	if (rm) {
+		body += "&pin_remove=yes";
+	}
+	body += "&name=" + encodeURIComponent($("name").value);
+	body += "&utc_offset_min=" + encodeURIComponent($("zone").value) + "&dst=" + encodeURIComponent($("dst").value);
+	if (timeset === "device") {
+		body += "&utc=" + Math.round(Date.now() / 1000); /* now, after the question */
+	} else if (timeset === "typed") {
+		body += "&time=" + encodeURIComponent($("when").value.slice(0, 16) + ":00");
+	}
+	const r = await post("/local/v1/settings", body);
+	wipe("netpw");
+	wipe("appw");
+	wipe("pin1");
+	wipe("pin2");
+	if (r.status === 401 || r.status === 409) {
+		return start();
+	}
+	if (r.status === 200) {
+		$("ssid").value = "";
+		if (r.json && r.json.login) {
+			return start(); /* the session ended: log in with the new PIN */
+		}
+		editing = false;
+		await settings();
+		show("settings");
+		return message(setup ? "Saved. Click Finish to end the setup mode: Imp Nexus then starts its Wi-Fi as saved." :
+			"Saved.", true);
+	}
+	await settings(true);
+	message(r.status === 400 ? "Not valid, nothing saved: " + (rules[r.json && r.json.field] || "a field") + "." :
+		"Not saved (" + r.status + ").");
+};
+
+$("finish").onclick = async () => {
+	if (!saved.pin && !$("nopinok").checked) {
+		/* The decision about the PIN is part of the setup. */
+		message("Set a PIN, or tick that you keep Imp Nexus without a PIN on purpose.");
+		$("nopin").scrollIntoView();
+		return;
+	}
+	if (!confirm("Imp Nexus leaves the setup mode and starts its Wi-Fi as saved: the open network goes, and this " +
+		"page with it. Finish?")) {
+		return;
+	}
+	const r = await post("/local/v1/setup/end");
+	if (r.status !== 200) {
+		return start();
+	}
+	setup = false;
+	$("setup").hidden = true;
+	show("");
+	/* The open network (its name ends with -setup) goes: say where the page is now. */
+	message(saved.wifi === "ap" ? "Setup finished. Join the network " + saved.ap_name + " with its password and " +
+		"open https://192.168.4.1/." :
+		saved.wifi === "client" ? "Setup finished. Imp Nexus joins the network " + saved.network + ": open its page " +
+		"there." : "Setup finished. Wi-Fi is off.", true);
 };
 
 $("out").onclick = async () => {

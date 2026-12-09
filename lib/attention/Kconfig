@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config IMPLAB_ATTENTION
+	bool "What needs attention now (the Warnings list)"
+	depends on IMPLAB_NODES && IMPLAB_PIN
+	select IMPLAB_VALUE
+	help
+	  The list of the screen's Warnings and of the local page: the nodes'
+	  errors, threshold warnings and silence, and the nexus's own. Read
+	  only. See include/implab/attention.h.

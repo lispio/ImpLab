@@ -184,7 +184,7 @@ Dotyczą plików `.CSV` i `.SUM`; `CURRENT.TXT` ma sumę tak samo ([6](#6-curren
 | Zdarzenie | Kod | `detail` | Dziennik |
 |---|---|---|---|
 | `boot` | `S0000`; restart przez watchdog `E4501`, po awarii `E4502`, przy niskim napięciu `E4503` | `reset=` przyczyna (`power_on`, `reset_pin`, `software`, `watchdog`, `fault`, `brownout`, `unknown`, `other`), `fw=` wersja, `build=` wynik `git describe --always --dirty --abbrev=12` (np. `0123456789ab`, `0.1.0`, `0.1.0-3-g0123456789ab-dirty`) | ✓ |
-| `time_set` | `S0000` | `by=user uptime=` s od startu; `by=sntp uptime=` s (zegar nie był ustawiony) albo `by=sntp diff_s=` poprawka w s | ✓ |
+| `time_set` | `S0000` | `by=user uptime=` s od startu (ekran); `by=web ip=… uptime=` s (strona lokalna); `by=sntp uptime=` s (zegar nie był ustawiony) albo `by=sntp diff_s=` poprawka w s | ✓ |
 | `card_inserted` | `S0000` | `size_mb=` | ✓ |
 | `card_removed` | `S0000` | — | ✓ |
 | `card_unreadable` | `E4102` | `size_mb=` | |
@@ -224,6 +224,8 @@ Dotyczą plików `.CSV` i `.SUM`; `CURRENT.TXT` ma sumę tak samo ([6](#6-curren
 | `web_logout` | `S0000` | `by=` (`user`, `screen`, `timeout`, `pin`, `replaced`) | ✓ |
 | `web_busy` | `E6903` | `ip=` | ✓ |
 | `web_download` | `S0000` | `file=` ścieżka względem `IMPLAB/`, np. `EVENTS.CSV`, `DATA/2026/20261123.CSV` | ✓ |
+| `setup_started` | `S0000` | `by=boot` (BOOT przytrzymany przez 5 s, Imp Nexus bez ekranu) | ✓ |
+| `setup_ended` | `S0000` | `reason=saved` (*Finish* na stronie) albo `reason=timeout` | ✓ |
 
 Pola `node_event` według kodu: `S0201`, `E2501`–`E2503` `reason=` (jak `reset=` w `boot`); `S0301` `up= down=`
 (RSSI w dBm) `sent= unacked=`; `E3103` `repeats=`; `E2504` `temp=` (°C); `E2202` `free=` (B); inny kod `arg=`

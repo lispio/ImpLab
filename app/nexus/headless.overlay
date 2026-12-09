@@ -1,0 +1,80 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Imp Nexus without a screen on Seeed XIAO ESP32-C6: applied over boards/xiao_esp32c6_esp32c6_hpcore.overlay
+ * (-DEXTRA_DTC_OVERLAY_FILE=headless.overlay, with headless.conf; wiring: doc/hardware.en.md).
+ *
+ * The display module is gone: an SD card reader module on SPI and the AHT10 on I2C instead.
+ *
+ *   Module pin        XIAO   GPIO  Function
+ *   card reader CS    D7     17    SD card chip select
+ *   card reader SCK   D8     19    SPI clock
+ *   card reader MISO  D9     20    SPI MISO (pull-up from the board overlay)
+ *   card reader MOSI  D10    18    SPI MOSI
+ *   AHT10 SDA         D4     22    I2C SDA
+ *   AHT10 SCL         D5     23    I2C SCL
+ *   VCC (both)        3V3    -     power
+ *   GND (both)        GND    -     ground
+ *
+ * D0-D3 and D6 stay free. BOOT (GPIO9, on the board) held for 5 s starts the setup mode (lib/setup).
+ */
+
+#include <freq.h>
+
+/ {
+	chosen {
+		/delete-property/ zephyr,display;
+		/delete-property/ zephyr,touch;
+	};
+
+	/delete-node/ lcd_mipi_dbi;
+
+	aliases {
+		/* Held for 5 s at any time after the start: the setup mode (lib/setup). */
+		implab-setup-button = &boot_button;
+	};
+
+	buttons {
+		compatible = "gpio-keys";
+
+		/* BOOT (GPIO9): a strapping pin, read only after start (held during reset = download mode). */
+		boot_button: boot_button {
+			gpios = <&gpio0 9 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+			label = "BOOT";
+		};
+	};
+};
+
+/delete-node/ &ft6336;
+
+&xiao_spi {
+	/* The card is the only device on the bus. */
+	cs-gpios = <&xiao_d 7 GPIO_ACTIVE_LOW>;	/* reg 0: SD card */
+
+	/delete-node/ sdhc@1;
+
+	sdhc0: sdhc@0 {
+		compatible = "zephyr,sdhc-spi-slot";
+		reg = <0>;
+		status = "okay";
+		spi-max-frequency = <DT_FREQ_M(20)>;
+
+		mmc {
+			compatible = "zephyr,sdmmc-disk";
+			disk-name = "SD";
+			status = "okay";
+		};
+	};
+};
+
+/*
+ * AHT10 at 0x38 (the address of the touch controller, which is gone). Zephyr has no AHT10 driver; the DHT20/AHT20
+ * driver uses the same measurement command (the AHT10 sends no CRC: CONFIG_DHT20_CRC stays off), as on the node
+ * IL-TH1. Its readings come in a later step.
+ */
+&xiao_i2c {
+	aht10: aht10@38 {
+		compatible = "aosong,dht20";
+		reg = <0x38>;
+	};
+};

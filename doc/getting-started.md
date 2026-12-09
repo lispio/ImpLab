@@ -277,7 +277,7 @@ W VS Code wybór płytki z listy zapewniają zadania z punktu 10.6.
    |---|---|---|
    | **Imp Lab** | — | otwiera listę wszystkich zadań projektu |
    | **Boards** | `Imp Lab: list boards` | pokazuje podłączone płytki Espressif i ich porty |
-   | **Build** | `Imp Lab: build (XIAO ESP32-C6)` | pokazuje listę aplikacji: *Imp Nexus*, *Imp Nexus + web page and own network (web.conf)* (z dodatkiem), *Imp Nexus + web.conf, measurement: memory and stacks in the log (stacks.conf, web_probe.conf)* (build pomiarowy), *Imp Nexus, measurement: stacks in the log (stacks.conf)*, *Imp Nexus, measurement: TLS client memory (tls_probe.conf)*, typy węzłów (np. *node IL-TH1 (temperature and humidity, AHT10)*) i ich warianty pomiarowe (*node IL-TH1, measurement: link every minute (link.conf)*: raport łącza co minutę, *node IL-TH1, measurement: stacks in the log (stacks.conf)*); co włącza każda pozycja: [warianty builda](firmware.md#warianty-builda); buduje wybraną do `build/xiao`. Nowy typ węzła dopisuje się do listy `app` w `tasks.json` |
+   | **Build** | `Imp Lab: build (XIAO ESP32-C6)` | pokazuje listę aplikacji: *Imp Nexus*, *Imp Nexus + web page and own network (web.conf)* (z dodatkiem), *Imp Nexus without a screen: web page, card reader and AHT10 (web.conf, headless.conf, headless.overlay)* (wersja bez ekranu), *Imp Nexus + web.conf, measurement: memory and stacks in the log (stacks.conf, web_probe.conf)* (build pomiarowy), *Imp Nexus, measurement: stacks in the log (stacks.conf)*, *Imp Nexus, measurement: TLS client memory (tls_probe.conf)*, typy węzłów (np. *node IL-TH1 (temperature and humidity, AHT10)*) i ich warianty pomiarowe (*node IL-TH1, measurement: link every minute (link.conf)*: raport łącza co minutę, *node IL-TH1, measurement: stacks in the log (stacks.conf)*); co włącza każda pozycja: [warianty builda](firmware.md#warianty-builda); buduje wybraną do `build/xiao`. Nowy typ węzła dopisuje się do listy `app` w `tasks.json` |
    | **UI on PC** | `Imp Lab: UI on PC` | buduje Imp Nexus dla `native_sim/native/64` i otwiera jego ekran (480×320) w oknie; mysz działa jak dotyk; zamknięcie: zamknij okno albo `Ctrl+C` w terminalu zadania |
    | **Test** | `Imp Lab: test (native_sim)` | uruchamia Twistera: testy na `native_sim` i budowanie aplikacji na wszystkie płytki (wyniki w `build/twister`), potem sprawdza bilans pamięci (RAM ≤ 90%, sterta libc dla mbedTLS co najmniej 72 KB, obraz mieści się w slocie aktualizacji) i porównuje [kody](codes.md) z `errors.h` |
    | **Analyze** | `Imp Lab: analyze` | analiza statyczna kodu Imp Lab analizatorem GCC (wyniki w `build/analyze`); zgłasza tylko uwagi w kodzie Imp Lab |
@@ -410,6 +410,28 @@ Na końcu `check-codes.py` porównuje listę kodów w [kodach](codes.md) z `incl
 `doc/codes.en.md` albo tekst w `errors.h`.
 
 ---
+
+## 11. ImpFamiliar (opcjonalnie)
+
+ImpFamiliar (`familiar`) to narzędzie wiersza poleceń w katalogu [`familiar/`](../familiar/) tego repo: ta sama
+praca co zadania VS Code (build, wgrywanie, monitor, testy, sprawdzenia) z dowolnego terminala, z własną kolekcją
+płytek i ich rolami. Ma własną licencję (Apache-2.0) i własną dokumentację:
+[pierwsze kroki](../familiar/doc/getting-started.pl.md). Zadania VS Code zostają bez zmian; familiar je uzupełnia.
+
+Zainstaluj go w środowisku Pythona katalogu roboczego (krok 4), w katalogu roboczym:
+
+```sh
+source .venv/bin/activate
+pip install -e ImpLab/familiar
+cd ImpLab
+familiar doctor               # czy wszystko jest: programy, ścieżki, dostęp do portów
+familiar run                  # polecenia Imp Lab z ImpLab/familiar.toml
+familiar run build --list     # warianty builda, te same co na liście zadania Build
+```
+
+[`familiar.toml`](../familiar.toml) to konfiguracja familiar dla Imp Lab: warianty builda, polecenia i typ płytki
+XIAO ESP32-C6. Warianty builda są wymienione w nim i w zadaniu Build; `familiar run check` porównuje obie listy
+(`scripts/check-variants.py`) razem z pozostałymi sprawdzeniami repo.
 
 ## Pierwsze uruchomienie
 

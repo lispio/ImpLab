@@ -189,7 +189,7 @@ They apply to the `.CSV` and `.SUM` files; `CURRENT.TXT` has its checksum the sa
 | Event | Code | `detail` | Log |
 |---|---|---|---|
 | `boot` | `S0000`; a restart by the watchdog `E4501`, after a fault `E4502`, on low voltage `E4503` | `reset=` reason (`power_on`, `reset_pin`, `software`, `watchdog`, `fault`, `brownout`, `unknown`, `other`), `fw=` version, `build=` output of `git describe --always --dirty --abbrev=12` (e.g. `0123456789ab`, `0.1.0`, `0.1.0-3-g0123456789ab-dirty`) | ✓ |
-| `time_set` | `S0000` | `by=user uptime=` s since start; `by=sntp uptime=` s (the clock was not set) or `by=sntp diff_s=` correction in s | ✓ |
+| `time_set` | `S0000` | `by=user uptime=` s since start (the screen); `by=web ip=… uptime=` s (the local page); `by=sntp uptime=` s (the clock was not set) or `by=sntp diff_s=` correction in s | ✓ |
 | `card_inserted` | `S0000` | `size_mb=` | ✓ |
 | `card_removed` | `S0000` | — | ✓ |
 | `card_unreadable` | `E4102` | `size_mb=` | |
@@ -229,6 +229,8 @@ They apply to the `.CSV` and `.SUM` files; `CURRENT.TXT` has its checksum the sa
 | `web_logout` | `S0000` | `by=` (`user`, `screen`, `timeout`, `pin`, `replaced`) | ✓ |
 | `web_busy` | `E6903` | `ip=` | ✓ |
 | `web_download` | `S0000` | `file=` path relative to `IMPLAB/`, e.g. `EVENTS.CSV`, `DATA/2026/20261123.CSV` | ✓ |
+| `setup_started` | `S0000` | `by=boot` (BOOT held for 5 s, Imp Nexus without a screen) | ✓ |
+| `setup_ended` | `S0000` | `reason=saved` (*Finish* on the page) or `reason=timeout` | ✓ |
 
 The fields of `node_event` by the code: `S0201`, `E2501`–`E2503` `reason=` (as `reset=` of `boot`); `S0301` `up=
 down=` (RSSI in dBm) `sent= unacked=`; `E3103` `repeats=`; `E2504` `temp=` (°C); `E2202` `free=` (B); another code

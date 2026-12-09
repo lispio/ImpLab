@@ -250,8 +250,8 @@ static void set_text_if_changed(lv_obj_t *label, const char *text)
 /* Warnings in the status bar: hidden without any; the number, orange, red when a sensor error is among them. */
 static void update_warnings(void)
 {
-	struct ui_warning first;
-	size_t n = ui_warnings_collect(0, NULL, 0);
+	struct implab_attention first;
+	size_t n = implab_attention_collect(0, 0, NULL, 0);
 	char text[16];
 
 	if (lv_obj_is_hidden(bar_warnings) != (n == 0)) {
@@ -263,8 +263,7 @@ static void update_warnings(void)
 	snprintf(text, sizeof(text), LV_SYMBOL_WARNING " %u", (unsigned int)n);
 	set_text_if_changed(bar_warnings, text);
 	/* Errors come first in the list. */
-	bool error = ui_warnings_collect(0, &first, 1) == 1 &&
-		     (first.type == UI_WARNING_ERROR || first.type == UI_WARNING_CARD_FAILED);
+	bool error = implab_attention_collect(0, 0, &first, 1) == 1 && implab_attention_is_error(&first);
 	lv_color_t color = lv_palette_main(error ? LV_PALETTE_RED : LV_PALETTE_ORANGE);
 
 	if (!lv_color_eq(lv_obj_get_style_text_color(bar_warnings, 0), color)) {
@@ -680,76 +679,6 @@ lv_obj_t *ui_list_row(lv_obj_t *parent, const char *text, const char *value, enu
 	lv_label_set_text_fmt(value_label, "%s  " LV_SYMBOL_RIGHT, value);
 	lv_obj_align(value_label, LV_ALIGN_RIGHT_MID, 0, 0);
 	return value_label;
-}
-
-void ui_format_quantity(const char *quantity, int32_t value, uint8_t decimals, char *buf, size_t size)
-{
-	if (strcmp(quantity, "uptime") == 0 && decimals == 0) {
-		/* "ALM" (at last message): the node's uptime when it sent it, not counted on between messages. */
-		int n = implab_value_format_duration(value, buf, size);
-
-		if (n > 0) {
-			snprintf(&buf[n], size - n, " ALM");
-		}
-	} else {
-		implab_value_format(value, decimals, buf, size);
-	}
-}
-
-const char *ui_unit_of(const char *quantity)
-{
-	if (strstr(quantity, "temperature") != NULL) {
-		return " \xc2\xb0" "C";
-	}
-	if (strstr(quantity, "humidity") != NULL) {
-		return " %RH";
-	}
-	return "";
-}
-
-void ui_quantity_name(const char *quantity, char *buf, size_t size)
-{
-	static const char *const names[][2] = {
-		{"relative_humidity", "Humidity"},
-		{"mcu_temperature", "MCU temperature"},
-	};
-
-	for (size_t i = 0; i < ARRAY_SIZE(names); i++) {
-		if (strcmp(quantity, names[i][0]) == 0) {
-			snprintf(buf, size, "%s", names[i][1]);
-			return;
-		}
-	}
-	snprintf(buf, size, "%s", quantity);
-	for (char *c = buf; *c != '\0'; c++) {
-		if (*c == '_') {
-			*c = ' ';
-		}
-	}
-	if (buf[0] >= 'a' && buf[0] <= 'z') {
-		buf[0] = (char)(buf[0] - 'a' + 'A');
-	}
-}
-
-void ui_quantity_short(const char *quantity, char *buf, size_t size)
-{
-	static const char *const names[][2] = {
-		{"temperature", "Temp"},
-		{"relative_humidity", "Hum"},
-		{"mcu_temperature", "MCU"},
-		{"uptime", "Up"},
-	};
-
-	for (size_t i = 0; i < ARRAY_SIZE(names); i++) {
-		if (strcmp(quantity, names[i][0]) == 0) {
-			snprintf(buf, size, "%s", names[i][1]);
-			return;
-		}
-	}
-	snprintf(buf, size, "%.4s", quantity);
-	if (buf[0] >= 'a' && buf[0] <= 'z') {
-		buf[0] = (char)(buf[0] - 'a' + 'A');
-	}
 }
 
 lv_obj_t *ui_button(lv_obj_t *parent, const char *text, int32_t w, int32_t h, lv_event_cb_t on_click,

@@ -119,8 +119,14 @@ int implab_clock_offset_at(int64_t utc_seconds);
  */
 int implab_clock_set(const struct implab_datetime *dt);
 
-/** Set the time in UTC (seconds since 1970), e.g. from SNTP; source IMPLAB_CLOCK_SNTP. */
-int implab_clock_set_utc(int64_t utc_seconds);
+/**
+ * Set the time in UTC (seconds since 1970) and store it in the RTC if there is one: from SNTP
+ * (@p source IMPLAB_CLOCK_SNTP), or the clock of the user's browser (IMPLAB_CLOCK_USER).
+ *
+ * @retval 0       Success.
+ * @retval -EINVAL A moment outside the supported years, or @p source not one of the two; nothing changes.
+ */
+int implab_clock_set_utc(int64_t utc_seconds, enum implab_clock_source source);
 
 /** Current time in UTC (seconds since 1970). */
 int64_t implab_clock_utc(void);

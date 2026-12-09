@@ -104,6 +104,8 @@ tests/          tests run with Twister (native_sim and boards)
 zephyr/         Zephyr module definition (module.yml), not the Zephyr source;
                 together with CMakeLists.txt and Kconfig it makes lib/ available to the apps and tests
 scripts/        development helper scripts
+familiar/       ImpFamiliar: a command-line tool over the lab's tools (Apache-2.0, its own docs)
+familiar.toml   the Imp Lab configuration of ImpFamiliar: build variants, commands, board types
 doc/            documentation (English *.en.md and Polish *.md)
 .vscode/        VS Code settings, recommended extensions and tasks
 ```
@@ -111,5 +113,6 @@ doc/            documentation (English *.en.md and Polish *.md)
 ## License
 
 - Firmware and code: [GPL-3.0](LICENSE)
+- ImpFamiliar (the folder `familiar/`): [Apache-2.0](familiar/LICENSE), a license other than the rest of the repo
 
 Zephyr RTOS and its modules are fetched separately by `west` and keep their own licenses (mostly Apache-2.0).

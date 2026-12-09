@@ -11,7 +11,8 @@
  * Up to ROWS warnings per page; with more, the page buttons (< >) are at the top. Touching a row opens the node
  * (the nexus's own, the local page without a PIN, opens the Web page screen). Nothing is set here: the warnings
  * of a node are set in its Node settings.
- * Offline nodes (switched off on purpose) have no warnings.
+ * Offline nodes (switched off on purpose) have no warnings. The list itself: include/implab/attention.h (the same on
+ * the local page).
  */
 
 #include <stdio.h>
@@ -32,151 +33,12 @@
 #include "../ui_internal.h"
 
 #define ROWS 7 /* per page (memory); more in pages, the status bar counts all */
-#define MOST 32 /* warnings looked at for the pages */
-
-static size_t add(struct ui_warning *out, size_t max, size_t n, const struct ui_warning *w)
-{
-	if (out != NULL && n < max) {
-		out[n] = *w;
-	}
-	return n + 1;
-}
-
-static bool card_is(enum implab_card_state state)
-{
-#if defined(CONFIG_IMPLAB_STORAGE_CARD)
-	struct implab_storage_status st;
-
-	implab_storage_status(&st);
-	return st.card == state;
-#else
-	ARG_UNUSED(state);
-	return false;
-#endif
-}
-
-size_t ui_warnings_collect(uint16_t node_id, struct ui_warning *out, size_t max)
-{
-	uint16_t ids[CONFIG_IMPLAB_NODES_MAX];
-	size_t known = implab_nodes_list(ids, ARRAY_SIZE(ids));
-	size_t n = 0;
-
-	for (int pass = 0; pass < 3; pass++) {
-		/* The nexus's own error, first: the card cannot be written, the readings wait in RAM. */
-		if (pass == UI_WARNING_ERROR && node_id == 0 && card_is(IMPLAB_CARD_ERROR)) {
-			n = add(out, max, n,
-				&(struct ui_warning){.node_id = 0, .type = UI_WARNING_CARD_FAILED, .since_ms = -1});
-		}
-		/* The nexus's own, after the errors: the local page open to everyone in the network (only in a
-		 * firmware with it: the setting may be kept from another). */
-		if (pass == UI_WARNING_THRESHOLD && node_id == 0 && IS_ENABLED(CONFIG_IMPLAB_UI_WEB) &&
-		    implab_config_web() && !implab_pin_is_set()) {
-			n = add(out, max, n, &(struct ui_warning){.node_id = 0, .type = UI_WARNING_WEB_OPEN, .since_ms = -1});
-		}
-		/* The nexus's own: back on an older firmware, which may not know every setting. */
-		if (pass == UI_WARNING_THRESHOLD && node_id == 0 && implab_config_format_newer()) {
-			n = add(out, max, n,
-				&(struct ui_warning){.node_id = 0, .type = UI_WARNING_SETTINGS_NEWER, .since_ms = -1});
-		}
-		/* The nexus's own: the readings wait in RAM, as without a card. */
-		if (pass == UI_WARNING_THRESHOLD && node_id == 0 && card_is(IMPLAB_CARD_NEWER)) {
-			n = add(out, max, n,
-				&(struct ui_warning){.node_id = 0, .type = UI_WARNING_CARD_NEWER, .since_ms = -1});
-		}
-		for (size_t i = 0; i < known; i++) {
-			struct implab_node_warnings cfg;
-
-			if ((node_id != 0 && ids[i] != node_id) || implab_nodes_warnings_get(ids[i], &cfg) != 0 ||
-			    cfg.offline) {
-				continue;
-			}
-			if (pass == UI_WARNING_ERROR) {
-				struct implab_node_error e;
-
-				if (implab_nodes_error_get(ids[i], &e) == 0 && e.code != 0) {
-					n = add(out, max, n,
-						&(struct ui_warning){.node_id = ids[i], .type = UI_WARNING_ERROR, .code = e.code,
-								     .since_ms = e.since_ms});
-				}
-			} else if (pass == UI_WARNING_THRESHOLD) {
-				struct implab_node_warning_active a[2 * IMPLAB_IMPTALK_MAX_VALUES];
-				size_t k = implab_nodes_warnings_active(ids[i], a, ARRAY_SIZE(a));
-
-				for (size_t j = 0; j < k; j++) {
-					n = add(out, max, n,
-						&(struct ui_warning){.node_id = ids[i], .type = UI_WARNING_THRESHOLD,
-								     .quantity = a[j].quantity, .kind = a[j].kind,
-								     .since_ms = a[j].since_ms});
-				}
-			} else if (pass == UI_WARNING_NO_DATA) {
-				struct implab_node_last last;
-				bool have = implab_nodes_ble_last(ids[i], &last) == 0;
-				/* Not heard since the nexus started: only once it had time to send. */
-				bool silent = have ? !implab_nodes_ble_is_active(ids[i])
-						   : k_uptime_get() > (int64_t)implab_nodes_silent_ms(ids[i]);
-
-				if (silent) {
-					n = add(out, max, n,
-						&(struct ui_warning){.node_id = ids[i], .type = UI_WARNING_NO_DATA,
-								     .since_ms = have ? last.uptime_ms : -1});
-				}
-			}
-		}
-	}
-	return out != NULL ? MIN(n, max) : n;
-}
-
-void ui_warning_text(const struct ui_warning *w, char *buf, size_t size)
-{
-	struct implab_node node;
-	struct implab_node_warnings cfg;
-
-	if (w->type == UI_WARNING_ERROR) {
-		snprintf(buf, size, IMPLAB_CODE_FMT " %s", IMPLAB_CODE_ARG(w->code), implab_error_text(w->code));
-		return;
-	}
-	if (w->type == UI_WARNING_NO_DATA) {
-		snprintf(buf, size, "no data");
-		return;
-	}
-	if (w->type == UI_WARNING_WEB_OPEN) {
-		snprintf(buf, size, "Web page without PIN: open to the network");
-		return;
-	}
-	if (w->type == UI_WARNING_SETTINGS_NEWER) {
-		snprintf(buf, size, "Settings from a newer firmware");
-		return;
-	}
-	if (w->type == UI_WARNING_CARD_NEWER) {
-		snprintf(buf, size, "SD card from a newer firmware: not written");
-		return;
-	}
-	if (w->type == UI_WARNING_CARD_FAILED) {
-		snprintf(buf, size, IMPLAB_CODE_FMT " %s", IMPLAB_CODE_ARG(IMPLAB_ERROR_CARD_FAILED),
-			 implab_error_text(IMPLAB_ERROR_CARD_FAILED));
-		return;
-	}
-	if (implab_nodes_get(w->node_id, &node) != 0 || implab_nodes_warnings_get(w->node_id, &cfg) != 0 ||
-	    w->quantity >= node.count) {
-		buf[0] = '\0';
-		return;
-	}
-	const struct implab_node_quantity *q = &node.quantities[w->quantity];
-	const struct implab_warning_rule *r = &cfg.rules[w->quantity];
-	char name[IMPLAB_RECORD_NAME_MAX + 1];
-	char limit[16];
-
-	ui_quantity_name(q->name, name, sizeof(name));
-	implab_value_format(w->kind == IMPLAB_WARNING_ABOVE ? r->above : r->below, q->decimals, limit, sizeof(limit));
-	snprintf(buf, size, "%s %s %s%s", name, w->kind == IMPLAB_WARNING_ABOVE ? "> max" : "< min", limit,
-		 ui_unit_of(q->name));
-}
 
 /* ---- the screen ---- */
 
 static size_t shown;
 static size_t page;
-static struct ui_warning rows[ROWS];
+static struct implab_attention rows[ROWS];
 
 static void on_row(lv_event_t *e)
 {
@@ -185,12 +47,12 @@ static void on_row(lv_event_t *e)
 	if (i >= shown) {
 		return; /* the list changed meanwhile: the screen is built again */
 	}
-	const struct ui_warning *w = &rows[i];
+	const struct implab_attention *w = &rows[i];
 
-	if (w->type == UI_WARNING_WEB_OPEN) {
+	if (w->type == IMPLAB_ATTENTION_WEB_OPEN) {
 		ui_show_later(UI_SCREEN_WEB); /* the nexus's own: the local page */
-	} else if (w->type == UI_WARNING_SETTINGS_NEWER || w->type == UI_WARNING_CARD_NEWER ||
-		   w->type == UI_WARNING_CARD_FAILED) {
+	} else if (w->type == IMPLAB_ATTENTION_SETTINGS_NEWER || w->type == IMPLAB_ATTENTION_CARD_NEWER ||
+		   w->type == IMPLAB_ATTENTION_CARD_FAILED) {
 		ui_show_later(UI_SCREEN_INFO); /* the nexus's own: the firmware version, the card */
 	} else {
 		ui_node_select(w->node_id);
@@ -223,16 +85,14 @@ static void page_button(lv_obj_t *parent, const char *symbol, int step, bool ena
 			 !enabled);
 }
 
-/* This page of the warnings into rows[]. @return the number of pages. */
+/* This page of the warnings into rows[] (only this page in memory). @return the number of pages. */
 static size_t load_page(void)
 {
-	static struct ui_warning all[MOST];
-	size_t n = ui_warnings_collect(0, all, ARRAY_SIZE(all));
+	size_t n = implab_attention_collect(0, 0, NULL, 0);
 	size_t pages = MAX((size_t)1, (n + ROWS - 1) / ROWS);
 
 	page = MIN(page, pages - 1);
-	shown = MIN((size_t)ROWS, n - MIN(n, page * ROWS));
-	memcpy(rows, &all[page * ROWS], shown * sizeof(rows[0]));
+	shown = implab_attention_collect(0, page * ROWS, rows, ROWS);
 	return pages;
 }
 
@@ -261,7 +121,7 @@ static void create(lv_obj_t *scr)
 		char text[IMPLAB_NODE_NAME_MAX + 52];
 		char when[24];
 
-		ui_warning_text(&rows[i], what, sizeof(what));
+		implab_attention_text(&rows[i], what, sizeof(what));
 		if (rows[i].node_id == 0) {
 			snprintf(text, sizeof(text), "%s", what); /* the nexus's own */
 			when[0] = '\0';
@@ -269,7 +129,7 @@ static void create(lv_obj_t *scr)
 			continue;
 		} else {
 			snprintf(text, sizeof(text), "%s: %s", node.name, what);
-			when_text(rows[i].since_ms, rows[i].type == UI_WARNING_NO_DATA ? "last" : "since", when,
+			when_text(rows[i].since_ms, rows[i].type == IMPLAB_ATTENTION_NO_DATA ? "last" : "since", when,
 				  sizeof(when));
 		}
 		lv_obj_t *value = ui_action_row(area, text, on_row, (void *)(uintptr_t)i);
@@ -281,7 +141,7 @@ static void create(lv_obj_t *scr)
 /* The page is built again when it changes (a warning began or ended). */
 static void update(void)
 {
-	struct ui_warning before[ROWS];
+	struct implab_attention before[ROWS];
 	size_t was = shown;
 
 	memcpy(before, rows, sizeof(before));

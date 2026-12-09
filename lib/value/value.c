@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include <stdint.h>
+#include <string.h>
 
 #include <zephyr/sys/util.h>
 
@@ -115,4 +116,80 @@ int implab_value_format_duration(int32_t seconds, char *buf, size_t size)
 		n = snprintf(buf, size, "%02u:%02u:%02u", s / 3600, s / 60 % 60, s % 60);
 	}
 	return n >= 0 && (size_t)n < size ? n : -ENOSPC;
+}
+
+const char *implab_quantity_unit(const char *quantity)
+{
+	if (strstr(quantity, "temperature") != NULL) {
+		return " \xc2\xb0" "C";
+	}
+	if (strstr(quantity, "humidity") != NULL) {
+		return " %RH";
+	}
+	return "";
+}
+
+void implab_quantity_name(const char *quantity, char *buf, size_t size)
+{
+	static const char *const names[][2] = {
+		{"relative_humidity", "Humidity"},
+		{"mcu_temperature", "MCU temperature"},
+	};
+
+	for (size_t i = 0; i < ARRAY_SIZE(names); i++) {
+		if (strcmp(quantity, names[i][0]) == 0) {
+			snprintf(buf, size, "%s", names[i][1]);
+			return;
+		}
+	}
+	snprintf(buf, size, "%s", quantity);
+	for (char *c = buf; *c != '\0'; c++) {
+		if (*c == '_') {
+			*c = ' ';
+		}
+	}
+	if (buf[0] >= 'a' && buf[0] <= 'z') {
+		buf[0] = (char)(buf[0] - 'a' + 'A');
+	}
+}
+
+bool implab_quantity_has_chart(const char *quantity)
+{
+	return strcmp(quantity, "uptime") != 0;
+}
+
+void implab_quantity_short(const char *quantity, char *buf, size_t size)
+{
+	static const char *const names[][2] = {
+		{"temperature", "Temp"},
+		{"relative_humidity", "Hum"},
+		{"mcu_temperature", "MCU"},
+		{"uptime", "Up"},
+	};
+
+	for (size_t i = 0; i < ARRAY_SIZE(names); i++) {
+		if (strcmp(quantity, names[i][0]) == 0) {
+			snprintf(buf, size, "%s", names[i][1]);
+			return;
+		}
+	}
+	snprintf(buf, size, "%.4s", quantity);
+	if (buf[0] >= 'a' && buf[0] <= 'z') {
+		buf[0] = (char)(buf[0] - 'a' + 'A');
+	}
+}
+
+int implab_quantity_format(const char *quantity, int32_t value, uint8_t decimals, char *buf, size_t size)
+{
+	if (strcmp(quantity, "uptime") != 0 || decimals != 0) {
+		return implab_value_format(value, decimals, buf, size);
+	}
+	int n = implab_value_format_duration(value, buf, size);
+
+	if (n < 0) {
+		return n;
+	}
+	int m = snprintf(&buf[n], size - n, " ALM");
+
+	return m >= 0 && (size_t)(n + m) < size ? n + m : -ENOSPC;
 }

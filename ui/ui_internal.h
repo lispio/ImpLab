@@ -15,6 +15,7 @@
 
 #include <lvgl.h>
 
+#include <implab/attention.h>
 #include <implab/clock.h>
 #include <implab/storage.h>
 #include <implab/warnings.h>
@@ -101,34 +102,7 @@ extern const struct ui_screen ui_screen_settings_security;
 /** The tab Logs opens with: the log (@p log) or the events (from the tabs of the Security log screen). */
 void ui_logs_view(bool log);
 
-/* What needs attention now (ui/screens/warnings.c), for the status bar, the tiles and the Warnings screen. */
-enum ui_warning_type {
-	UI_WARNING_ERROR,     /**< sensor error of a node (red) */
-	UI_WARNING_THRESHOLD, /**< a value above or below its threshold (orange) */
-	UI_WARNING_NO_DATA,   /**< no messages for N report intervals (grey) */
-	UI_WARNING_WEB_OPEN,  /**< the local page is on without a PIN: open to the network (the nexus's own) */
-	UI_WARNING_SETTINGS_NEWER, /**< settings written by a newer firmware (the nexus's own) */
-	UI_WARNING_CARD_NEWER,     /**< a card of a newer format, not written (the nexus's own) */
-	UI_WARNING_CARD_FAILED,    /**< the card cannot be written, E4101 (the nexus's own, red) */
-};
-
-struct ui_warning {
-	uint16_t node_id;
-	uint8_t type;     /**< enum ui_warning_type */
-	uint8_t quantity; /**< threshold: the place in the node's list */
-	uint8_t kind;     /**< threshold: enum implab_warning_kind */
-	int32_t code;     /**< error: its code */
-	int64_t since_ms; /**< k_uptime_get() when it began (no data: the last message) */
-};
-
-/**
- * The warnings of all nodes (of @p node_id only, if not 0), errors first; offline nodes have none. With
- * @p node_id 0 also the nexus's own after the errors (node_id 0 in it). @p out may be NULL to count them. @return their number (at most @p max when @p out is given).
- */
-size_t ui_warnings_collect(uint16_t node_id, struct ui_warning *out, size_t max);
-
-/** Short text of a warning without the node: "Temperature > max 25.0 \xc2\xb0C", "E1201 read error", "no data". */
-void ui_warning_text(const struct ui_warning *w, char *buf, size_t size);
+/* What needs attention now, for the status bar, the tiles and the Warnings screen: include/implab/attention.h. */
 
 struct implab_node_command_result;
 
@@ -148,9 +122,6 @@ void ui_node_select(uint16_t node_id);
 
 /** The node UI_SCREEN_NODE shows, for UI_SCREEN_NODE_INFO. */
 uint16_t ui_node_selected(void);
-
-/** @return false for a reading with no chart (the uptime: a counter, not a measurement). */
-bool ui_chart_has_chart(const char *quantity);
 
 /** What ui_chart_fill() found in a chart. */
 struct ui_chart_view {
@@ -287,24 +258,7 @@ lv_obj_t *ui_row(lv_obj_t *parent);
 /** The same as a column: the children one below the other, UI_GAP apart. */
 lv_obj_t *ui_column(lv_obj_t *parent);
 
-/**
- * Write the value of a quantity for the screen: with its decimals ("24.81"), and the quantity "uptime"
- * (seconds) as days and time with "ALM" (at last message: the value the node sent, "3d 04:12:09 ALM").
- * Files keep the raw value.
- */
-void ui_format_quantity(const char *quantity, int32_t value, uint8_t decimals, char *buf, size_t size);
-
-/**
- * Unit of a quantity for the screen, from its name for now (" \xc2\xb0C" for temperatures, " %RH" for
- * humidity, "" otherwise); the units of each sensor come with SENSORS.CSV (stage 5).
- */
-const char *ui_unit_of(const char *quantity);
-
-/** Readable name of a quantity: "relative_humidity" -> "Humidity", other names "a_b" -> "A b". */
-void ui_quantity_name(const char *quantity, char *buf, size_t size);
-
-/** Short name of a quantity for a tile: "Temp", "Hum", "MCU", "Up", else its first 4 letters ("Pres"). */
-void ui_quantity_short(const char *quantity, char *buf, size_t size);
+/* Names, units and values of quantities: implab_quantity_*() (include/implab/value.h), shared with the page. */
 
 /**
  * Shared styles: large reading values (implab_value_36), grey text for a tile without fresh data, a red

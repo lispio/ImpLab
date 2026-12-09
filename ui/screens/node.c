@@ -193,11 +193,11 @@ static void update_readings(const struct implab_node *node, const struct implab_
 			const struct implab_imptalk_value *r = &last->readings.values[i];
 
 			if (r->sensor == nq->sensor && r->quantity == nq->quantity) {
-				ui_format_quantity(nq->name, r->value, nq->decimals, value, sizeof(value));
-				strncat(value, ui_unit_of(nq->name), sizeof(value) - strlen(value) - 1);
+				implab_quantity_format(nq->name, r->value, nq->decimals, value, sizeof(value));
+				strncat(value, implab_quantity_unit(nq->name), sizeof(value) - strlen(value) - 1);
 			}
 		}
-		ui_quantity_name(nq->name, label, sizeof(label));
+		implab_quantity_name(nq->name, label, sizeof(label));
 		if (n >= 0 && n < (int)sizeof(names)) {
 			n += snprintf(&names[n], sizeof(names) - n, "%s%s", q > 0 ? "\n" : "", label);
 		}
@@ -251,10 +251,10 @@ static void threshold_text(const struct implab_node *node, uint8_t q, uint8_t ki
 		buf[0] = '\0';
 		return;
 	}
-	ui_quantity_name(node->quantities[q].name, name, sizeof(name));
+	implab_quantity_name(node->quantities[q].name, name, sizeof(name));
 	implab_value_format(limit, node->quantities[q].decimals, v, sizeof(v));
 	snprintf(buf, size, "%s %s %s%s", name, kind == IMPLAB_WARNING_ABOVE ? "> max" : "< min", v,
-		 ui_unit_of(node->quantities[q].name));
+		 implab_quantity_unit(node->quantities[q].name));
 }
 
 /*
@@ -292,7 +292,7 @@ static void update_warnings(const struct implab_node *node, const struct implab_
 				char v[16];
 
 				implab_value_format(last->readings.values[k].value, nq->decimals, v, sizeof(v));
-				snprintf(now, sizeof(now), ", now %s%s", v, ui_unit_of(nq->name));
+				snprintf(now, sizeof(now), ", now %s%s", v, implab_quantity_unit(nq->name));
 			}
 		}
 		time_of(act[i].since_ms, from, sizeof(from));

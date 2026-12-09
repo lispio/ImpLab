@@ -157,4 +157,30 @@ ZTEST(implab_value, test_parse)
 	zassert_equal(implab_value_parse("214748365", 1, &v), -ERANGE, "too big with its decimals");
 }
 
+/* The names, units and values the screen and the local page both show. */
+ZTEST(implab_value, test_quantity)
+{
+	char buf[24];
+
+	zassert_str_equal(implab_quantity_unit("temperature"), " \xc2\xb0" "C");
+	zassert_str_equal(implab_quantity_unit("mcu_temperature"), " \xc2\xb0" "C");
+	zassert_str_equal(implab_quantity_unit("relative_humidity"), " %RH");
+	zassert_str_equal(implab_quantity_unit("uptime"), "", "no unit known");
+	implab_quantity_name("relative_humidity", buf, sizeof(buf));
+	zassert_str_equal(buf, "Humidity");
+	implab_quantity_name("dew_point", buf, sizeof(buf));
+	zassert_str_equal(buf, "Dew point", "other names: _ as a space, the first letter capital");
+	implab_quantity_short("temperature", buf, sizeof(buf));
+	zassert_str_equal(buf, "Temp");
+	implab_quantity_short("pressure", buf, sizeof(buf));
+	zassert_str_equal(buf, "Pres", "other names: the first 4 letters");
+	zassert_equal(implab_quantity_format("temperature", 2481, 2, buf, sizeof(buf)), 5);
+	zassert_str_equal(buf, "24.81");
+	zassert_equal(implab_quantity_format("uptime", 3 * 86400 + 4 * 3600 + 12 * 60 + 9, 0, buf, sizeof(buf)), 15);
+	zassert_str_equal(buf, "3d 04:12:09 ALM", "uptime: the node's, at its last message");
+	implab_quantity_format("uptime", 15, 1, buf, sizeof(buf));
+	zassert_str_equal(buf, "1.5", "uptime with decimals: not seconds, a plain value");
+	zassert_true(implab_quantity_format("uptime", 86400, 0, buf, 14) < 0, "too small for ALM");
+}
+
 ZTEST_SUITE(implab_value, NULL, NULL, NULL, NULL, NULL);

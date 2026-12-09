@@ -50,7 +50,7 @@ static bool interval_valid(const char *text)
 	char *end;
 	long s = strtol(text, &end, 10);
 
-	return text[0] != '\0' && *end == '\0' && s >= 2 && s <= 3600;
+	return text[0] != '\0' && *end == '\0' && s >= IMPLAB_NODES_INTERVAL_MIN && s <= IMPLAB_NODES_INTERVAL_MAX;
 }
 
 static int interval_save(const char *text)
